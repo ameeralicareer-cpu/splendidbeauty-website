@@ -64,3 +64,26 @@ img[loading="lazy"] { background-color: rgba(128, 128, 128, .08); }
 .chip { min-height: 44px; transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
 #pbPromoLine input, #pbPromoLine button, .cpromo input, .cpromo button { min-height: 44px; font-size: 15px; }
 #pbPromoLine button, .cpromo button { padding-left: 16px; padding-right: 16px; cursor: pointer; }
+
+/* Luxury preview: shared internal page design; no checkout logic. */
+:root{--black:#07070a;--cream:#F7F4EE;--gold:#B68D3C;--gold-l:#E9C988;--gold-d:#795b28;--line:#ded8cb;--ink:#242428;--mute:#625e57}
+.top{background:#07070a;border-bottom:1px solid #b68d3c80}
+.top .in{max-width:1280px;padding:20px 28px;gap:20px}
+.top .brand{letter-spacing:.12em;font-weight:600;font-size:clamp(15px,2.2vw,22px)}
+.top nav{letter-spacing:.07em;gap:16px}
+body:has(.top) footer{background:#07070a;border-top:1px solid #b68d3c80}
+body:has(.top) .hero{max-width:1280px;padding:clamp(36px,6vw,76px) 28px 22px}
+body:has(.top) .hero h1,body:has(.top) .doc h1,body:has(.top) .wrap h1{letter-spacing:-.035em;line-height:1.12;font-weight:600}
+body:has(.top) .grid,body:has(.top) .bar,body:has(.top) .wrap,body:has(.top) .crumbs{max-width:1280px}
+body:has(.top) .card{border:1px solid #ded8cb;border-radius:3px;box-shadow:none}
+body:has(.top) .card .tx{padding:16px 16px 20px;gap:4px}
+body:has(.top) .card .nm{font-size:clamp(17px,2vw,23px)}
+body:has(.top) .card .en{justify-content:flex-start;text-decoration:underline;text-underline-offset:4px;letter-spacing:.07em}
+body:has(.top) .chip{border-radius:3px;letter-spacing:.07em}
+body:has(.top) .chip.on{background:#07070a;color:#e9c988}
+body:has(.top) .wrap{padding-top:28px;gap:clamp(24px,5vw,70px)}
+body:has(.top) .main-img,body:has(.top) .thumbs button,body:has(.top) .prices,body:has(.top) .info div,body:has(.top) .assure div{border-radius:3px}
+body:has(.top) .doc{padding-top:clamp(36px,6vw,72px);max-width:840px}
+body:has(.top) .doc h2{font-size:clamp(22px,3vw,29px);letter-spacing:-.02em}
+@media(max-width:760px){.top .in{padding:12px 16px;flex-wrap:wrap;gap:8px}.top nav{display:flex!important;overflow-x:auto;white-space:nowrap;width:100%;gap:12px;font-size:10px;scrollbar-width:thin}.top nav a{flex:none}.top .brand{font-size:15px}body:has(.top) .hero{padding:32px 16px 12px}body:has(.top) .grid{padding-inline:16px;gap:10px}body:has(.top) .card .tx{padding:10px 12px 14px}body:has(.top) .wrap{padding-inline:16px;gap:28px}}
+@media(prefers-reduced-motion:reduce){body:has(.top) .card:hover,body:has(.top) .card:hover img{transform:none!important}}
