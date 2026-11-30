@@ -5,6 +5,7 @@ export async function onRequestPost({ request, env }) {
   try {
     const { id, shipping } = await request.json();
     if (!/^[A-Z0-9]{10,30}$/.test(String(id || ''))) return json({ error: 'bad id' }, 400);
+    let shipText = '';
     const t = await token(env);
     const H = { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' };
     if (shipping && shipping.address && shipping.address.address_line_1) {
@@ -19,14 +20,25 @@ export async function onRequestPost({ request, env }) {
           country_code: 'GB'
         }
       };
-      await fetch(API + '/v2/checkout/orders/' + id, {
-        method: 'PATCH', headers: H,
-        body: JSON.stringify([{ op: 'add', path: "/purchase_units/@reference_id=='default'/shipping", value: s }])
-      });
+      const path = "/purchase_units/@reference_id=='default'/shipping";
+      let pr = await fetch(API + '/v2/checkout/orders/' + id, { method: 'PATCH', headers: H, body: JSON.stringify([{ op: 'add', path, value: s }]) });
+      if (!pr.ok) pr = await fetch(API + '/v2/checkout/orders/' + id, { method: 'PATCH', headers: H, body: JSON.stringify([{ op: 'replace', path, value: s }]) });
+      shipText = [s.name.full_name, s.address.address_line_1, s.address.address_line_2, s.address.admin_area_2, s.address.admin_area_1, s.address.postal_code].filter(Boolean).join(', ');
     }
     const r = await fetch(API + '/v2/checkout/orders/' + id + '/capture', { method: 'POST', headers: H, body: '{}' });
     const j = await r.json();
     if (j.status !== 'COMPLETED') return json({ error: 'not completed', status: j.status }, 402);
+    // Safety copy: email the delivery address straight away, in case PayPal does not keep it on the order.
+    try {
+      const to = String(env.NOTIFY_EMAILS || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 3);
+      if (shipText && env.RESEND_API_KEY && to.length) {
+        await fetch('https://api.resend.com/emails', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + String(env.RESEND_API_KEY).trim(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: env.NOTIFY_FROM || 'Splendid Beauty Orders <orders@splendidbeauty.co.uk>', to,
+            subject: 'DELIVERY ADDRESS for PayPal order ' + id, text: 'SHIP TO: ' + shipText + '\nPayPal order: ' + id })
+        });
+      }
+    } catch (e) {}
     return json({ id: j.id, status: j.status });
   } catch (e) {
     return json({ error: 'server error' }, 500);
