@@ -13,11 +13,22 @@ async function verified(request, raw, env, t) {
     body: JSON.stringify({
       auth_algo: h.get('paypal-auth-algo'), cert_url: h.get('paypal-cert-url'), transmission_id: h.get('paypal-transmission-id'),
       transmission_sig: h.get('paypal-transmission-sig'), transmission_time: h.get('paypal-transmission-time'),
-      webhook_id: env.PAYPAL_WEBHOOK_ID, webhook_event: JSON.parse(raw)
+      webhook_id: String(env.PAYPAL_WEBHOOK_ID || '').trim(), webhook_event: JSON.parse(raw)
     })
   });
-  const j = await r.json();
-  return j.verification_status === 'SUCCESS';
+  const j = await r.json().catch(() => ({}));
+  return j.verification_status === 'SUCCESS' ? true : (j.verification_status || ('http ' + r.status + ' ' + (j.name || '')));
+}
+
+// Short, secret-free result of each send, so PayPal's event log shows why an email did not go out.
+async function summarise(results) {
+  const out = [];
+  for (const x of results) {
+    if (x.status !== 'fulfilled') { out.push('error'); continue; }
+    let t = ''; try { t = (await x.value.clone().text()).slice(0, 120); } catch (e) {}
+    out.push(x.value.status + (x.value.ok ? '' : ' ' + t));
+  }
+  return out;
 }
 
 export async function onRequestPost({ request, env }) {
@@ -28,7 +39,8 @@ export async function onRequestPost({ request, env }) {
     if (!env.PAYPAL_WEBHOOK_ID || (!useTg && !useMail)) return json({ ok: true, skipped: 'not configured' });
     const raw = await request.text();
     const t = await token(env);
-    if (!(await verified(request, raw, env, t))) return json({ error: 'bad signature' }, 400);
+    const vr = await verified(request, raw, env, t);
+    if (vr !== true) return json({ error: 'bad signature', detail: String(vr).slice(0, 80) }, 400);
     const ev = JSON.parse(raw);
     if (ev.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
       // Every other PayPal event the owner ticks in the webhook: send a plain alert email so nothing is missed.
@@ -50,8 +62,8 @@ export async function onRequestPost({ request, env }) {
         method: 'POST', headers: { Authorization: 'Bearer ' + String(env.RESEND_API_KEY).trim(), 'Content-Type': 'application/json', 'Idempotency-Key': 'ev-' + ev.id },
         body: JSON.stringify({ from: env.NOTIFY_FROM || 'Splendid Beauty Orders <orders@splendidbeauty.co.uk>', to: emails, subject: l2[0], text: l2.join('\n') })
       }));
-      await Promise.allSettled(j0);
-      return json({ ok: true, alerted: ev.event_type });
+      const r0s = await Promise.allSettled(j0);
+      return json({ ok: true, alerted: ev.event_type, mail: await summarise(r0s) });
     }
     const cap = ev.resource || {};
     const orderId = cap.supplementary_data && cap.supplementary_data.related_ids && cap.supplementary_data.related_ids.order_id;
@@ -116,9 +128,9 @@ export async function onRequestPost({ request, env }) {
           subject: 'Your Splendid Beauty order is confirmed', text, html })
       }));
     }
-    await Promise.allSettled(jobs);
-    return json({ ok: true });
+    const rs = await Promise.allSettled(jobs);
+    return json({ ok: true, mail: await summarise(rs) });
   } catch (e) {
-    return json({ error: 'server error' }, 500);
+    return json({ error: 'server error', detail: String(e && e.message || e).slice(0, 80) }, 500);
   }
 }
