@@ -107,11 +107,17 @@
       },
       onApprove: function (data, actions) {
         var c = cur();
-        return actions.order.capture().then(function (d) {
+        return actions.order.get().then(function (od) {
+          var pu0 = (od.purchase_units || [])[0] || {}, sh0 = pu0.shipping || {}, ad0 = sh0.address || {};
+          if (!(sh0.name && sh0.name.full_name && ad0.address_line_1 && ad0.admin_area_2 && ad0.postal_code)) {
+            var mm = document.getElementById('pbMsg'); if (mm) { mm.className = 'msg err'; mm.textContent = 'A full delivery address (name, street, town and postcode) is required. Please add it in PayPal and try again. You have not been charged.'; }
+            return;
+          }
+          return actions.order.capture().then(function (d) {
           try { if (window.gtag) gtag('event', 'purchase', { transaction_id: d.id, value: c.pay, currency: 'GBP', coupon: c.promo || undefined, items: [{ item_id: code, item_name: baseName, quantity: c.qty, price: c.o.price }] }); } catch (e) {}
           try { if (window.fbq) fbq('track', 'Purchase', { value: c.pay, currency: 'GBP' }); } catch (e) {}
           window.location.href = '/thank-you?order=' + encodeURIComponent(d.id);
-        });
+        }); });
       },
       onCancel: function () { msg.className = 'msg'; msg.textContent = 'Payment cancelled. You can try again or order on WhatsApp.'; },
       onError: function () { msg.className = 'msg err'; msg.innerHTML = 'Payment could not be completed. Please try again or <a href="https://wa.me/447946633362" target="_blank" rel="noopener">order on WhatsApp</a>.'; }

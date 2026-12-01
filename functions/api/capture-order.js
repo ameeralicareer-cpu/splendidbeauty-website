@@ -6,6 +6,10 @@ export async function onRequestPost({ request, env }) {
     const { id, shipping } = await request.json();
     if (!/^[A-Z0-9]{10,30}$/.test(String(id || ''))) return json({ error: 'bad id' }, 400);
     let shipText = '';
+    const a0 = shipping && shipping.address || {};
+    if (!(shipping && String(shipping.name || '').trim() && String(a0.address_line_1 || '').trim() && String(a0.admin_area_2 || '').trim() && String(a0.postal_code || '').trim())) {
+      return json({ error: 'shipping required' }, 400);
+    }
     const t = await token(env);
     const H = { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' };
     if (shipping && shipping.address && shipping.address.address_line_1) {
