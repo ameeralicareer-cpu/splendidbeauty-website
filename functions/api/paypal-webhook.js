@@ -30,7 +30,29 @@ export async function onRequestPost({ request, env }) {
     const t = await token(env);
     if (!(await verified(request, raw, env, t))) return json({ error: 'bad signature' }, 400);
     const ev = JSON.parse(raw);
-    if (ev.event_type !== 'PAYMENT.CAPTURE.COMPLETED') return json({ ok: true, ignored: ev.event_type });
+    if (ev.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
+      // Every other PayPal event the owner ticks in the webhook: send a plain alert email so nothing is missed.
+      const r0 = ev.resource || {};
+      const label = {
+        'PAYMENT.CAPTURE.PENDING': 'PAYMENT PENDING (not yet received)', 'PAYMENT.CAPTURE.DENIED': 'PAYMENT DENIED',
+        'PAYMENT.CAPTURE.REFUNDED': 'REFUND ISSUED', 'PAYMENT.CAPTURE.REVERSED': 'PAYMENT REVERSED',
+        'CUSTOMER.DISPUTE.CREATED': 'NEW DISPUTE OPENED, reply in PayPal', 'CUSTOMER.DISPUTE.UPDATED': 'DISPUTE UPDATED',
+        'CUSTOMER.DISPUTE.RESOLVED': 'DISPUTE RESOLVED', 'CHECKOUT.ORDER.APPROVED': 'CUSTOMER APPROVED PAYMENT (capture pending)',
+        'CHECKOUT.PAYMENT-APPROVAL.REVERSED': 'CUSTOMER PAYMENT APPROVAL REVERSED'
+      }[ev.event_type] || ev.event_type;
+      const amt = (r0.amount && (r0.amount.currency_code + ' ' + r0.amount.value)) || (r0.dispute_amount && (r0.dispute_amount.currency_code + ' ' + r0.dispute_amount.value)) || '';
+      const l2 = ['PAYPAL ALERT: ' + label, amt ? 'Amount: ' + amt : '', r0.status ? 'Status: ' + r0.status : '',
+        r0.status_details && r0.status_details.reason ? 'Reason: ' + r0.status_details.reason : '', r0.reason ? 'Reason: ' + r0.reason : '',
+        'Event: ' + ev.event_type, 'ID: ' + (r0.id || r0.dispute_id || ''), ev.summary ? 'Summary: ' + ev.summary : '', 'Check PayPal for details.'].filter(Boolean);
+      const j0 = [];
+      if (useTg) j0.push(fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: l2.join('\n') }) }));
+      if (useMail) j0.push(fetch('https://api.resend.com/emails', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + String(env.RESEND_API_KEY).trim(), 'Content-Type': 'application/json', 'Idempotency-Key': 'ev-' + ev.id },
+        body: JSON.stringify({ from: env.NOTIFY_FROM || 'Splendid Beauty Orders <orders@splendidbeauty.co.uk>', to: emails, subject: l2[0], text: l2.join('\n') })
+      }));
+      await Promise.allSettled(j0);
+      return json({ ok: true, alerted: ev.event_type });
+    }
     const cap = ev.resource || {};
     const orderId = cap.supplementary_data && cap.supplementary_data.related_ids && cap.supplementary_data.related_ids.order_id;
     let lines = ['NEW SALE: ' + (cap.amount ? cap.amount.currency_code + ' ' + cap.amount.value : '')];
