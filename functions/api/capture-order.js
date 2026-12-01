@@ -3,7 +3,7 @@ import { API, token, json } from './_paypal.js';
 // Adds the delivery address from Apple Pay / Google Pay to the order, then captures the payment.
 export async function onRequestPost({ request, env }) {
   try {
-    const { id, shipping } = await request.json();
+    const { id, shipping, action } = await request.json();
     if (!/^[A-Z0-9]{10,30}$/.test(String(id || ''))) return json({ error: 'bad id' }, 400);
     let shipText = '';
     const a0 = shipping && shipping.address || {};
@@ -25,8 +25,12 @@ export async function onRequestPost({ request, env }) {
         }
       };
       const path = "/purchase_units/@reference_id=='default'/shipping";
-      let pr = await fetch(API + '/v2/checkout/orders/' + id, { method: 'PATCH', headers: H, body: JSON.stringify([{ op: 'add', path, value: s }]) });
-      if (!pr.ok) pr = await fetch(API + '/v2/checkout/orders/' + id, { method: 'PATCH', headers: H, body: JSON.stringify([{ op: 'replace', path, value: s }]) });
+      if (action === 'shipping') {
+        // Must happen BEFORE the wallet confirms the order: PayPal refuses to change shipping afterwards (NOT_PATCHABLE).
+        let pr = await fetch(API + '/v2/checkout/orders/' + id, { method: 'PATCH', headers: H, body: JSON.stringify([{ op: 'add', path, value: s }]) });
+        if (!pr.ok) pr = await fetch(API + '/v2/checkout/orders/' + id, { method: 'PATCH', headers: H, body: JSON.stringify([{ op: 'replace', path, value: s }]) });
+        return pr.ok ? json({ ok: true }) : json({ error: 'shipping not saved' }, 502);
+      }
       shipText = [s.name.full_name, s.address.address_line_1, s.address.address_line_2, s.address.admin_area_2, s.address.admin_area_1, s.address.postal_code].filter(Boolean).join(', ');
     }
     const r = await fetch(API + '/v2/checkout/orders/' + id + '/capture', { method: 'POST', headers: H, body: '{}' });
