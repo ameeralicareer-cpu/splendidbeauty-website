@@ -76,7 +76,7 @@
                 var sc = ev.payment.shippingContact || {}, bc = ev.payment.billingContact || {};
                 var ship = { name: [sc.givenName, sc.familyName].filter(Boolean).join(' '), address: {
                   address_line_1: (sc.addressLines || [])[0], address_line_2: (sc.addressLines || [])[1],
-                  admin_area_2: sc.locality, admin_area_1: sc.administrativeArea, postal_code: sc.postalCode || bc.postalCode } };
+                  admin_area_2: sc.locality, admin_area_1: sc.administrativeArea, postal_code: sc.postalCode || bc.postalCode }, email: sc.emailAddress || '' };
                 createOrder(getItems).then(function (o) {
                   return saveShip(o.id, ship).catch(function () {}).then(function () { return ap.confirmOrder({ orderId: o.id, token: ev.payment.token, billingContact: bc, shippingContact: sc }); })
                     .then(function () { return capture(o.id, ship); })
@@ -113,7 +113,7 @@
                   }).then(function (pd) {
                     var sa = pd.shippingAddress || {};
                     var ship = { name: sa.name, address: { address_line_1: sa.address1, address_line_2: [sa.address2, sa.address3].filter(Boolean).join(', '),
-                      admin_area_2: sa.locality, admin_area_1: sa.administrativeArea, postal_code: sa.postalCode } };
+                      admin_area_2: sa.locality, admin_area_1: sa.administrativeArea, postal_code: sa.postalCode }, email: pd.email || '' };
                     return createOrder(getItems).then(function (o) {
                       orderId = o.id;
                       return saveShip(o.id, ship).catch(function () {}).then(function () { return gp.confirmOrder({ orderId: o.id, paymentMethodData: pd.paymentMethodData }); }).then(function (c) {

@@ -1,4 +1,5 @@
 import { API, token, json } from './_paypal.js';
+import { confirmationMail } from './_mail.js';
 
 // Adds the delivery address from Apple Pay / Google Pay to the order, then captures the payment.
 export async function onRequestPost({ request, env }) {
@@ -45,6 +46,17 @@ export async function onRequestPost({ request, env }) {
           body: JSON.stringify({ from: env.NOTIFY_FROM || 'Splendid Beauty Orders <orders@splendidbeauty.co.uk>', to,
             subject: 'DELIVERY ADDRESS for PayPal order ' + id, text: 'SHIP TO: ' + shipText + '\nPayPal order: ' + id })
         });
+      }
+    } catch (e) {}
+    // Wallet customers (Apple / Google Pay) give their email in the wallet sheet; PayPal does not always pass it on, so confirm from here too.
+    try {
+      const em = String(shipping.email || '').trim();
+      if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) {
+        const pu = (j.purchase_units || [])[0] || {};
+        const cap = ((pu.payments || {}).captures || [])[0] || {};
+        const items = (pu.items || []).map(i => i.quantity + ' x ' + i.name);
+        await confirmationMail(env, { email: em, name: String(shipping.name || '').split(' ')[0], items: items.length ? items : [pu.description || 'Your order'], addr: shipText,
+          total: cap.amount ? cap.amount.currency_code + ' ' + cap.amount.value : '', orderId: id });
       }
     } catch (e) {}
     return json({ id: j.id, status: j.status });
