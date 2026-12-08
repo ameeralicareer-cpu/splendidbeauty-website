@@ -1,0 +1,33 @@
+// Pure rules used by functions/_middleware.js, kept separate so they can be tested.
+const SHOP_HOSTS = new Set(['splendidbeauty.co.uk', 'www.splendidbeauty.co.uk']);
+
+/** @param {string} hostname */
+export function isShopHost(hostname) {
+  return SHOP_HOSTS.has(hostname.toLowerCase());
+}
+
+/** @param {string} pathname */
+export function isInternalPath(pathname) {
+  let p = pathname;
+  try { p = decodeURIComponent(pathname); } catch { return true; }
+  p = p.replace(/\\/g, '/').replace(/\/{2,}/g, '/').toLowerCase();
+  return /^\/(backend|\.github)(\/|$)/.test(p) || /^\/[^/]*\.md$/.test(p);
+}
+
+// Legacy live-shop endpoints that move money or send messages.
+export const PREVIEW_BLOCKED_API = /^\/+api\/+(create-order|capture-order|paypal-webhook|wallet-ready)(\.js)?\/*$/i;
+
+// Allow-list: anything not named here (PayPal, form relays, analytics, ad pixels) is refused by the browser.
+export const PREVIEW_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: https://splendidbeauty.co.uk https://raw.githubusercontent.com",
+  "media-src 'self' https://splendidbeauty.co.uk https://raw.githubusercontent.com",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  "base-uri 'self'"
+].join('; ');

@@ -1,0 +1,12 @@
+{
+  "name": "splendid-beauty-backend",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs && bash test/db.sh",
+    "test:db": "bash test/db.sh",
+    "typecheck": "tsc -p jsconfig.json",
+    "catalogue": "node tools/import-catalogue.mjs"
+  }
+}
