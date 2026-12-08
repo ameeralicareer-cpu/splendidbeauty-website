@@ -31,3 +31,16 @@ export const PREVIEW_CSP = [
   "object-src 'none'",
   "base-uri 'self'"
 ].join('; ');
+
+/** @param {string} pathname */
+export const isAdminPath = (pathname) => /^\/+admin(\/|\.html|$)/i.test(pathname);
+
+// The admin screens run only their own files and cannot be framed.
+export const ADMIN_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Cache-Control': 'no-store'
+};

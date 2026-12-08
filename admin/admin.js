@@ -1,0 +1,261 @@
+// Admin screens. All permission checks happen on the server; this only shows and sends data.
+// Data is always inserted as text, never as HTML.
+const view = document.getElementById('view'), msg = document.getElementById('msg'), tabs = document.getElementById('tabs'), signout = document.getElementById('signout');
+let me = null, look = null;
+
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') continue;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  if (props.value !== undefined && props.value !== null) el.value = props.value;
+  return el;
+}
+const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; if (text) msg.scrollIntoView({ block: 'nearest' }); };
+const WORDS = { wrong_email_or_password: 'Wrong email or password.', not_a_staff_account: 'This account has no staff role.', bad_code: 'That code did not work.',
+  not_authorised: 'Your role does not allow this.', steel_confirmation_required: 'Tick "certificate checked" to assign a steel grade.',
+  sign_in_required: 'Please sign in again.', two_factor_required: 'Please sign in again.', database_not_configured: 'The database is not connected yet. Follow the setup guide.',
+  misconfigured: 'Server settings are missing or unsafe. Follow the setup guide.', already_exists: 'That already exists.', order_not_paid: 'Only a correctly paid order can be dispatched.' };
+
+async function request(path, body) {
+  const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && me) { me = null; showLogin(); }
+    throw new Error(WORDS[data.error] ?? data.error ?? 'Request failed');
+  }
+  return data;
+}
+const call = async (action, body = {}) => (await request('admin/' + action, body)).data;
+/** Runs an action, shows the result, and keeps the button from being pressed twice. */
+const act = (fn, done, confirmText) => async (event) => {
+  event?.preventDefault();
+  if (confirmText && !window.confirm(confirmText)) return;
+  const button = event?.submitter ?? event?.currentTarget;
+  if (button) button.disabled = true;
+  say('');
+  try { await fn(); if (done) say(done); } catch (e) { say(e.message, true); } finally { if (button) button.disabled = false; }
+};
+const field = (text, input) => h('label', {}, text, input);
+const input = (props = {}) => h('input', props);
+const select = (options, value) => h('select', { value }, options.map(([v, t]) => h('option', { value: v }, t)));
+const button = (text, onclick, alt) => h('button', { type: 'button', class: alt ? 'alt' : null, onclick }, text);
+const table = (head, rows) => h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((t) => h('th', {}, t)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c)))))));
+const money = (minor, currency, exponent = 2) => `${currency} ${(minor / 10 ** exponent).toFixed(exponent)}`;
+function parseMoney(text, exponent) {
+  const m = /^(\d{1,9})(?:\.(\d{1,3}))?$/.exec(text.trim());
+  if (!m || (m[2] ?? '').length > exponent) throw new Error('Enter an amount like 19.99');
+  return Number(m[1]) * 10 ** exponent + Number((m[2] ?? '').padEnd(exponent, '0') || 0);
+}
+const draw = (...nodes) => view.replaceChildren(...nodes.flat().filter(Boolean));
+const lookups = async () => (look = await call('lookups'));
+const can = (...roles) => me.roles.some((r) => roles.includes(r));
+
+/* ---------- sign in ---------- */
+function showLogin() {
+  tabs.hidden = true; signout.hidden = true;
+  const email = input({ type: 'email', autocomplete: 'username', required: true }), password = input({ type: 'password', autocomplete: 'current-password', required: true });
+  draw(h('section', {}, h('h1', {}, 'Sign in'), h('form', { onsubmit: act(async () => {
+    const r = await request('auth/login', { email: email.value, password: password.value });
+    password.value = '';
+    if (r.next === 'enroll') await showEnrol(); else showCode(r.factor_id);
+  }) }, field('Email', email), field('Password', password), h('div', { class: 'row' }, h('button', {}, 'Continue')))));
+}
+function codeForm(factorId, extra) {
+  const code = input({ inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, required: true });
+  return h('section', {}, h('h1', {}, 'Two-step verification'), extra, h('form', { onsubmit: act(async () => {
+    await request('auth/mfa/verify', { factor_id: factorId, code: code.value });
+    await start();
+  }) }, field('6-digit code from your authenticator app', code), h('div', { class: 'row' }, h('button', {}, 'Verify'))));
+}
+const showCode = (factorId) => draw(codeForm(factorId));
+async function showEnrol() {
+  const r = await request('auth/mfa/enroll', {});
+  draw(codeForm(r.factor_id, [
+    h('p', {}, 'Two-step verification is required. Scan this with Google Authenticator, Microsoft Authenticator or 1Password.'),
+    h('img', { class: 'qr', src: r.qr, alt: 'QR code for your authenticator app' }),
+    h('p', { class: 'muted' }, 'Cannot scan? Type this key into the app: ' + r.secret)]));
+}
+
+/* ---------- screens ---------- */
+async function overview() {
+  const o = await call('overview');
+  const names = { products: 'Products', published: 'Published', variants: 'Variants', steel_to_review: 'Steel grades to review', draft_prices: 'Draft prices', markets_on: 'Countries on sale', units_on_hand: 'Units in stock' };
+  draw(h('h1', {}, 'Overview'), h('div', { class: 'stats' }, Object.entries(names).map(([k, n]) => h('div', {}, n, h('b', {}, String(o[k]))))),
+    o.products === 0 && h('p', { class: 'muted' }, 'No products yet. Use Import / export to load the catalogue file.'));
+}
+
+function pager(total, limit, offset, go) {
+  return h('div', { class: 'row' }, h('span', { class: 'muted' }, `${total ? offset + 1 : 0}–${Math.min(offset + limit, total)} of ${total}`),
+    h('button', { type: 'button', class: 'alt', disabled: offset === 0, onclick: act(() => go(offset - limit)) }, 'Previous'),
+    h('button', { type: 'button', class: 'alt', disabled: offset + limit >= total, onclick: act(() => go(offset + limit)) }, 'Next'));
+}
+function searchBar(value, go) {
+  const q = input({ type: 'search', value, placeholder: 'Code, SKU or name' });
+  return h('form', { class: 'row', onsubmit: act(() => go(q.value)) }, field('Search', q), h('button', {}, 'Search'));
+}
+
+async function products(search = '', offset = 0) {
+  const r = await call('products.list', { p_search: search, p_limit: 25, p_offset: offset });
+  await lookups();
+  const code = input({ placeholder: 'SB-SC-099' }), title = input();
+  const kind = select([['category', 'Category'], ['collection', 'Collection']]), gslug = input({ placeholder: 'barber-sets' }), gname = input();
+  draw(h('h1', {}, 'Products'), searchBar(search, (q) => products(q, 0)),
+    h('section', {}, table(['Code', 'Name', 'Variants', 'Status', ''], r.items.map((p) => [p.code, [p.series, p.title].filter(Boolean).join(' · '), String(p.variants), h('span', { class: 'tag' }, p.status), button('Edit', act(() => product(p.id)), true)])), pager(r.total, 25, offset, (o) => products(search, o))),
+    can('owner', 'admin', 'staff_catalogue') && h('section', {}, h('h2', {}, 'New product'),
+      h('form', { class: 'row', onsubmit: act(async () => product(await call('products.save', { p: { code: code.value, title: title.value } }))) }, field('Code', code), field('Name', title), h('button', {}, 'Create draft'))),
+    can('owner', 'admin', 'staff_catalogue') && h('section', {}, h('h2', {}, 'Categories and collections'),
+      h('p', { class: 'muted' }, 'Categories: ' + (look.categories.map((c) => c.name).join(', ') || 'none') + '. Collections: ' + (look.collections.map((c) => `${c.name} (${c.status})`).join(', ') || 'none')),
+      h('form', { class: 'row', onsubmit: act(async () => { await call('groups.save', { p_kind: kind.value, p: { slug: gslug.value, name: gname.value } }); await products(search, offset); }, 'Saved.') }, field('Type', kind), field('Short name for links', gslug), field('Name', gname), h('button', {}, 'Add')),
+      look.collections.map((c) => h('div', { class: 'row' }, h('span', {}, c.name), button(c.status === 'published' ? 'Unpublish' : 'Publish', act(async () => { await call('groups.save', { p_kind: 'collection', p: { id: c.id, status: c.status === 'published' ? 'draft' : 'published' } }); await products(search, offset); }, 'Saved.'), true)))));
+}
+
+async function product(id) {
+  const [d] = await Promise.all([call('products.get', { p_id: id }), lookups()]);
+  const p = d.product, reload = () => product(id);
+  const title = input({ value: p.title }), series = input({ value: p.series ?? '' }), desc = h('textarea', { rows: 4, value: p.description ?? '' });
+  const category = select([['', 'None'], ...look.categories.map((c) => [c.id, c.name])], p.category_id ?? '');
+  const status = select([['draft', 'Draft'], ['published', 'Published'], ['archived', 'Archived']], p.status);
+  const specs = h('textarea', { rows: 5, value: Object.entries(p.specs).map(([k, v]) => `${k}: ${v}`).join('\n') });
+  const media = h('textarea', { rows: 4, value: d.media.map((m) => m.alt ? `${m.path} | ${m.alt}` : m.path).join('\n') });
+  const inCollections = look.collections.map((c) => [c, input({ type: 'checkbox', checked: d.collections.includes(c.id) })]);
+  const materials = [['', 'Not confirmed'], ...look.materials.map((m) => [m.code, `${m.name}, ${m.hrc_min}–${m.hrc_max} HRC`])];
+
+  const variantCard = (v) => {
+    const label = input({ value: v?.option_label ?? '' }), sku = input({ value: v?.sku ?? '', disabled: Boolean(v) }), size = input({ value: v?.size ?? '' }), colour = input({ value: v?.colour ?? '' });
+    const steel = select(materials, v?.steel_code ?? ''), checked = input({ type: 'checkbox' }), pre = input({ type: 'checkbox', checked: v?.preorder_enabled }), days = input({ type: 'number', min: 1, max: 120, value: v?.preorder_working_days ?? 20 });
+    const state = select([['active', 'Active'], ['archived', 'Archived']], v?.status ?? 'active');
+    return h('form', { class: 'card', onsubmit: act(async () => {
+      await call('variants.save', { p: { ...(v ? { id: v.id } : { product_id: id, sku: sku.value }), option_label: label.value, size: size.value, colour: colour.value, steel_code: steel.value, steel_confirmed: checked.checked, preorder_enabled: pre.checked, preorder_working_days: Number(days.value), status: state.value } });
+      await reload();
+    }, 'Variant saved.') },
+      h('h3', {}, v ? v.sku : 'New variant'), v?.steel_review_note && !v.steel_code && h('p', { class: 'tag' }, 'Review: ' + v.steel_review_note),
+      h('div', { class: 'row' }, field('SKU', sku), field('Option wording shown to buyers', label), field('Size', size), field('Colour', colour)),
+      h('div', { class: 'row' }, field('Steel grade', steel), h('label', {}, checked, 'Certificate checked'), field('Status', state)),
+      h('div', { class: 'row' }, h('label', {}, pre, 'Allow pre-order'), field('Working days until available', days), h('button', {}, v ? 'Save variant' : 'Add variant')));
+  };
+
+  draw(button('← All products', act(() => products()), true), h('h1', {}, `${p.code} · ${p.title}`),
+    h('p', { class: 'muted' }, 'Web address kept: ' + p.legacy_url),
+    h('form', { class: 'card', onsubmit: act(async () => {
+      const parsed = Object.fromEntries(specs.value.split('\n').filter((l) => l.includes(':')).map((l) => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]));
+      await call('products.save', { p: { id, title: title.value, series: series.value, description: desc.value, category_id: category.value, status: status.value, specs: parsed } });
+      await reload();
+    }, 'Product saved.') }, h('h2', {}, 'Details'), field('Name', title), field('Series', series), field('Category', category), field('Description', desc), field('Specifications, one "Name: value" per line', specs), field('Availability', status), h('div', { class: 'row' }, h('button', {}, 'Save product'))),
+    h('section', {}, h('h2', {}, 'Variants'), d.variants.map(variantCard), variantCard(null)),
+    h('form', { class: 'card', onsubmit: act(async () => {
+      await call('media.set', { p_product: id, p_media: media.value.split('\n').map((l) => l.split('|')).filter((x) => x[0].trim()).map((x) => ({ path: x[0].trim(), alt: (x[1] ?? '').trim() })) });
+      await reload();
+    }, 'Images saved.') }, h('h2', {}, 'Images'), h('p', { class: 'muted' }, 'One file already on the site per line, in display order. Optional description after |. Uploading new files is not built yet.'),
+      h('div', { class: 'row' }, d.media.slice(0, 6).map((m) => h('img', { src: m.path, alt: m.alt ?? '', width: 80, height: 80 }))), media, h('div', { class: 'row' }, h('button', {}, 'Save images'))),
+    inCollections.length > 0 && h('section', {}, h('h2', {}, 'Collections'), inCollections.map(([c, box]) => h('label', {}, box, c.name)),
+      h('div', { class: 'row' }, button('Save collections', act(async () => { await call('collections.set', { p_product: id, p_collections: inCollections.filter(([, b]) => b.checked).map(([c]) => c.id) }); }, 'Collections saved.')))));
+}
+
+async function prices(country, search = '', offset = 0) {
+  await lookups();
+  const market = look.markets.find((m) => m.country === country) ?? look.markets.find((m) => m.country === 'GB');
+  const r = await call('prices.list', { p_country: market.country, p_search: search, p_limit: 25, p_offset: offset });
+  const choose = select(look.markets.map((m) => [m.country, `${m.country} · ${m.currency}${m.supported ? '' : ' (off)'}`]), market.country);
+  choose.addEventListener('change', act(() => prices(choose.value, search, 0)));
+  const reload = () => prices(market.country, search, offset);
+  const owner = can('owner');
+  const cards = r.items.map((v) => {
+    const amount = input({ inputmode: 'decimal', placeholder: '0.00' }), tier = select([['retail', 'Retail'], ['trade', 'Trade']]), qty = input({ type: 'number', min: 1, value: 1 });
+    return h('div', { class: 'card' }, h('b', {}, v.sku), h('div', { class: 'muted' }, `${v.title} · ${v.option_label}`),
+      v.prices.map((p) => h('div', { class: 'row' }, h('span', {}, `${money(p.amount_minor, p.currency, market.currency_exponent)} · ${p.tier} from ${p.min_qty}`), h('span', { class: 'tag' }, p.state === 'approved' ? 'live' : 'draft'),
+        p.state === 'draft' && owner && button('Publish', act(async () => { await call('prices.publish', { p_price: p.id }); await reload(); }, 'Price is live.', `Publish ${money(p.amount_minor, p.currency, market.currency_exponent)} for ${v.sku} in ${market.country}?`)),
+        p.state === 'draft' && button('Delete draft', act(async () => { await call('prices.delete', { p_price: p.id }); await reload(); }), true),
+        p.state === 'approved' && owner && button('Stop price', act(async () => { await call('prices.end', { p_price: p.id }); await reload(); }, 'Price stopped.', `Stop selling ${v.sku} at this price in ${market.country}?`), true))),
+      h('form', { class: 'row', onsubmit: act(async () => { await call('prices.draft', { p_variant: v.variant_id, p_country: market.country, p_amount: parseMoney(amount.value, market.currency_exponent), p_tier: tier.value, p_min_qty: Number(qty.value) }); await reload(); }, 'Draft saved. It is not live until published.') },
+        field(`New price (${market.currency}, delivery included)`, amount), field('Type', tier), field('From quantity', qty), h('button', {}, 'Save draft')));
+  });
+  const nc = input({ maxlength: 2, placeholder: 'NL' }), ncur = input({ maxlength: 3, placeholder: 'EUR' });
+  draw(h('h1', {}, 'Country prices'), h('div', { class: 'row' }, field('Country', choose),
+      owner && button(market.supported ? 'Switch selling off' : 'Switch selling on', act(async () => { await call('markets.set', { p_country: market.country, p_supported: !market.supported }); await prices(market.country, search, offset); }, 'Saved.', `${market.supported ? 'Stop' : 'Start'} selling to ${market.country}? Confirm tax, courier and payment cover first.`), true)),
+    searchBar(search, (q) => prices(market.country, q, 0)), cards, r.total === 0 && h('p', { class: 'muted' }, 'No variants found.'), pager(r.total, 25, offset, (o) => prices(market.country, search, o)),
+    owner && h('form', { class: 'card', onsubmit: act(async () => { await call('markets.set', { p_country: nc.value, p_supported: false, p_currency: ncur.value }); await prices(nc.value.toUpperCase()); }, 'Country added, selling off.') }, h('h2', {}, 'Add a country'), h('div', { class: 'row' }, field('Country code', nc), field('Currency', ncur), h('button', {}, 'Add'))));
+}
+
+async function stock(location, search = '', offset = 0) {
+  await lookups();
+  const loc = look.locations.find((l) => l.id === location) ?? look.locations[0];
+  const code = input({ placeholder: 'UK1' }), name = input(), country = input({ maxlength: 2, value: 'GB' });
+  const addLocation = can('owner', 'admin') && h('form', { class: 'card', onsubmit: act(async () => stock(await call('locations.save', { p_code: code.value, p_name: name.value, p_country: country.value })), 'Location added.') }, h('h2', {}, 'Add stock location'), h('div', { class: 'row' }, field('Code', code), field('Name', name), field('Country', country), h('button', {}, 'Add')));
+  if (!loc) return draw(h('h1', {}, 'Stock'), h('p', { class: 'muted' }, 'Add a stock location first.'), addLocation);
+  const r = await call('stock.list', { p_location: loc.id, p_search: search, p_limit: 25, p_offset: offset });
+  const choose = select(look.locations.map((l) => [l.id, `${l.code} · ${l.name}`]), loc.id);
+  choose.addEventListener('change', act(() => stock(choose.value, search, 0)));
+  const rows = r.items.map((v) => {
+    const delta = input({ type: 'number', placeholder: '+/-' }), reason = select(['count', 'purchase', 'return', 'damage', 'correction', 'sample'].map((x) => [x, x])), ref = input({ placeholder: 'Note or invoice no.' });
+    return h('div', { class: 'card' }, h('b', {}, v.sku), h('div', { class: 'muted' }, `${v.title} · ${v.option_label}`),
+      h('p', {}, `In stock ${v.on_hand} · held for checkouts ${v.reserved} · pre-order ${v.preorder_enabled ? 'on (' + v.preorder_working_days + ' working days)' : 'off'}`),
+      h('form', { class: 'row', onsubmit: act(async () => { await call('stock.adjust', { p_variant: v.variant_id, p_location: loc.id, p_delta: Number(delta.value), p_reason: reason.value, p_reference: ref.value || new Date().toISOString() }); await stock(loc.id, search, offset); }, 'Stock updated.') }, field('Change', delta), field('Reason', reason), field('Reference', ref), h('button', {}, 'Record')));
+  });
+  draw(h('h1', {}, 'Stock'), field('Location', choose), searchBar(search, (q) => stock(loc.id, q, 0)), rows, pager(r.total, 25, offset, (o) => stock(loc.id, search, o)), addLocation);
+}
+
+async function orders(status = '', offset = 0) {
+  const r = await call('orders.list', { p_status: status || null, p_limit: 25, p_offset: offset });
+  const choose = select([['', 'All'], ...['pending_payment', 'paid', 'payment_review', 'fulfilled', 'cancelled', 'expired', 'partially_refunded', 'refunded'].map((s) => [s, s.replace(/_/g, ' ')])], status);
+  choose.addEventListener('change', act(() => orders(choose.value, 0)));
+  draw(h('h1', {}, 'Orders'), field('Status', choose), h('section', {}, r.total === 0 ? h('p', { class: 'muted' }, 'No orders yet.') : table(['Order', 'Customer', 'Total', 'Status', ''], r.items.map((o) => [o.number, `${o.full_name} (${o.country})`, money(o.total_minor, o.currency, o.currency_exponent), h('span', { class: 'tag' }, o.status.replace(/_/g, ' ')), button('Open', act(() => order(o.id)), true)])), pager(r.total, 25, offset, (n) => orders(status, n))));
+}
+async function order(id) {
+  const d = await call('orders.get', { p_id: id }), o = d.order, reload = () => order(id);
+  const m = (n) => money(n, o.currency, o.currency_exponent);
+  const carrier = input(), tracking = input(), reason = input();
+  draw(button('← All orders', act(() => orders()), true), h('h1', {}, `${o.number} · ${o.status.replace(/_/g, ' ')}`),
+    o.review_reason && h('p', { class: 'tag' }, 'Review reason: ' + o.review_reason + '. Do not dispatch.'),
+    h('section', {}, h('h2', {}, 'Customer and delivery'), h('p', {}, `${o.full_name} · ${o.email}${o.phone ? ' · ' + o.phone : ''}`), h('p', {}, [o.ship_to.line1, o.ship_to.line2, o.ship_to.city, o.ship_to.region, o.ship_to.postcode, o.country].filter(Boolean).join(', '))),
+    h('section', {}, h('h2', {}, 'Items'), table(['SKU', 'Item', 'Qty', 'Line'], d.items.map((i) => [i.sku, `${i.title} (${i.option_label})${i.preorder ? ' · pre-order' : ''}`, String(i.quantity), m(i.line_minor)])), h('p', {}, `Subtotal ${m(o.subtotal_minor)} · discount ${m(o.discount_minor)} · total ${m(o.total_minor)}`)),
+    h('section', {}, h('h2', {}, 'Payments'), d.transactions.length ? table(['Reference', 'Type', 'Amount'], d.transactions.map((t) => [t.transaction_id, t.kind, money(t.amount_minor, t.currency, o.currency_exponent)])) : h('p', { class: 'muted' }, 'No payment received.')),
+    h('section', {}, h('h2', {}, 'Messages'), d.notifications.length ? d.notifications.map((n) => h('div', { class: 'row' }, h('span', {}, `${n.kind.replace(/_/g, ' ')} · ${n.status} · attempts ${n.attempts}${n.last_error ? ' · ' + n.last_error : ''}${n.log.length ? ' · ' + (n.log.at(-1).detail ?? '') : ''}`), n.status === 'dead' && button('Retry', act(async () => { await call('notifications.retry', { p_id: n.id }); await reload(); }), true))) : h('p', { class: 'muted' }, 'None.')),
+    o.status === 'paid' && h('form', { class: 'card', onsubmit: act(async () => { await call('orders.fulfil', { p_order: id, p_carrier: carrier.value, p_tracking: tracking.value }); await reload(); }, 'Marked as dispatched.', 'Mark this order as dispatched?') }, h('h2', {}, 'Dispatch'), h('div', { class: 'row' }, field('Carrier', carrier), field('Tracking number', tracking), h('button', {}, 'Mark dispatched'))),
+    can('owner') && ['pending_payment', 'payment_review'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => { await call('orders.cancel', { p_order: id, p_reason: reason.value }); await reload(); }, 'Order cancelled. Any refund must be made in PayPal.', 'Cancel this order?') }, h('h2', {}, 'Cancel'), h('div', { class: 'row' }, field('Reason', reason), h('button', {}, 'Cancel order'))));
+}
+
+async function files() {
+  const kind = select([['catalogue', 'Catalogue'], ['prices', 'Prices (saved as drafts)'], ['stock', 'Stock counts']]), file = input({ type: 'file', accept: '.csv,text/csv' });
+  const result = h('div'), apply = h('button', { type: 'button', disabled: true }, 'Apply these changes');
+  let pending = null;
+  const show = (r) => result.replaceChildren(h('p', {}, `${r.applied ? 'Applied' : 'Preview only, nothing saved'}: ${r.rows} rows, ${r.created} new, ${r.updated} changed, ${r.errors.length} errors.`), ...(r.errors.length ? [table(['Row', 'Problem'], r.errors.slice(0, 100).map((e) => [String(e.row), e.message]))] : []));
+  const reset = () => { pending = null; apply.disabled = true; result.replaceChildren(); };
+  kind.addEventListener('change', reset); file.addEventListener('change', reset);
+  apply.addEventListener('click', act(async () => { const r = await request('admin/import', { ...pending, apply: true }); show(r); apply.disabled = true; }, null, 'Apply this file?'));
+  draw(h('h1', {}, 'Import / export'), h('section', {}, h('h2', {}, 'Import a CSV'), field('Type', kind), field('File', file),
+      h('div', { class: 'row' }, button('Preview', act(async () => { if (!file.files[0]) throw new Error('Choose a file first'); pending = { kind: kind.value, csv: await file.files[0].text() }; const r = await request('admin/import', pending); show(r); apply.disabled = r.errors.length > 0; }), true), apply), result),
+    h('section', {}, h('h2', {}, 'Export'), h('div', { class: 'row' }, ['catalogue', 'prices', 'stock'].map((k) => h('a', { href: '/api/v1/admin/export?kind=' + k }, `Download ${k}.csv`)))));
+}
+
+async function activity(before = null) {
+  const rows = await call('audit', { p_limit: 50, p_before: before });
+  draw(h('h1', {}, 'Activity log'), h('section', {}, rows.length === 0 ? h('p', { class: 'muted' }, 'Nothing recorded.') : table(['When (UTC)', 'What', 'Who'], rows.map((e) => [e.at.slice(0, 19).replace('T', ' '), h('details', {}, h('summary', {}, `${e.action} ${e.entity} ${e.entity_id ?? ''}`), h('pre', {}, JSON.stringify(e.detail, null, 1))), e.actor ? e.actor.slice(-8) : 'system'])), rows.length === 50 && button('Older', act(() => activity(rows.at(-1).id)), true)));
+}
+
+async function team() {
+  const email = input({ type: 'email', required: true }), role = select([['admin', 'Administrator'], ['staff_catalogue', 'Catalogue staff'], ['staff_orders', 'Orders and stock staff']]);
+  const grant = select([['true', 'Give role'], ['false', 'Remove role']]);
+  draw(h('h1', {}, 'Team access'), h('p', { class: 'muted' }, 'Create the sign-in in Supabase first. The person must set up two-step verification at first sign-in.'),
+    h('form', { class: 'card', onsubmit: act(async () => { await call('roles.set', { p_email: email.value, p_role: role.value, p_grant: grant.value === 'true' }); }, 'Saved.', 'Change this person\'s access?') }, field('Email', email), field('Role', role), field('Action', grant), h('div', { class: 'row' }, h('button', {}, 'Save'))));
+}
+
+async function start() {
+  me = await request('auth/me');
+  if (!me.mfa) { me = null; return showLogin(); }
+  const screens = [['Overview', overview], ['Products', products], ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
+    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
+  tabs.replaceChildren(...screens.filter(([, , roles]) => !roles || can(...roles)).map(([name, fn]) => {
+    const b = h('button', { type: 'button' }, name);
+    b.addEventListener('click', act(async () => { for (const x of tabs.children) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); await fn(); }));
+    return b;
+  }));
+  tabs.hidden = false; signout.hidden = false;
+  tabs.firstChild.click();
+}
+signout.addEventListener('click', act(async () => { await request('auth/logout', {}); me = null; showLogin(); }));
+start().catch(() => showLogin());

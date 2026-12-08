@@ -3,14 +3,15 @@
 //  2. On every host except the real shop, make real side effects impossible:
 //     no payments, no order emails, no enquiry forms, no analytics.
 // On the real shop host, everything else passes through untouched.
-import { isShopHost, isInternalPath, PREVIEW_CSP, PREVIEW_BLOCKED_API } from './_lib/guard.js';
+import { isShopHost, isInternalPath, isAdminPath, ADMIN_HEADERS, PREVIEW_CSP, PREVIEW_BLOCKED_API } from './_lib/guard.js';
 
 export async function onRequest({ request, next }) {
   const url = new URL(request.url);
   if (isInternalPath(url.pathname)) return new Response('Not found', { status: 404 });
-  if (isShopHost(url.hostname)) return next();
+  const admin = isAdminPath(url.pathname);
+  if (isShopHost(url.hostname) && !admin) return next();
 
-  if (PREVIEW_BLOCKED_API.test(url.pathname)) {
+  if (!isShopHost(url.hostname) && PREVIEW_BLOCKED_API.test(url.pathname)) {
     return Response.json(
       { error: 'preview', message: 'Payments and order messages are switched off on preview sites.' },
       { status: 403, headers: { 'Cache-Control': 'no-store' } }
@@ -18,7 +19,10 @@ export async function onRequest({ request, next }) {
   }
   const response = await next();
   const headers = new Headers(response.headers);
-  headers.set('Content-Security-Policy', PREVIEW_CSP);
-  headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (admin) for (const [name, value] of Object.entries(ADMIN_HEADERS)) headers.set(name, value);
+  else {
+    headers.set('Content-Security-Policy', PREVIEW_CSP);
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
