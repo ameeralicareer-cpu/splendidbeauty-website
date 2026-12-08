@@ -26,6 +26,12 @@ erDiagram
   variants ||--o{ inventory_balances : stocked
   stock_locations ||--o{ inventory_balances : holds
   inventory_balances ||--o{ reservations : reserves
+  products }o--o{ collections : featured
+  materials ||--o{ variants : confirms
+  orders ||--o{ order_items : contains
+  orders ||--o{ payment_transactions : paid_by
+  orders ||--o{ notification_outbox : queues
+  notification_outbox ||--o{ delivery_attempts : logs
   variants ||--o{ stock_movements : records
 ```
 
@@ -47,7 +53,14 @@ erDiagram
 Reserve, commit, release and expire are callable by the server key only.
 Catalogue staff can edit catalogue records; stock staff are `staff_orders`.
 
+## Orders and payments
+Orders, items and payment records are permanent. An order is `paid` only when a completed capture matches
+its exact amount and currency; anything else becomes `payment_review` and cannot be dispatched. Stock is
+held while the buyer pays. Confirmation and owner messages go to an outbox in the same transaction,
+then are sent with retries and a delivery log.
+
 ## Not built yet
-Orders, payments, outbox, carts, admin screens, quotes, CRM, partners, returns, rate limiting.
-Trade quantity tiers are not business-specific yet. Ending a live price without a replacement
-has no API yet.
+Storefront and cart connection to the new price and checkout APIs; image upload; rate limiting and
+bot protection on sign-in and checkout; session refresh; tax handling; returns and warranty records;
+quotes, wholesale and OEM, CRM, partners, academy, analytics.
+Trade quantity tiers are not business-specific yet.

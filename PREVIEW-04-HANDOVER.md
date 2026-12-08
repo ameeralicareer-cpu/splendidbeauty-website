@@ -1,5 +1,31 @@
 # Splendid Beauty — development checkpoint
 
+## 9 December 2026 — backend milestone B: admin, country pricing, checkout and orders
+Branch: `luxury-redesign-preview` only. `main` (`de8f684`) and the live site not modified.
+Start: `781dd88890d95886e996ff1475403f9f228352f4`. Final commit: the commit that adds this entry (see git log).
+Commits: `14e706a` database, `2371c9d` APIs, `c0a66e1` admin screens and import files, `a2458f4` tests,
+then permissions migration and docs. Preview 04 design not changed.
+
+Implemented: `/admin/` dashboard with mandatory two-step verification and roles; products, variants,
+categories, collections, existing-image management; country prices (draft, publish, stop) and market
+switch; stock and pre-order; CSV import/export; orders and dispatch; activity log; team roles;
+country price API; server-priced checkout, PayPal capture and webhook; order email outbox.
+
+Verified locally: 8 unit and 30 database/API/security tests; browser test of the admin screens;
+typecheck. Deployed preview at `a2458f4`: CI and Cloudflare checks succeeded, `/admin/` loads with strict
+headers, legacy payment APIs 403, internal files 404, API 503 until settings exist.
+
+NOT verified: against a real Supabase project or PayPal sandbox. No staging database exists, so nobody
+can sign in on the deployed preview yet. Shop pages and Preview 04 do not yet use the new APIs.
+
+Environment names changed to `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY`.
+Private security and Merchant Centre notes are in the claude.ai Project, not in this public repository.
+Owner actions: follow the setup guide; confirm steel certificates; count UK stock.
+Next: run on staging Supabase and PayPal sandbox, connect Preview 04 and product pages to country
+prices and checkout, image upload, rate limiting.
+
+---
+
 ## 9 December 2026 — backend milestone A and first part of B
 Branch: `luxury-redesign-preview` only. `main` and the live site not modified.
 Start: `85782074407b26a6164ae6efcabfd17fb0fe89e6`. Code end: `7955c64ead64a61ff8c291439a6809dc6ebbfa3c`
