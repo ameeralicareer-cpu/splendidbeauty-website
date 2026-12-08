@@ -70,3 +70,12 @@ test('health reports status without leaking values', async () => {
   assert.doesNotMatch(body, /do-not-print-me|live PayPal/);
   assert.equal(health({ env: { APP_ENV: 'local' } }).status, 200);
 });
+
+test('admin screens get strict headers on every host', async () => {
+  for (const url of [PREVIEW + '/admin/', 'https://splendidbeauty.co.uk/admin/admin.js', PREVIEW + '/admin']) {
+    const { res } = await call(url);
+    assert.match(res.headers.get('Content-Security-Policy'), /default-src 'self';.*frame-ancestors 'none'/);
+    assert.doesNotMatch(res.headers.get('Content-Security-Policy'), /unsafe-inline/);
+    assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
+  }
+});

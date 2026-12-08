@@ -33,3 +33,9 @@ jobs:
       - name: Catalogue mapping is up to date
         run: npm run catalogue && git diff --exit-code -- catalogue
         working-directory: backend
+      - name: Admin screens in a real browser
+        working-directory: backend
+        run: |
+          npm install --no-save --prefix /tmp/pw playwright@1.63.0
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+          PLAYWRIGHT_FROM=/tmp/pw/node_modules/x.js npm run test:e2e

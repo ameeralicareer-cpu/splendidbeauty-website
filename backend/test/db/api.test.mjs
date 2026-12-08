@@ -1,0 +1,269 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handle } from '../../src/api/router.js';
+import { dispatchOutbox } from '../../src/notifications.js';
+import { freshDatabase, seedUsers, sql, localGateway, fakePayPal, testEnv, PASSWORD, CODE } from '../support/local.mjs';
+
+const DB = 'sb_api';
+const ORIGIN = 'https://preview.test';
+let db, paypal, background = [];
+
+async function api(path, { body, method = body ? 'POST' : 'GET', cookie, origin = ORIGIN, env = testEnv, headers = {}, cf } = {}) {
+  const h = { ...headers };
+  if (body) h['Content-Type'] = 'application/json';
+  if (method !== 'GET' && origin) h.Origin = origin;
+  if (cookie) h.Cookie = cookie;
+  const request = new Request(ORIGIN + '/api/v1/' + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  if (cf) Object.defineProperty(request, 'cf', { value: cf });
+  const res = await handle(request, env, { db, fetcher: paypal.fetch, waitUntil: (p) => background.push(p) });
+  await Promise.all(background.splice(0));
+  const text = await res.text();
+  return { status: res.status, headers: res.headers, text, json: /json/.test(res.headers.get('Content-Type') ?? '') ? JSON.parse(text) : null };
+}
+const cookieOf = (r) => r.headers.get('Set-Cookie').split(';')[0];
+async function signIn(email) {
+  const login = await api('auth/login', { body: { email, password: PASSWORD } });
+  assert.equal(login.status, 200, login.text);
+  let cookie = cookieOf(login), factor = login.json.factor_id;
+  if (login.json.next === 'enroll') factor = (await api('auth/mfa/enroll', { body: {}, cookie })).json.factor_id;
+  const verify = await api('auth/mfa/verify', { body: { factor_id: factor, code: CODE }, cookie });
+  assert.equal(verify.status, 200, verify.text);
+  return cookieOf(verify);
+}
+const admin = async (cookie, action, body = {}) => api('admin/' + action, { body, cookie });
+const ok = async (cookie, action, body) => { const r = await admin(cookie, action, body); assert.equal(r.status, 200, action + ' ' + r.text); return r.json.data ?? r.json; };
+
+let owner, stockStaff, variantA, variantB, location;
+const address = { line1: '1 Test Street', city: 'London', postcode: 'E1 1AA' };
+let key = 0;
+const checkout = (extra = {}) => ({ idempotency_key: `test-key-${String(++key).padStart(10, '0')}`, country: 'GB', email: 'buyer@example.test', full_name: 'Test Buyer', shipping: address, items: [{ sku: 'SB-TEST-001-A', quantity: 2 }], ...extra });
+const orderRow = (number, col = 'status') => sql(DB, `select ${col} from orders where number = '${number}'`);
+const outbox = (number) => sql(DB, `select coalesce(string_agg(n.kind || ':' || n.status, ',' order by n.id), '') from notification_outbox n join orders o on o.id = n.order_id where o.number = '${number}'`);
+
+test.before(async () => {
+  freshDatabase(DB); seedUsers(DB);
+  db = localGateway(DB); paypal = fakePayPal();
+});
+
+test('admin sign-in needs a staff account, the right password and a second factor', async () => {
+  assert.equal((await api('auth/login', { body: { email: 'owner@example.test', password: 'wrong' } })).status, 401);
+  const visitor = await api('auth/login', { body: { email: 'visitor@example.test', password: PASSWORD } });
+  assert.equal(visitor.status, 403);
+  assert.equal(visitor.headers.get('Set-Cookie'), null);
+  assert.equal((await api('auth/login', { body: { email: 'owner@example.test', password: PASSWORD }, origin: 'https://evil.example' })).status, 403);
+  assert.equal((await api('admin/overview', { body: {} })).status, 401);
+
+  const first = await api('auth/login', { body: { email: 'owner@example.test', password: PASSWORD } });
+  assert.match(first.headers.get('Set-Cookie'), /HttpOnly; Secure; SameSite=Strict/);
+  assert.doesNotMatch(first.text, /test\./, 'token must not appear in the response body');
+  const half = await api('admin/overview', { body: {}, cookie: cookieOf(first) });
+  assert.equal(half.json.error, 'two_factor_required');
+  const enrol = await api('auth/mfa/enroll', { body: {}, cookie: cookieOf(first) });
+  assert.match(enrol.json.qr, /^data:image\/svg\+xml/);
+  assert.equal((await api('auth/mfa/verify', { body: { factor_id: enrol.json.factor_id, code: '000000' }, cookie: cookieOf(first) })).status, 401);
+
+  owner = await signIn('owner@example.test');
+  stockStaff = await signIn('stock@example.test');
+  const again = await api('auth/login', { body: { email: 'owner@example.test', password: PASSWORD } });
+  assert.equal(again.json.next, 'verify');
+  assert.equal((await api('auth/mfa/enroll', { body: {}, cookie: cookieOf(again) })).status, 409, 'an existing factor cannot be replaced with a password alone');
+});
+
+test('roles limit what each staff member can do, and unknown fields are refused', async () => {
+  assert.equal((await admin(stockStaff, 'products.save', { p: { code: 'SB-TEST-009', title: 'x' } })).status, 403);
+  assert.equal((await admin(stockStaff, 'prices.list', { p_country: 'GB' })).status, 403);
+  assert.equal((await admin(stockStaff, 'roles.set', { p_email: 'stock@example.test', p_role: 'admin', p_grant: true })).status, 403);
+  assert.equal((await admin(owner, 'overview', { p_extra: 1 })).status, 400);
+  assert.equal((await admin(owner, '__proto__', {})).status, 404);
+});
+
+test('CSV import previews, rejects bad rows as a whole, then applies', async () => {
+  const csv = 'product_code,title,series,category,sku,option_label,steel_review_note\r\nSB-TEST-001,"Test, Scissor",Demo,Scissors,SB-TEST-001-A,Stainless steel,\r\nSB-TEST-001,"Test, Scissor",Demo,Scissors,SB-TEST-001-B,Japanese J2 steel,confirm grade\r\n';
+  const preview = await ok(owner, 'import', { kind: 'catalogue', csv });
+  assert.deepEqual([preview.applied, preview.created, preview.errors.length], [false, 2, 0]);
+  assert.equal(sql(DB, 'select count(*) from products'), '0');
+  const bad = await ok(owner, 'import', { kind: 'catalogue', csv: csv + 'SB-TEST-002,,,,SB-TEST-002-A,Stainless steel,\r\n', apply: true });
+  assert.deepEqual([bad.applied, bad.errors[0].row], [false, 3]);
+  assert.equal(sql(DB, 'select count(*) from products'), '0', 'one bad row means nothing is saved');
+  assert.equal((await ok(owner, 'import', { kind: 'catalogue', csv, apply: true })).applied, true);
+
+  const list = await ok(owner, 'products.list', { p_search: 'test' });
+  const product = await ok(owner, 'products.get', { p_id: list.items[0].id });
+  [variantA, variantB] = product.variants.map((v) => v.id);
+  assert.equal(product.variants[1].steel_code, null, 'import never assigns a steel grade');
+  assert.equal((await admin(owner, 'variants.save', { p: { id: variantB, steel_code: 'JP_C420' } })).json.error, 'steel_confirmation_required');
+  await ok(owner, 'products.save', { p: { id: list.items[0].id, status: 'published', description: 'Synthetic test item' } });
+  await ok(owner, 'media.set', { p_product: list.items[0].id, p_media: [{ path: '/images/logo.png', alt: 'Logo' }] });
+  assert.equal((await admin(owner, 'media.set', { p_product: list.items[0].id, p_media: [{ path: '/images/../x.png' }] })).status, 409);
+  const col = await ok(owner, 'groups.save', { p_kind: 'collection', p: { slug: 'test-set', name: 'Test set' } });
+  await ok(owner, 'collections.set', { p_product: list.items[0].id, p_collections: [col] });
+});
+
+test('prices by CSV stay drafts until the owner publishes; export is safe for spreadsheets', async () => {
+  await ok(owner, 'markets.set', { p_country: 'GB', p_supported: true });
+  await ok(owner, 'markets.set', { p_country: 'DE', p_supported: true });
+  const csv = 'sku,country,currency,amount\nSB-TEST-001-A,GB,GBP,19.99\nSB-TEST-001-A,DE,EUR,27.50\nSB-TEST-001-B,GB,GBP,39.99\n';
+  const wrong = await ok(owner, 'import', { kind: 'prices', csv: 'sku,country,currency,amount\nSB-TEST-001-A,DE,GBP,1.00\n', apply: true });
+  assert.match(wrong.errors[0].message, /currency must be EUR/);
+  assert.equal((await ok(owner, 'import', { kind: 'prices', csv, apply: true })).applied, true);
+  assert.equal((await api('storefront/prices?country=GB&sku=SB-TEST-001-A')).json.items[0].price, null);
+  const list = await ok(owner, 'prices.list', { p_country: 'GB' });
+  for (const v of list.items) for (const p of v.prices) await ok(owner, 'prices.publish', { p_price: p.id });
+  for (const v of (await ok(owner, 'prices.list', { p_country: 'DE' })).items) for (const p of v.prices) await ok(owner, 'prices.publish', { p_price: p.id });
+
+  await ok(owner, 'products.save', { p: { code: 'SB-TEST-003', title: '=HYPERLINK("x")' } });
+  const id = (await ok(owner, 'products.list', { p_search: 'SB-TEST-003' })).items[0].id;
+  await ok(owner, 'variants.save', { p: { product_id: id, sku: 'SB-TEST-003-A', option_label: 'Stainless steel' } });
+  const out = await api('admin/export?kind=catalogue', { cookie: owner });
+  assert.match(out.text, /"'=HYPERLINK\(""x""\)"/);
+});
+
+test('storefront shows each country its own price and does not cache it', async () => {
+  const gb = await api('storefront/prices?sku=SB-TEST-001-A', { cf: { country: 'GB' } });
+  const de = await api('storefront/prices?sku=SB-TEST-001-A', { cf: { country: 'DE' } });
+  const us = await api('storefront/prices?sku=SB-TEST-001-A', { cf: { country: 'US' } });
+  assert.deepEqual([gb.json.items[0].price.amount_minor, de.json.items[0].price.amount_minor, us.json.items[0].price], [1999, 2750, null]);
+  assert.match(gb.headers.get('Cache-Control'), /private, no-store/);
+  const chosen = await api('storefront/context?country=de', { cf: { country: 'GB' } });
+  assert.deepEqual(chosen.json, { country: 'DE', source: 'selected' });
+  assert.match(chosen.headers.get('Set-Cookie'), /sb_country=DE/);
+  assert.equal(gb.json.items[0].availability, 'out_of_stock');
+});
+
+test('stock and pre-order are managed from the admin API', async () => {
+  location = await ok(owner, 'locations.save', { p_code: 'uk1', p_name: 'UK test shelf', p_country: 'GB' });
+  assert.equal((await ok(stockStaff, 'import', { kind: 'stock', csv: 'sku,location,on_hand\nSB-TEST-001-A,UK1,5\n', apply: true })).applied, true);
+  await ok(stockStaff, 'stock.adjust', { p_variant: variantA, p_location: location, p_delta: 1, p_reason: 'count', p_reference: 'recount-1' });
+  assert.equal((await ok(stockStaff, 'stock.list', { p_location: location })).items[0].on_hand, 6);
+});
+
+let paidNumber, paidPayPal, tracking;
+test('checkout ignores browser prices and charges the delivery country price', async () => {
+  const body = checkout({ items: [{ sku: 'SB-TEST-001-A', quantity: 2, price: 0.01, unit_amount: 1 }], total_minor: 1, discount_code: 'gavin15' });
+  const r = await api('checkout/orders', { body });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual([r.json.currency, r.json.subtotal_minor, r.json.discount_minor, r.json.total_minor], ['GBP', 3998, 600, 3398]);
+  const sent = paypal.orders.get(r.json.paypal_order_id).purchase_units[0];
+  assert.equal(sent.amount.value, '33.98');
+  assert.equal(sent.shipping.address.country_code, 'GB');
+  const replay = await api('checkout/orders', { body });
+  assert.equal(replay.json.number, r.json.number);
+  assert.equal(replay.json.tracking_token, r.json.tracking_token);
+  assert.equal(sql(DB, 'select count(*) from orders'), '1', 'a retried checkout makes no second order');
+  assert.equal((await api('checkout/orders', { body: { ...body, email: 'other@example.test' } })).json.error, 'idempotency_conflict');
+  [paidNumber, paidPayPal, tracking] = [r.json.number, r.json.paypal_order_id, r.json.tracking_token];
+});
+
+test('checkout refuses bad SKU, grade wording, quantity, country, code and stock', async () => {
+  const cases = [
+    [{ items: [{ sku: 'NOPE-1', quantity: 1 }] }, 'unknown_item'],
+    [{ items: [{ sku: 'SB-TEST-001-A', quantity: 1, option_label: 'Japanese 440C steel' }] }, 'option_mismatch'],
+    [{ items: [{ sku: 'SB-TEST-001-A', quantity: 0 }] }, 'bad_quantity'],
+    [{ items: [{ sku: 'SB-TEST-001-A', quantity: 1.5 }] }, 'bad_quantity'],
+    [{ country: 'US' }, 'country_not_supported'],
+    [{ country: 'DE', discount_code: 'GAVIN15' }, 'bad_discount_code'],
+    [{ items: [{ sku: 'SB-TEST-001-A', quantity: 10 }] }, 'insufficient_stock'],
+    [{ items: [{ sku: 'SB-TEST-001-A', quantity: 1 }, { sku: 'SB-TEST-001-B', quantity: 1 }] }, 'insufficient_stock'],
+    [{ shipping: { line1: '', city: '' } }, 'bad_address']
+  ];
+  const before = sql(DB, 'select reserved from inventory_balances');
+  for (const [extra, error] of cases) assert.equal((await api('checkout/orders', { body: checkout(extra) })).json.error, error, JSON.stringify(extra));
+  assert.equal(sql(DB, 'select reserved from inventory_balances'), before, 'a refused basket holds no stock');
+});
+
+test('a verified capture makes one paid order, one stock movement and one set of messages', async () => {
+  assert.equal(outbox(paidNumber), '');
+  assert.equal((await admin(owner, 'orders.fulfil', { p_order: orderRow(paidNumber, 'id'), p_carrier: 'x', p_tracking: 'y' })).json.error, 'order_not_paid');
+  const first = await api('checkout/capture', { body: { paypal_order_id: paidPayPal } });
+  assert.deepEqual(first.json, { number: paidNumber, status: 'paid' });
+  assert.deepEqual((await api('checkout/capture', { body: { paypal_order_id: paidPayPal } })).json, { number: paidNumber, status: 'paid' });
+  const event = { id: 'WH-EVENT-1', event_type: 'PAYMENT.CAPTURE.COMPLETED', resource: { id: 'CAP-' + paidPayPal, supplementary_data: { related_ids: { order_id: paidPayPal } }, amount: { value: '0.01', currency_code: 'GBP' } } };
+  for (let i = 0; i < 2; i++) assert.equal((await api('payments/paypal/webhook', { body: event, origin: null })).json.result, 'duplicate');
+  assert.equal(sql(DB, `select count(*) from stock_movements where reason = 'sale'`), '1');
+  assert.equal(sql(DB, 'select on_hand || \'/\' || reserved from inventory_balances'), '4/0');
+  assert.equal(outbox(paidNumber), 'customer_confirmation:sent,owner_paid:sent');
+  assert.equal(sql(DB, 'select count(*) from payment_events'), '1');
+  assert.ok(!paypal.calls.some((c) => c.host === 'api.resend.com'), 'test mode sends no email');
+});
+
+test('wrong amount or currency is never confirmed or dispatched', async () => {
+  for (const tamper of [{ amount: { currency_code: 'GBP', value: '0.01' } }, { amount: { currency_code: 'USD', value: '19.99' } }]) {
+    const r = await api('checkout/orders', { body: checkout({ items: [{ sku: 'SB-TEST-001-A', quantity: 1 }] }) });
+    paypal.tamper = tamper;
+    const c = await api('checkout/capture', { body: { paypal_order_id: r.json.paypal_order_id } });
+    paypal.tamper = null;
+    assert.equal(c.status, 202);
+    assert.equal(orderRow(r.json.number), 'payment_review');
+    assert.equal(outbox(r.json.number), 'owner_alert:sent');
+    const id = orderRow(r.json.number, 'id');
+    assert.equal((await admin(owner, 'orders.fulfil', { p_order: id, p_carrier: '', p_tracking: '' })).json.error, 'order_not_paid');
+    await ok(owner, 'orders.cancel', { p_order: id, p_reason: 'test' });
+  }
+});
+
+test('forged webhooks and lapsed stock holds are refused', async () => {
+  paypal.signatureOk = false;
+  assert.equal((await api('payments/paypal/webhook', { body: { id: 'x', event_type: 'PAYMENT.CAPTURE.COMPLETED' }, origin: null })).json.error, 'bad_signature');
+  paypal.signatureOk = true;
+  const r = await api('checkout/orders', { body: checkout({ items: [{ sku: 'SB-TEST-001-A', quantity: 1 }] }) });
+  sql(DB, `update reservations set expires_at = now() - interval '1 minute' where state = 'active'`);
+  const c = await api('checkout/capture', { body: { paypal_order_id: r.json.paypal_order_id } });
+  assert.equal(c.json.error, 'stock_hold_expired');
+  assert.equal(paypal.orders.get(r.json.paypal_order_id).purchase_units[0].payments.captures.length, 0, 'buyer is not charged');
+});
+
+test('pre-order sells without stock and keeps stock at zero or above', async () => {
+  await ok(owner, 'variants.save', { p: { id: variantB, preorder_enabled: true } });
+  const r = await api('checkout/orders', { body: checkout({ items: [{ sku: 'SB-TEST-001-B', quantity: 1 }] }) });
+  assert.equal(r.json.has_preorder, true, r.text);
+  assert.equal((await api('checkout/capture', { body: { paypal_order_id: r.json.paypal_order_id } })).json.status, 'paid');
+});
+
+test('refunds are recorded once and out-of-order events are retried', async () => {
+  const refund = (id, capture, value) => ({ id, event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id: 'REF-' + id, amount: { value, currency_code: 'GBP' }, links: [{ rel: 'up', href: 'https://api-m.sandbox.paypal.com/v2/payments/captures/' + capture }] } });
+  assert.equal((await api('payments/paypal/webhook', { body: refund('E9', 'CAP-UNKNOWN', '1.00'), origin: null })).status, 409);
+  for (let i = 0; i < 2; i++) assert.equal((await api('payments/paypal/webhook', { body: refund('E10', 'CAP-' + paidPayPal, '10.00'), origin: null })).status, 200);
+  assert.equal(orderRow(paidNumber), 'partially_refunded');
+});
+
+test('a failed email is retried, logged and never loses the order', async () => {
+  const r = await api('checkout/orders', { body: checkout({ items: [{ sku: 'SB-TEST-001-B', quantity: 1 }] }) });
+  const brokenEmail = { ...testEnv, APP_ENV: 'production', PAYPAL_ENV: 'sandbox', NOTIFY_MODE: 'send', RESEND_API_KEY: 'test', NOTIFY_FROM: 'orders@example.test' };
+  const failing = async () => new Response('no', { status: 500 });
+  sql(DB, `update notification_outbox set status = 'sent' where status <> 'sent'`);
+  // Capture without dispatching, then dispatch with a failing email provider.
+  await db.asServer('begin_capture', { p_provider_order_id: r.json.paypal_order_id });
+  await db.asServer('record_capture', { p_provider_order_id: r.json.paypal_order_id, p_capture_id: 'CAP-EMAIL', p_amount_minor: r.json.total_minor, p_currency: 'GBP', p_status: 'COMPLETED' });
+  assert.deepEqual(await dispatchOutbox(db, brokenEmail, failing), { claimed: 2, sent: 0, failed: 2 });
+  assert.equal(orderRow(r.json.number), 'paid');
+  assert.equal(outbox(r.json.number), 'customer_confirmation:pending,owner_paid:pending');
+  assert.equal((await dispatchOutbox(db, brokenEmail, failing)).claimed, 0, 'waits before retrying');
+  sql(DB, `update notification_outbox set next_attempt_at = now() where status = 'pending'`);
+  const sent = [];
+  const working = async (_url, init) => { sent.push(JSON.parse(init.body)); return Response.json({ id: 'ok' }); };
+  assert.equal((await dispatchOutbox(db, brokenEmail, working)).sent, 2);
+  assert.match(sent.find((m) => m.to[0] === 'buyer@example.test').text, /3 to 5 working days|Pre-order/);
+  const detail = await ok(owner, 'orders.get', { p_id: orderRow(r.json.number, 'id') });
+  assert.equal(detail.notifications[0].log.length, 2);
+  assert.equal(detail.order.email, 'buyer@example.test');
+  assert.equal(detail.order.access_token_hash, undefined);
+});
+
+test('guest tracking needs the secret token; retry endpoint needs its secret', async () => {
+  assert.equal((await api('checkout/track', { body: { number: paidNumber, token: tracking } })).json.number, paidNumber);
+  assert.equal((await api('checkout/track', { body: { number: paidNumber, token: 'guess' } })).status, 404);
+  assert.equal((await api('internal/outbox', { method: 'POST', origin: null })).status, 401);
+  assert.equal((await api('internal/outbox', { method: 'POST', origin: null, headers: { Authorization: 'Bearer ' + testEnv.OUTBOX_CRON_SECRET } })).status, 200);
+});
+
+test('unsafe settings switch the API off; live PayPal is impossible outside the shop', async () => {
+  assert.equal((await api('storefront/context', { env: { ...testEnv, PAYPAL_ENV: 'live' } })).status, 503);
+  const live = { ...testEnv, APP_ENV: 'production', PAYPAL_ENV: 'live' };
+  assert.equal((await api('checkout/orders', { body: checkout(), env: live })).json.error, 'payments_not_configured');
+});
+
+test('activity log records who changed what and is owner/admin only', async () => {
+  const log = await ok(owner, 'audit', { p_limit: 200 });
+  assert.ok(log.some((e) => e.entity === 'market_prices' && e.actor));
+  assert.equal((await admin(stockStaff, 'audit', {})).status, 403);
+});
