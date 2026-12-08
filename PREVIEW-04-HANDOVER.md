@@ -2,7 +2,13 @@
 
 ## 9 December 2026 — backend milestone A and first part of B
 Branch: `luxury-redesign-preview` only. `main` and the live site not modified.
-Start: `85782074407b26a6164ae6efcabfd17fb0fe89e6`. Commits: see `git log` from merge `c812263`.
+Start: `85782074407b26a6164ae6efcabfd17fb0fe89e6`. Code end: `7955c64ead64a61ff8c291439a6809dc6ebbfa3c`
+(`c812263` merge, `d0128e9` guard, `2358172` database, `4e6cd40` catalogue, `7955c64` docs and CI).
+At `7955c64`: GitHub `backend-tests` and Cloudflare Pages checks both succeeded.
+Deployed branch preview checked in a browser: `/api/create-order` and `/api/wallet-ready` 403,
+`/backend/README.md` and this file 404, `/preview-04` 200, PayPal script not loaded on a product page,
+`/api/v1/health` 503 until the Preview environment variables are set (expected).
+Older deployments and other branches do not have this guard.
 
 Changed: merged `main` (checkout and email fixes); preview safety guard (`functions/_middleware.js`,
 `_routes.json`); `GET /api/v1/health`; `backend/` (environment rules, four migrations with rollbacks,
