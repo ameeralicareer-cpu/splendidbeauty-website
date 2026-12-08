@@ -1,4 +1,5 @@
 import { API, token, json } from './_paypal.js';
+import { confirmationMail } from './_mail.js';
 
 // PayPal webhook: when a payment is captured, tell the shop owner by email (Resend) and/or Telegram.
 // Needs Cloudflare variables: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_WEBHOOK_ID (Live), plus
@@ -13,11 +14,22 @@ async function verified(request, raw, env, t) {
     body: JSON.stringify({
       auth_algo: h.get('paypal-auth-algo'), cert_url: h.get('paypal-cert-url'), transmission_id: h.get('paypal-transmission-id'),
       transmission_sig: h.get('paypal-transmission-sig'), transmission_time: h.get('paypal-transmission-time'),
-      webhook_id: env.PAYPAL_WEBHOOK_ID, webhook_event: JSON.parse(raw)
+      webhook_id: String(env.PAYPAL_WEBHOOK_ID || '').trim(), webhook_event: JSON.parse(raw)
     })
   });
-  const j = await r.json();
-  return j.verification_status === 'SUCCESS';
+  const j = await r.json().catch(() => ({}));
+  return j.verification_status === 'SUCCESS' ? true : (j.verification_status || ('http ' + r.status + ' ' + (j.name || '')));
+}
+
+// Short, secret-free result of each send, so PayPal's event log shows why an email did not go out.
+async function summarise(results) {
+  const out = [];
+  for (const x of results) {
+    if (x.status !== 'fulfilled') { out.push('error'); continue; }
+    let t = ''; try { t = (await x.value.clone().text()).slice(0, 120); } catch (e) {}
+    out.push(x.value.status + (x.value.ok ? '' : ' ' + t));
+  }
+  return out;
 }
 
 export async function onRequestPost({ request, env }) {
@@ -28,12 +40,36 @@ export async function onRequestPost({ request, env }) {
     if (!env.PAYPAL_WEBHOOK_ID || (!useTg && !useMail)) return json({ ok: true, skipped: 'not configured' });
     const raw = await request.text();
     const t = await token(env);
-    if (!(await verified(request, raw, env, t))) return json({ error: 'bad signature' }, 400);
+    const vr = await verified(request, raw, env, t);
+    if (vr !== true) return json({ error: 'bad signature', detail: String(vr).slice(0, 80) }, 400);
     const ev = JSON.parse(raw);
-    if (ev.event_type !== 'PAYMENT.CAPTURE.COMPLETED') return json({ ok: true, ignored: ev.event_type });
+    if (ev.event_type !== 'PAYMENT.CAPTURE.COMPLETED') {
+      // Every other PayPal event the owner ticks in the webhook: send a plain alert email so nothing is missed.
+      const r0 = ev.resource || {};
+      const label = {
+        'PAYMENT.CAPTURE.PENDING': 'PAYMENT PENDING (not yet received)', 'PAYMENT.CAPTURE.DENIED': 'PAYMENT DENIED',
+        'PAYMENT.CAPTURE.REFUNDED': 'REFUND ISSUED', 'PAYMENT.CAPTURE.REVERSED': 'PAYMENT REVERSED',
+        'CUSTOMER.DISPUTE.CREATED': 'NEW DISPUTE OPENED, reply in PayPal', 'CUSTOMER.DISPUTE.UPDATED': 'DISPUTE UPDATED',
+        'CUSTOMER.DISPUTE.RESOLVED': 'DISPUTE RESOLVED', 'CHECKOUT.ORDER.APPROVED': 'CUSTOMER APPROVED PAYMENT (capture pending)',
+        'CHECKOUT.PAYMENT-APPROVAL.REVERSED': 'CUSTOMER PAYMENT APPROVAL REVERSED'
+      }[ev.event_type] || ev.event_type;
+      const amt = (r0.amount && (r0.amount.currency_code + ' ' + r0.amount.value)) || (r0.dispute_amount && (r0.dispute_amount.currency_code + ' ' + r0.dispute_amount.value)) || '';
+      const l2 = ['PAYPAL ALERT: ' + label, amt ? 'Amount: ' + amt : '', r0.status ? 'Status: ' + r0.status : '',
+        r0.status_details && r0.status_details.reason ? 'Reason: ' + r0.status_details.reason : '', r0.reason ? 'Reason: ' + r0.reason : '',
+        'Event: ' + ev.event_type, 'ID: ' + (r0.id || r0.dispute_id || ''), ev.summary ? 'Summary: ' + ev.summary : '', 'Check PayPal for details.'].filter(Boolean);
+      const j0 = [];
+      if (useTg) j0.push(fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: l2.join('\n') }) }));
+      if (useMail) j0.push(fetch('https://api.resend.com/emails', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + String(env.RESEND_API_KEY).trim(), 'Content-Type': 'application/json', 'Idempotency-Key': 'ev-' + ev.id },
+        body: JSON.stringify({ from: env.NOTIFY_FROM || 'Splendid Beauty Orders <orders@splendidbeauty.co.uk>', to: emails, subject: l2[0], text: l2.join('\n') })
+      }));
+      const r0s = await Promise.allSettled(j0);
+      return json({ ok: true, alerted: ev.event_type, mail: await summarise(r0s) });
+    }
     const cap = ev.resource || {};
     const orderId = cap.supplementary_data && cap.supplementary_data.related_ids && cap.supplementary_data.related_ids.order_id;
     let lines = ['NEW SALE: ' + (cap.amount ? cap.amount.currency_code + ' ' + cap.amount.value : '')];
+    let buyer = null;
     if (orderId) {
       const r = await fetch(API + '/v2/checkout/orders/' + orderId, { headers: { Authorization: 'Bearer ' + t } });
       const o = await r.json();
@@ -47,23 +83,34 @@ export async function onRequestPost({ request, env }) {
       const addr = [sh.name && sh.name.full_name, a.address_line_1, a.address_line_2, a.admin_area_2, a.admin_area_1, a.postal_code].filter(Boolean).join(', ');
       lines.push('SHIP TO: ' + (addr || 'address not received, check PayPal'));
       if (o.payer && o.payer.email_address) lines.push('Email: ' + o.payer.email_address);
+      const ph = o.payer && o.payer.phone && o.payer.phone.phone_number && o.payer.phone.phone_number.national_number;
+      if (ph) lines.push('Phone: ' + ph);
       lines.push('PayPal order: ' + orderId);
+      if (o.payer && o.payer.email_address) {
+        const bn = (o.payer.name && o.payer.name.given_name) || (sh.name && sh.name.full_name) || '';
+        buyer = { email: o.payer.email_address, name: String(bn).split(' ')[0], items: (pu.items || []).map(i => i.quantity + ' x ' + i.name), addr, total: cap.amount ? cap.amount.currency_code + ' ' + cap.amount.value : '', orderId };
+      }
     } else lines.push('PayPal capture: ' + cap.id);
     const jobs = [];
     if (useTg) jobs.push(fetch('https://api.telegram.org/bot' + env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: lines.join('\n') })
     }));
+    const rkey = String(env.RESEND_API_KEY || '').trim();
+    const from = env.NOTIFY_FROM || 'Splendid Beauty Orders <orders@splendidbeauty.co.uk>';
     if (useMail) jobs.push(fetch('https://api.resend.com/emails', {
-      method: 'POST', headers: { Authorization: 'Bearer ' + String(env.RESEND_API_KEY).trim(), 'Content-Type': 'application/json' },
+      method: 'POST', headers: { Authorization: 'Bearer ' + rkey, 'Content-Type': 'application/json', 'Idempotency-Key': 'sale-' + (orderId || cap.id) },
       body: JSON.stringify({
         from: env.NOTIFY_FROM || 'Splendid Beauty Orders <orders@splendidbeauty.co.uk>',
         to: emails, subject: lines[0], text: lines.join('\n')
       })
     }));
-    await Promise.allSettled(jobs);
-    return json({ ok: true });
+    // Order confirmation to the customer
+    const cm = confirmationMail(env, buyer);
+    if (cm) jobs.push(cm);
+    const rs = await Promise.allSettled(jobs);
+    return json({ ok: true, mail: await summarise(rs) });
   } catch (e) {
-    return json({ error: 'server error' }, 500);
+    return json({ error: 'server error', detail: String(e && e.message || e).slice(0, 80) }, 500);
   }
 }

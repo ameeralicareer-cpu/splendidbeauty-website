@@ -15,6 +15,8 @@
     return post('/api/create-order', { items: getItems(), promo: (window.SBCart && SBCart.promo && SBCart.promo()) || '' }).then(function (j) { return j; });
   }
   function capture(id, shipping) { return post('/api/capture-order', { id: id, shipping: shipping }); }
+  /* Save the delivery address on the PayPal order BEFORE the wallet confirms it (PayPal cannot change it afterwards). */
+  function saveShip(id, shipping) { return post('/api/capture-order', { id: id, shipping: shipping, action: 'shipping' }); }
 
   /* mount(box, getItems, getTotal, onPaid, onError)
      box: element to put the buttons in; getItems: returns [{code,name,label,price,qty}]; getTotal: number; onPaid(orderId, total) */
@@ -74,9 +76,9 @@
                 var sc = ev.payment.shippingContact || {}, bc = ev.payment.billingContact || {};
                 var ship = { name: [sc.givenName, sc.familyName].filter(Boolean).join(' '), address: {
                   address_line_1: (sc.addressLines || [])[0], address_line_2: (sc.addressLines || [])[1],
-                  admin_area_2: sc.locality, admin_area_1: sc.administrativeArea, postal_code: sc.postalCode } };
+                  admin_area_2: sc.locality, admin_area_1: sc.administrativeArea, postal_code: sc.postalCode || bc.postalCode }, email: sc.emailAddress || '' };
                 createOrder(getItems).then(function (o) {
-                  return ap.confirmOrder({ orderId: o.id, token: ev.payment.token, billingContact: bc, shippingContact: sc })
+                  return saveShip(o.id, ship).catch(function () {}).then(function () { return ap.confirmOrder({ orderId: o.id, token: ev.payment.token, billingContact: bc, shippingContact: sc }); })
                     .then(function () { return capture(o.id, ship); })
                     .then(function () { session.completePayment({ status: ApplePaySession.STATUS_SUCCESS }); onPaid(o.id, Number(o.total)); });
                 }).catch(function (e) { session.completePayment({ status: ApplePaySession.STATUS_FAILURE }); fail(e); });
@@ -111,10 +113,10 @@
                   }).then(function (pd) {
                     var sa = pd.shippingAddress || {};
                     var ship = { name: sa.name, address: { address_line_1: sa.address1, address_line_2: [sa.address2, sa.address3].filter(Boolean).join(', '),
-                      admin_area_2: sa.locality, admin_area_1: sa.administrativeArea, postal_code: sa.postalCode } };
+                      admin_area_2: sa.locality, admin_area_1: sa.administrativeArea, postal_code: sa.postalCode }, email: pd.email || '' };
                     return createOrder(getItems).then(function (o) {
                       orderId = o.id;
-                      return gp.confirmOrder({ orderId: o.id, paymentMethodData: pd.paymentMethodData }).then(function (c) {
+                      return saveShip(o.id, ship).catch(function () {}).then(function () { return gp.confirmOrder({ orderId: o.id, paymentMethodData: pd.paymentMethodData }); }).then(function (c) {
                         if (c && c.status === 'PAYER_ACTION_REQUIRED') return gp.initiatePayerAction({ orderId: o.id });
                       }).then(function () { return capture(o.id, ship); }).then(function () { onPaid(o.id, Number(o.total)); });
                     });

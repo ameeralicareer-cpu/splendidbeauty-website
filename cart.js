@@ -121,17 +121,23 @@
         },
         onApprove: function (d, actions) {
           var val = payable(), pcode = promo();
+          return actions.order.get().then(function (od) {
+          var pu0 = (od.purchase_units || [])[0] || {}, sh0 = pu0.shipping || {}, ad0 = sh0.address || {};
+          if (!(sh0.name && sh0.name.full_name && ad0.address_line_1 && ad0.admin_area_2 && ad0.postal_code)) {
+            var mm = document.getElementById('cartMsg'); if (mm) { mm.className = 'msg err'; mm.textContent = 'A full delivery address (name, street, town and postcode) is required. Please add it in PayPal and try again. You have not been charged.'; }
+            return;
+          }
           return actions.order.capture().then(function (o) {
             try { if (window.gtag) gtag('event', 'purchase', { transaction_id: o.id, value: val, currency: 'GBP', coupon: pcode || undefined }); } catch (e) {}
             try { if (window.fbq) fbq('track', 'Purchase', { value: val, currency: 'GBP' }); } catch (e) {}
             location.href = '/thank-you?cart=1&order=' + encodeURIComponent(o.id);
-          });
+          }); });
         },
         onCancel: function () { var m = document.getElementById('cartMsg'); if (m) m.textContent = 'Payment cancelled. Your cart is saved, you can try again.'; },
         onError: function () { var m = document.getElementById('cartMsg'); if (m) m.innerHTML = 'Payment could not be completed. Please try again or <a href="https://wa.me/447946633362" target="_blank" rel="noopener">order on WhatsApp</a>.'; }
       }).render('#cartBtns');
       try {
-        var w = document.createElement('script'); w.src = '/wallet-pay.js?v=4';
+        var w = document.createElement('script'); w.src = '/wallet-pay.js?v=6';
         w.onload = function () {
           if (!window.SBWallet) return;
           SBWallet.mount(document.getElementById('cartBtns'),
