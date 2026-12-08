@@ -1,0 +1,18 @@
+// Request limits for the endpoints that can be abused: sign-in, checkout and order lookup.
+import { ApiError } from './http.js';
+import { sha256 } from './hash.js';
+
+/** [attempts, seconds] per caller address, unless a subject (such as an email) is given. */
+export const LIMITS = /** @type {Record<string, [number, number]>} */ ({
+  login: [10, 600], 'login-email': [20, 900], mfa: [10, 600],
+  order: [10, 600], 'order-email': [6, 3600], capture: [30, 600], track: [20, 600], webhook: [120, 60], upload: [60, 600]
+});
+
+/** @param {{db: any, env: Record<string,string|undefined>, request: Request}} ctx @param {string} name @param {string} [subject] */
+export async function limit({ db, env, request }, name, subject) {
+  const [max, seconds] = LIMITS[name];
+  // Cloudflare sets this header itself; a visitor cannot choose it.
+  const who = subject ?? request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const key = name + ':' + (await sha256([env.ORDER_TOKEN_SECRET ?? '', name, who.toLowerCase()].join('|')));
+  if ((await db.asServer('rate_hit', { p_key: key, p_limit: max, p_window_seconds: seconds })) !== true) throw new ApiError(429, 'too_many_requests');
+}

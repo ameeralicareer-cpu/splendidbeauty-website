@@ -19,6 +19,7 @@ const say = (text, bad = false) => { msg.textContent = text; msg.className = bad
 const WORDS = { wrong_email_or_password: 'Wrong email or password.', not_a_staff_account: 'This account has no staff role.', bad_code: 'That code did not work.',
   not_authorised: 'Your role does not allow this.', steel_confirmation_required: 'Tick "certificate checked" to assign a steel grade.',
   sign_in_required: 'Please sign in again.', two_factor_required: 'Please sign in again.', database_not_configured: 'The database is not connected yet. Follow the setup guide.',
+  too_many_requests: 'Too many attempts. Please wait a few minutes.', upload_failed: 'The upload failed. Please try again.', not_an_image: 'That file is not a JPG, PNG or WebP picture.',
   misconfigured: 'Server settings are missing or unsafe. Follow the setup guide.', already_exists: 'That already exists.', order_not_paid: 'Only a correctly paid order can be dispatched.' };
 
 async function request(path, body) {
@@ -114,6 +115,29 @@ async function products(search = '', offset = 0) {
       look.collections.map((c) => h('div', { class: 'row' }, h('span', {}, c.name), button(c.status === 'published' ? 'Unpublish' : 'Publish', act(async () => { await call('groups.save', { p_kind: 'collection', p: { id: c.id, status: c.status === 'published' ? 'draft' : 'published' } }); await products(search, offset); }, 'Saved.'), true)))));
 }
 
+/** Redraws the picture before sending it: smaller file, and camera location data is left behind. */
+async function prepareImage(file) {
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('That file is not a picture this browser can read. Use JPG, PNG or WebP.'); });
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((done) => canvas.toBlob(done, 'image/webp', 0.9));
+  if (!blob || blob.size > 5 * 1024 * 1024) throw new Error('The picture is too large.');
+  return blob;
+}
+function uploadCard(id, reload) {
+  const file = input({ type: 'file', accept: 'image/jpeg,image/png,image/webp' }), alt = input({ maxlength: 200 });
+  return h('form', { class: 'card', onsubmit: act(async () => {
+    if (!file.files[0]) throw new Error('Choose a photograph first.');
+    const blob = await prepareImage(file.files[0]);
+    const res = await fetch(`/api/v1/admin/media.upload?product=${encodeURIComponent(id)}&alt=${encodeURIComponent(alt.value)}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(WORDS[data.error] ?? data.error ?? 'Upload failed');
+    await reload();
+  }, 'Photograph added.') }, h('h2', {}, 'Add a photograph'), field('Photograph (JPG, PNG or WebP)', file), field('Short description of the picture', alt), h('div', { class: 'row' }, h('button', {}, 'Upload')));
+}
+
 async function product(id) {
   const [d] = await Promise.all([call('products.get', { p_id: id }), lookups()]);
   const p = d.product, reload = () => product(id);
@@ -150,8 +174,9 @@ async function product(id) {
     h('form', { class: 'card', onsubmit: act(async () => {
       await call('media.set', { p_product: id, p_media: media.value.split('\n').map((l) => l.split('|')).filter((x) => x[0].trim()).map((x) => ({ path: x[0].trim(), alt: (x[1] ?? '').trim() })) });
       await reload();
-    }, 'Images saved.') }, h('h2', {}, 'Images'), h('p', { class: 'muted' }, 'One file already on the site per line, in display order. Optional description after |. Uploading new files is not built yet.'),
+    }, 'Images saved.') }, h('h2', {}, 'Images'), h('p', { class: 'muted' }, 'One file per line, in display order. Optional description after |. Add new photographs below.'),
       h('div', { class: 'row' }, d.media.slice(0, 6).map((m) => h('img', { src: m.path, alt: m.alt ?? '', width: 80, height: 80 }))), media, h('div', { class: 'row' }, h('button', {}, 'Save images'))),
+    uploadCard(id, reload),
     inCollections.length > 0 && h('section', {}, h('h2', {}, 'Collections'), inCollections.map(([c, box]) => h('label', {}, box, c.name)),
       h('div', { class: 'row' }, button('Save collections', act(async () => { await call('collections.set', { p_product: id, p_collections: inCollections.filter(([, b]) => b.checked).map(([c]) => c.id) }); }, 'Collections saved.')))));
 }
