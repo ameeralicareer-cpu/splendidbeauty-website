@@ -4,14 +4,20 @@ export const APP_ENVS = ['local', 'staging', 'production'];
 export const ENV_VARS = [
   { name: 'APP_ENV', required: true, secret: false, note: 'local, staging or production' },
   { name: 'SUPABASE_URL', required: false, secret: false, note: 'project URL (one project per environment)' },
-  { name: 'SUPABASE_ANON_KEY', required: false, secret: false, note: 'public key, protected by row level security' },
-  { name: 'SUPABASE_SERVICE_ROLE_KEY', required: false, secret: true, note: 'server only, never sent to a browser' },
+  { name: 'SUPABASE_PUBLISHABLE_KEY', required: false, secret: false, note: 'sb_publishable_... protected by row level security' },
+  { name: 'SUPABASE_SECRET_KEY', required: false, secret: true, note: 'sb_secret_... server only, never sent to a browser' },
   { name: 'PRODUCTION_SUPABASE_URL', required: false, secret: false, note: 'lets non-production refuse the live database' },
+  { name: 'ORDER_TOKEN_SECRET', required: false, secret: true, note: 'long random text; signs guest order tracking links' },
   { name: 'PAYPAL_ENV', required: false, secret: false, note: 'sandbox or live' },
   { name: 'PAYPAL_CLIENT_ID', required: false, secret: false, note: '' },
   { name: 'PAYPAL_CLIENT_SECRET', required: false, secret: true, note: '' },
   { name: 'PAYPAL_WEBHOOK_ID', required: false, secret: true, note: '' },
-  { name: 'NOTIFY_MODE', required: false, secret: false, note: 'sink (record only) or send' }
+  { name: 'PAYPAL_MERCHANT_ID', required: false, secret: false, note: 'money must arrive at this account' },
+  { name: 'NOTIFY_MODE', required: false, secret: false, note: 'sink (record only) or send' },
+  { name: 'NOTIFY_EMAILS', required: false, secret: false, note: 'owner addresses, comma separated' },
+  { name: 'NOTIFY_FROM', required: false, secret: false, note: 'verified sender' },
+  { name: 'RESEND_API_KEY', required: false, secret: true, note: 'only needed when NOTIFY_MODE=send' },
+  { name: 'OUTBOX_CRON_SECRET', required: false, secret: true, note: 'protects the retry endpoint' }
 ];
 
 /**
@@ -41,7 +47,7 @@ export function checkEnv(env) {
     appEnv,
     errors,
     checks: {
-      database: url && v('SUPABASE_ANON_KEY') ? 'configured' : 'not_configured',
+      database: url && v('SUPABASE_PUBLISHABLE_KEY') && v('SUPABASE_SECRET_KEY') ? 'configured' : 'not_configured',
       payments: v('PAYPAL_CLIENT_ID') && v('PAYPAL_CLIENT_SECRET') ? 'configured' : 'not_configured'
     }
   };
