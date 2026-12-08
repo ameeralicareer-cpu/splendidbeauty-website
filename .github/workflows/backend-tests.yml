@@ -1,0 +1,35 @@
+# Tests only. This workflow has no deploy step and no secrets.
+name: backend-tests
+on:
+  push:
+    branches: [luxury-redesign-preview]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-disposable
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci-only-disposable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: backend
+      - run: npx --yes --package typescript@6.0.3 tsc -p jsconfig.json
+        working-directory: backend
+      - name: Catalogue mapping is up to date
+        run: npm run catalogue && git diff --exit-code -- catalogue
+        working-directory: backend

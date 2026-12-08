@@ -1,3 +1,24 @@
+# Splendid Beauty — development checkpoint
+
+## 9 December 2026 — backend milestone A and first part of B
+Branch: `luxury-redesign-preview` only. `main` and the live site not modified.
+Start: `85782074407b26a6164ae6efcabfd17fb0fe89e6`. Commits: see `git log` from merge `c812263`.
+
+Changed: merged `main` (checkout and email fixes); preview safety guard (`functions/_middleware.js`,
+`_routes.json`); `GET /api/v1/health`; `backend/` (environment rules, four migrations with rollbacks,
+tests, catalogue dry run, docs); CI test workflow.
+
+Checks run locally: `npm test` 7 unit and 9 database tests passed; `npm run typecheck` passed;
+headless browser on four pages showed PayPal and analytics blocked behind the guard.
+
+Not done: no Supabase project, no staging data, no PayPal sandbox run, no admin screens, no orders.
+Known: preview pages that use PayPal or analytics now show them as unavailable, by design.
+
+Owner actions: create a staging Supabase project; set Cloudflare Preview variables (see `backend/README.md`).
+Next: admin sign-in with MFA and catalogue/price/stock APIs, then orders, PayPal sandbox and notification outbox.
+
+---
+
 # Splendid Beauty — Preview 04 development checkpoint
 Updated: 30 November 2026
 
