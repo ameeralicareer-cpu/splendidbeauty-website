@@ -1,0 +1,59 @@
+// Talks to Supabase. User calls carry the user's own token, so row level security applies.
+import { ApiError } from './http.js';
+
+/** Database error codes that are safe and useful to show a caller. */
+const PUBLIC = new Set(['not_authorised', 'not_found', 'unknown_user', 'unknown_market', 'currency_required', 'steel_confirmation_required',
+  'bad_media_path', 'too_many_images', 'bad_request', 'bad_email', 'bad_address', 'bad_items', 'bad_quantity', 'bad_idempotency_key',
+  'idempotency_conflict', 'duplicate_sku', 'country_not_supported', 'unknown_item', 'option_mismatch', 'not_for_sale_in_country',
+  'insufficient_stock', 'bad_discount_code', 'order_not_paid', 'cannot_cancel', 'order_not_open', 'unknown_order', 'capture_not_recorded',
+  'capture_belongs_to_another_order', 'no_draft_price', 'sales are recorded by checkout only']);
+
+/** @param {string} message @param {number} [status] */
+export function dbError(message, status) {
+  if (PUBLIC.has(message)) return new ApiError(message === 'not_authorised' ? 403 : message === 'not_found' ? 404 : 409, message);
+  if (/duplicate key|already exists/.test(message)) return new ApiError(409, 'already_exists');
+  if (/violates|invalid input|out of range/.test(message)) return new ApiError(400, 'invalid_value');
+  if (/permission denied|row-level security/.test(message)) return new ApiError(403, 'not_authorised');
+  if (status === 401 || /JWT/i.test(message)) return new ApiError(401, 'sign_in_required');
+  return new ApiError(502, 'database_error');
+}
+
+/** @param {Record<string, string|undefined>} env @param {typeof fetch} [fetcher] */
+export function supabaseGateway(env, fetcher = fetch) {
+  const url = String(env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
+  const publishable = String(env.SUPABASE_PUBLISHABLE_KEY ?? '').trim();
+  const secret = String(env.SUPABASE_SECRET_KEY ?? '').trim();
+  if (!url || !publishable) throw new ApiError(503, 'database_not_configured');
+
+  /** @param {string} path @param {string} key @param {string|null} bearer @param {any} [body] @param {string} [method] */
+  async function call(path, key, bearer, body, method = 'POST') {
+    /** @type {Record<string,string>} */
+    const headers = { apikey: key, 'Content-Type': 'application/json' };
+    if (bearer) headers.Authorization = 'Bearer ' + bearer;
+    const res = await fetcher(url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON error page */ }
+    return { ok: res.ok, status: res.status, data };
+  }
+  /** @param {string} fn @param {any} args @param {string} key @param {string|null} bearer */
+  async function rpc(fn, args, key, bearer) {
+    const r = await call('/rest/v1/rpc/' + fn, key, bearer, args);
+    if (!r.ok) throw dbError(String(r.data?.message ?? ''), r.status);
+    return r.data;
+  }
+  return {
+    /** @param {string} fn @param {any} args @param {string} token */
+    asUser: (fn, args, token) => rpc(fn, args, publishable, token),
+    /** @param {string} fn @param {any} args */
+    asVisitor: (fn, args) => rpc(fn, args, publishable, null),
+    /** @param {string} fn @param {any} args */
+    asServer: (fn, args) => {
+      if (!secret) throw new ApiError(503, 'database_not_configured');
+      // New secret keys are not JWTs and go in apikey only; legacy service_role keys are JWTs.
+      return rpc(fn, args, secret, secret.startsWith('eyJ') ? secret : null);
+    },
+    /** Supabase Auth. @param {string} path @param {{method?: string, body?: any, token?: string|null}} [o] */
+    auth: (path, o = {}) => call('/auth/v1/' + path, publishable, o.token ?? null, o.body, o.method ?? 'POST')
+  };
+}

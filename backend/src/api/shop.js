@@ -1,0 +1,157 @@
+// Public storefront and checkout. Prices and totals come only from the database.
+import { ApiError, json, readJson, cookie, requireSameOrigin } from '../http.js';
+import { paypalClient, toMinor } from '../paypal.js';
+
+const enc = new TextEncoder();
+const hex = (/** @type {ArrayBuffer} */ b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+export const sha256 = async (/** @type {string} */ s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+/** Same idempotency key gives the same token, so a retried checkout stays trackable. */
+async function trackingToken(/** @type {string} */ secret, /** @type {string} */ key) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(key)));
+}
+const COUNTRY = /^[A-Z]{2}$/;
+
+/** Manual choice wins, then the saved choice, then Cloudflare's own country lookup. The IP is not stored.
+ *  @param {Request & {cf?: {country?: string}}} request */
+export function detectCountry(request) {
+  const chosen = new URL(request.url).searchParams.get('country')?.toUpperCase();
+  if (chosen && COUNTRY.test(chosen)) return { country: chosen, source: 'selected' };
+  const saved = cookie(request, 'sb_country');
+  if (saved && COUNTRY.test(saved)) return { country: saved, source: 'saved' };
+  const edge = request.cf?.country;
+  if (edge && COUNTRY.test(edge) && edge !== 'XX' && edge !== 'T1') return { country: edge, source: 'detected' };
+  return { country: 'GB', source: 'default' };
+}
+
+/** @param {Request} request @param {any} db */
+export async function storefrontRoute(/** @type {string} */ action, request, db) {
+  if (request.method !== 'GET') throw new ApiError(405, 'method_not_allowed');
+  const where = detectCountry(request);
+  /** @type {Record<string,string>} */
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (where.source === 'selected') headers['Set-Cookie'] = `sb_country=${where.country}; Path=/; Secure; SameSite=Lax; Max-Age=15552000`;
+  if (action === 'context') return json(where, 200, headers);
+  if (action === 'prices') {
+    const skus = (new URL(request.url).searchParams.get('sku') ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 50);
+    return json({ ...where, items: await db.asVisitor('storefront_prices', { p_country: where.country, p_skus: skus }) }, 200, headers);
+  }
+  throw new ApiError(404, 'not_found');
+}
+
+const pick = (/** @type {any} */ o, /** @type {string[]} */ keys) =>
+  Object.fromEntries(keys.filter((k) => typeof o?.[k] === 'string' || typeof o?.[k] === 'number').map((k) => [k, String(o[k])]));
+
+/** @param {string} action @param {Request} request @param {{env: any, db: any, fetcher: typeof fetch, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
+export async function checkoutRoute(action, request, ctx) {
+  const { env, db, fetcher } = ctx;
+  if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
+  requireSameOrigin(request);
+  const body = await readJson(request, 20_000);
+  const host = new URL(request.url).hostname;
+
+  if (action === 'track') {
+    const found = await db.asServer('track_order', { p_number: String(body.number ?? ''), p_token_hash: await sha256(String(body.token ?? '')) });
+    if (!found) throw new ApiError(404, 'not_found');
+    return json(found);
+  }
+  if (action === 'orders') {
+    const secret = String(env.ORDER_TOKEN_SECRET ?? '');
+    if (secret.length < 32) throw new ApiError(503, 'checkout_not_configured');
+    const paypal = paypalClient(env, host, fetcher); // fail before reserving stock
+    const token = await trackingToken(secret, String(body.idempotency_key ?? ''));
+    // Only these fields are read. Any price or total sent by the browser is dropped here.
+    const p = {
+      ...pick(body, ['idempotency_key', 'country', 'email', 'full_name', 'phone', 'discount_code']),
+      shipping: pick(body.shipping, ['line1', 'line2', 'city', 'region', 'postcode']),
+      items: Array.isArray(body.items) ? body.items.slice(0, 31).map((i) => pick(i, ['sku', 'quantity', 'option_label'])) : [],
+      access_token_hash: await sha256(token)
+    };
+    const order = await db.asServer('create_order', { p });
+    let paypalOrderId = order.provider_order_id;
+    if (!paypalOrderId) {
+      paypalOrderId = await paypal.createOrder(order, p.shipping, String(body.full_name ?? ''));
+      await db.asServer('attach_provider_order', { p_order: order.order_id, p_provider_order_id: paypalOrderId });
+    }
+    return json({ number: order.number, paypal_order_id: paypalOrderId, currency: order.currency, exponent: order.exponent,
+      subtotal_minor: order.subtotal_minor, discount_minor: order.discount_minor, total_minor: order.total_minor,
+      has_preorder: order.has_preorder, tracking_token: token });
+  }
+  if (action === 'capture') {
+    const id = String(body.paypal_order_id ?? '');
+    if (!/^[A-Z0-9-]{8,40}$/.test(id)) throw new ApiError(400, 'bad_request');
+    const paypal = paypalClient(env, host, fetcher);
+    const open = await db.asServer('begin_capture', { p_provider_order_id: id });
+    if (!open.can_capture) {
+      if (open.status === 'paid' || open.status === 'fulfilled') return json({ number: open.number, status: open.status });
+      throw new ApiError(409, open.reason ?? 'order_not_open'); // nothing has been charged
+    }
+    let r = await paypal.capture(id);
+    if (!r.ok) r = await paypal.getOrder(id); // already captured, or declined: ask PayPal what is true
+    const capture = r.data?.purchase_units?.[0]?.payments?.captures?.[0];
+    if (!capture) throw new ApiError(402, 'payment_not_completed');
+    const result = await recordCapture(db, env, id, capture, open.exponent);
+    ctx.after(ctx.dispatch());
+    if (result.status !== 'paid' && result.status !== 'fulfilled') {
+      return json({ number: result.number, status: result.result === 'not_completed' ? 'payment_pending' : 'payment_review' }, 202);
+    }
+    return json({ number: result.number, status: result.status });
+  }
+  throw new ApiError(404, 'not_found');
+}
+
+/** @param {any} db @param {any} env @param {string} paypalOrderId @param {any} capture @param {number} exponent */
+export async function recordCapture(db, env, paypalOrderId, capture, exponent) {
+  const merchant = String(env.PAYPAL_MERCHANT_ID ?? '').trim();
+  if (!merchant) throw new ApiError(503, 'payments_not_configured');
+  // Money sent to any other account is not payment for our order.
+  if (capture.payee?.merchant_id && capture.payee.merchant_id !== merchant) throw new ApiError(409, 'wrong_merchant');
+  const amount = toMinor(capture.amount?.value, exponent);
+  return db.asServer('record_capture', { p_provider_order_id: paypalOrderId, p_capture_id: String(capture.id ?? ''),
+    p_amount_minor: amount ?? -1, p_currency: String(capture.amount?.currency_code ?? ''), p_status: String(capture.status ?? '') });
+}
+
+/** PayPal webhook: signature first, then facts are re-read from PayPal rather than trusted from the message.
+ *  @param {Request} request @param {{env: any, db: any, fetcher: typeof fetch, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
+export async function webhookRoute(request, ctx) {
+  const { env, db, fetcher } = ctx;
+  if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
+  const raw = await request.text();
+  if (raw.length > 200_000) throw new ApiError(413, 'too_large');
+  let event;
+  try { event = JSON.parse(raw); } catch { throw new ApiError(400, 'bad_json'); }
+  const paypal = paypalClient(env, new URL(request.url).hostname, fetcher);
+  if (!(await paypal.verifyWebhook(request.headers, event))) throw new ApiError(400, 'bad_signature');
+
+  const type = String(event.event_type ?? ''), resource = event.resource ?? {};
+  let result = 'ignored';
+  try {
+    if (type === 'PAYMENT.CAPTURE.COMPLETED') {
+      const orderId = resource.supplementary_data?.related_ids?.order_id;
+      if (orderId) {
+        const o = await paypal.getOrder(orderId);
+        const unit = o.data?.purchase_units?.[0];
+        const capture = unit?.payments?.captures?.find((/** @type {any} */ c) => c.id === resource.id);
+        if (!o.ok || !capture) throw new ApiError(502, 'payment_provider_error');
+        const target = await db.asServer('begin_capture', { p_provider_order_id: orderId });
+        result = (await recordCapture(db, env, orderId, { ...capture, payee: unit.payee }, target.exponent)).result;
+        ctx.after(ctx.dispatch());
+      }
+    } else if (type === 'PAYMENT.CAPTURE.REFUNDED' || type === 'PAYMENT.CAPTURE.REVERSED') {
+      const up = (resource.links ?? []).find((/** @type {any} */ l) => l.rel === 'up')?.href ?? '';
+      const captureId = type.endsWith('REVERSED') && !up ? resource.id : up.split('/').pop();
+      const currency = String(resource.amount?.currency_code ?? '');
+      const amount = toMinor(resource.amount?.value, 2);
+      if (!captureId || amount === null) throw new ApiError(400, 'bad_event');
+      result = (await db.asServer('record_reversal', { p_capture_id: captureId, p_reversal_id: type.endsWith('REVERSED') ? 'reversal-' + resource.id : resource.id,
+        p_kind: type.endsWith('REVERSED') ? 'reversal' : 'refund', p_amount_minor: amount, p_currency: currency })).result;
+      ctx.after(ctx.dispatch());
+    }
+  } catch (e) {
+    // An order this system never created (for example from the current shop buttons) is not retried.
+    if (e instanceof ApiError && e.code === 'unknown_order') result = 'unknown_order';
+    else throw e; // PayPal will deliver the event again
+  }
+  await db.asServer('record_payment_event', { p_provider: 'paypal', p_event_id: String(event.id ?? ''), p_type: type, p_result: result });
+  return json({ ok: true, result });
+}
