@@ -21,7 +21,7 @@ test('payment, order and reservation functions are closed to browsers', () => {
 });
 
 test('a visitor can run only the public price lookups', () => {
-  assert.deepEqual(executable('anon').sort(), ['resolve_price', 'storefront_prices']);
+  assert.deepEqual(executable('anon').sort(), ['resolve_price', 'storefront_catalogue', 'storefront_markets', 'storefront_prices']);
 });
 
 test('every signed-in function refuses a user without a role, and staff without two-step verification', async () => {

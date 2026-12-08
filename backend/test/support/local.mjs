@@ -61,8 +61,18 @@ export function localGateway(db) {
   const claimsOf = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url'));
   const factors = new Map(); // user id -> factor
 
+  const files = new Map(); // stored path -> bytes
   return {
     factors,
+    files,
+    async upload(bucket, path, bytes, type, t) {
+      // Same storage rule as Supabase, evaluated as the signed-in user.
+      const claims = claimsOf(t);
+      try {
+        psql(db, ['-c', `begin; set local role authenticated; set local request.jwt.claims = ${lit(JSON.stringify(claims))}; insert into storage.objects (bucket_id, name) values (${lit(bucket)}, ${lit(path)}); commit;`]);
+      } catch { throw Object.assign(dbError('not_authorised')); }
+      files.set(bucket + '/' + path, Buffer.from(bytes));
+    },
     asUser: (fn, args, t) => rpc(fn, args, 'authenticated', claimsOf(t)),
     asVisitor: (fn, args) => rpc(fn, args, 'anon', {}),
     asServer: (fn, args) => rpc(fn, args, 'service_role', {}),
@@ -96,7 +106,7 @@ export function localGateway(db) {
 /** Fake PayPal. `tamper` lets a test change what was "captured". */
 export function fakePayPal(merchant = 'TESTMERCHANT') {
   const orders = new Map();
-  const state = { orders, tamper: null, signatureOk: true, calls: [] };
+  const state = { orders, tamper: null, signatureOk: true, decline: false, calls: [] };
   state.fetch = async (url, init = {}) => {
     const u = new URL(url);
     const body = init.body && String(init.body).startsWith('{') ? JSON.parse(init.body) : null;
@@ -115,6 +125,7 @@ export function fakePayPal(merchant = 'TESTMERCHANT') {
     const o = m && orders.get(m[1]);
     if (!o) return reply({}, 404);
     if (m[2]) {
+      if (state.decline) return reply({ name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] }, 422);
       const unit = o.purchase_units[0];
       if (unit.payments.captures.length) return reply({ name: 'ORDER_ALREADY_CAPTURED' }, 422);
       unit.payments.captures.push({ id: 'CAP-' + o.id, status: 'COMPLETED', amount: { currency_code: unit.amount.currency_code, value: unit.amount.value }, ...state.tamper });

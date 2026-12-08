@@ -70,7 +70,7 @@ try {
   await press('Edit');
   await page.getByRole('heading', { name: 'Variants' }).waitFor();
   await page.getByLabel('Availability').selectOption('published');
-  await page.getByLabel('Description').fill('Synthetic test description <img src=x onerror=alert(1)>');
+  await page.getByLabel('Description', { exact: true }).fill('Synthetic test description <img src=x onerror=alert(1)>');
   await press('Save product');
   await message('Product saved');
   assert.equal(sql(DB, `select status from products where code = 'SB-SC-031'`), 'published');
@@ -87,6 +87,15 @@ try {
   assert.ok(await page.locator('img[src^="/images/products/SB-SC-031"]').first().evaluate((i) => i.decode().then(() => true)), 'photo loads');
   await page.screenshot({ path: shots + '/3-product.png' });
   step('edit a product and variant; steel grade needs a certificate tick');
+
+  const photo = await page.screenshot();
+  await page.getByLabel('Photograph (JPG, PNG or WebP)').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: photo });
+  await page.getByLabel('Short description of the picture').fill('Synthetic test photo');
+  await press('Upload');
+  await message('Photograph added');
+  assert.equal(sql(DB, `select count(*) from product_media where path like '/media/SB-SC-031/%.webp'`), '1');
+  assert.equal(server.db.files.size, 1);
+  step('upload a photograph (resized in the browser, stored through the staff permission)');
 
   await tab('Prices');
   await page.getByLabel('Search').fill('SB-SC-031');

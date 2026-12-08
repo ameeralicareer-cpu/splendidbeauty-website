@@ -4,7 +4,10 @@ import { checkEnv } from '../env.js';
 import { dispatchOutbox } from '../notifications.js';
 import { authRoute } from './auth.js';
 import { adminRoute } from './admin.js';
-import { storefrontRoute, checkoutRoute, webhookRoute, sha256 } from './shop.js';
+import { storefrontRoute, checkoutRoute, webhookRoute } from './shop.js';
+import { merchantFeed } from './feed.js';
+import { limit } from '../limits.js';
+import { sha256 } from '../hash.js';
 
 /**
  * @param {Request} request @param {Record<string,string|undefined>} env
@@ -19,19 +22,21 @@ export async function handle(request, env, deps = {}) {
     const fetcher = deps.fetcher ?? fetch;
     const ctx = {
       env, db, fetcher,
+      limit: (/** @type {string} */ name, /** @type {string|undefined} */ subject = undefined) => limit({ db, env, request }, name, subject),
       dispatch: () => dispatchOutbox(db, env, fetcher).catch(() => console.error('outbox dispatch failed')),
       after: (/** @type {Promise<any>} */ p) => { if (deps.waitUntil) deps.waitUntil(p); }
     };
     const [area, ...rest] = path.split('/');
     const action = rest.join('/');
-    if (area === 'auth') return await authRoute(action, request, db);
+    if (area === 'auth') return await authRoute(action, request, db, ctx.limit);
     if (area === 'admin') {
-      const response = await adminRoute(action, request, db);
+      const response = await adminRoute(action, request, db, ctx.limit);
       // Dispatching or retrying queues an email; send it now rather than waiting for the next sweep.
       if (response.ok && (action === 'orders.fulfil' || action === 'notifications.retry')) ctx.after(ctx.dispatch());
       return response;
     }
     if (area === 'storefront') return await storefrontRoute(action, request, db);
+    if (path === 'feeds/merchant.xml') return await merchantFeed(request, db);
     if (area === 'checkout') return await checkoutRoute(action, request, ctx);
     if (path === 'payments/paypal/webhook') return await webhookRoute(request, ctx);
     if (path === 'internal/outbox' && request.method === 'POST') {

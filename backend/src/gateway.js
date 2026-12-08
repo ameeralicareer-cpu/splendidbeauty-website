@@ -53,6 +53,13 @@ export function supabaseGateway(env, fetcher = fetch) {
       // New secret keys are not JWTs and go in apikey only; legacy service_role keys are JWTs.
       return rpc(fn, args, secret, secret.startsWith('eyJ') ? secret : null);
     },
+    /** Stores one new file as the signed-in user, so storage rules apply.
+     *  @param {string} bucket @param {string} path @param {ArrayBuffer} bytes @param {string} type @param {string} token */
+    async upload(bucket, path, bytes, type, token) {
+      const res = await fetcher(`${url}/storage/v1/object/${bucket}/${path}`, { method: 'POST',
+        headers: { apikey: publishable, Authorization: 'Bearer ' + token, 'Content-Type': type, 'x-upsert': 'false', 'cache-control': '31536000' }, body: bytes });
+      if (!res.ok) throw new ApiError(res.status === 403 || res.status === 401 ? 403 : 502, res.status === 403 || res.status === 401 ? 'not_authorised' : 'upload_failed');
+    },
     /** Supabase Auth. @param {string} path @param {{method?: string, body?: any, token?: string|null}} [o] */
     auth: (path, o = {}) => call('/auth/v1/' + path, publishable, o.token ?? null, o.body, o.method ?? 'POST')
   };

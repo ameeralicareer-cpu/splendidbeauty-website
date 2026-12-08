@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { onRequest as middleware } from '../../../functions/_middleware.js';
+import { countryProduct } from '../../src/country-route.js';
+import { mediaResponse } from '../../src/media-proxy.js';
 import { handle } from '../../src/api/router.js';
 import { dispatchOutbox } from '../../src/notifications.js';
 import { freshDatabase, seedUsers, sql, localGateway, fakePayPal, testEnv, PASSWORD, CODE } from '../support/local.mjs';
@@ -8,8 +12,10 @@ const DB = 'sb_api';
 const ORIGIN = 'https://preview.test';
 let db, paypal, background = [];
 
-async function api(path, { body, method = body ? 'POST' : 'GET', cookie, origin = ORIGIN, env = testEnv, headers = {}, cf } = {}) {
+async function api(path, { body, method = body ? 'POST' : 'GET', cookie, origin = ORIGIN, env = testEnv, headers = {}, cf, keepLimits = false } = {}) {
   const h = { ...headers };
+  // Each ordinary test call starts with fresh request limits; the limit test keeps them.
+  if (!keepLimits) sql(DB, 'delete from app.rate_limits');
   if (body) h['Content-Type'] = 'application/json';
   if (method !== 'GET' && origin) h.Origin = origin;
   if (cookie) h.Cookie = cookie;
@@ -266,4 +272,98 @@ test('activity log records who changed what and is owner/admin only', async () =
   const log = await ok(owner, 'audit', { p_limit: 200 });
   assert.ok(log.some((e) => e.entity === 'market_prices' && e.actor));
   assert.equal((await admin(stockStaff, 'audit', {})).status, 403);
+});
+
+test('a declined payment takes no money, confirms nothing and can be tried again', async () => {
+  await ok(stockStaff, 'stock.adjust', { p_variant: variantA, p_location: location, p_delta: 3, p_reason: 'count', p_reference: 'recount-2' });
+  const r = await api('checkout/orders', { body: checkout({ items: [{ sku: 'SB-TEST-001-A', quantity: 1 }] }) });
+  assert.match(r.json.approve_url, /^https:\/\/www\.sandbox\.paypal\.com\/checkoutnow\?token=PPORDER/);
+  const sent = paypal.calls.filter((c) => c.path === '/v2/checkout/orders').at(-1).body.application_context;
+  assert.equal(sent.return_url, ORIGIN + '/cart?paypal=return');
+  paypal.decline = true;
+  const declined = await api('checkout/capture', { body: { paypal_order_id: r.json.paypal_order_id } });
+  paypal.decline = false;
+  assert.equal(declined.status, 402);
+  assert.equal(orderRow(r.json.number), 'pending_payment');
+  assert.equal(outbox(r.json.number), '');
+  assert.equal((await api('checkout/capture', { body: { paypal_order_id: r.json.paypal_order_id } })).json.status, 'paid');
+});
+
+test('sign-in, checkout and order lookup are rate limited per caller', async () => {
+  sql(DB, 'delete from app.rate_limits');
+  const from = (ip) => ({ keepLimits: true, headers: { 'CF-Connecting-IP': ip } });
+  const guess = (ip) => api('auth/login', { body: { email: 'nobody@example.test', password: 'x' }, ...from(ip) });
+  for (let i = 0; i < 10; i++) assert.equal((await guess('203.0.113.1')).status, 401);
+  assert.equal((await guess('203.0.113.1')).status, 429);
+  assert.equal((await guess('203.0.113.2')).status, 401, 'another address is not affected');
+  for (let i = 0; i < 20; i++) await api('checkout/track', { body: { number: 'x', token: 'y' }, ...from('203.0.113.3') });
+  assert.equal((await api('checkout/track', { body: { number: 'x', token: 'y' }, ...from('203.0.113.3') })).status, 429);
+  assert.equal(sql(DB, `select count(*) from app.rate_limits where key like '%203.0.113%' or key like '%nobody%'`), '0', 'no address or email is stored');
+  // A window that has passed starts again.
+  sql(DB, `update app.rate_limits set window_start = now() - interval '1 hour'`);
+  assert.equal((await guess('203.0.113.1')).status, 401);
+});
+
+test('photographs: only catalogue staff, only real images, server-chosen name', async () => {
+  const id = (await ok(owner, 'products.list', { p_search: 'SB-TEST-001' })).items[0].id;
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const upload = async (cookie, bytes, product = id, origin = ORIGIN) => {
+    const res = await handle(new Request(`${ORIGIN}/api/v1/admin/media.upload?product=${product}&alt=Test`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', Cookie: cookie, Origin: origin }, body: bytes }), testEnv, { db, fetcher: paypal.fetch });
+    return { status: res.status, json: await res.json() };
+  };
+  assert.equal((await upload(stockStaff, jpeg)).status, 403);
+  assert.equal((await upload(owner, jpeg, id, 'https://evil.example')).status, 403);
+  assert.equal((await upload(owner, Buffer.from('<svg onload=alert(1)>'))).status, 415);
+  assert.equal((await upload(owner, Buffer.concat([jpeg, Buffer.alloc(6 * 1024 * 1024)]))).status, 413);
+  assert.equal(db.files.size, 0, 'refused uploads store nothing');
+  const done = await upload(owner, jpeg);
+  assert.equal(done.status, 200, JSON.stringify(done.json));
+  assert.match(done.json.path, /^\/media\/SB-TEST-001\/[0-9a-f-]{36}\.jpg$/);
+  assert.equal((await ok(owner, 'products.get', { p_id: id })).media.at(-1).path, done.json.path);
+  const served = await mediaResponse(new Request(ORIGIN + done.json.path), { SUPABASE_URL: 'https://x.supabase.co' }, async (u) => { assert.match(String(u), /\/object\/public\/product-media\/SB-TEST-001\//); return new Response(jpeg); });
+  assert.equal(served.headers.get('Content-Type'), 'image/jpeg');
+  assert.equal((await mediaResponse(new Request(ORIGIN + '/media/../secret'), { SUPABASE_URL: 'https://x.supabase.co' })).status, 404);
+});
+
+test('country addresses and feeds show that country only, whoever is looking', async () => {
+  await ok(owner, 'products.save', { p: { code: 'SB-SC-031', title: 'Slim Black Hair Cutting Scissors', series: 'Precision Line', status: 'published' } });
+  const id = (await ok(owner, 'products.list', { p_search: 'SB-SC-031' })).items[0].id;
+  await ok(owner, 'variants.save', { p: { product_id: id, sku: 'SB-SC-031-440C', option_label: 'Japanese 440C steel' } });
+  await ok(owner, 'media.set', { p_product: id, p_media: [{ path: '/images/products/SB-SC-031-1.jpg' }] });
+  await ok(owner, 'import', { kind: 'prices', csv: 'sku,country,currency,amount\nSB-SC-031-440C,DE,EUR,54.00\n', apply: true });
+  for (const v of (await ok(owner, 'prices.list', { p_country: 'DE', p_search: 'SB-SC-031' })).items) for (const p of v.prices) await ok(owner, 'prices.publish', { p_price: p.id });
+
+  const page = async (path) => new Response(await readFile(new URL('../../..' + path + '.html', import.meta.url)), { headers: { 'Content-Type': 'text/html' } });
+  const get = (path, country) => { const q = new Request(ORIGIN + path); Object.defineProperty(q, 'cf', { value: { country } }); return countryProduct(q, testEnv, page, db); };
+  const de = await (await get('/de/products/sb-sc-031', 'US')).text();
+  assert.equal(de, await (await get('/de/products/sb-sc-031', 'GB')).text(), 'the visitor location changes nothing');
+  assert.match(de, /<b>€54\.00<\/b>/);
+  assert.ok(!de.includes('£39.99') && !de.includes('39.99'), 'no pound price left anywhere on the page');
+  assert.match(de, /<link rel="canonical" href="https:\/\/splendidbeauty\.co\.uk\/de\/products\/sb-sc-031">/);
+  assert.match(de, /hreflang="en-DE"/);
+  assert.match(de, /8 to 10 days/);
+  assert.ok(!de.includes('"../') && !de.includes('4 to 5 working days') && !de.includes('14-day'));
+  const data = JSON.parse(/<script type="application\/ld\+json">(\{[^<]*"Product"[^<]*)<\/script>/.exec(de)[1]);
+  assert.deepEqual([data.offers.price, data.offers.priceCurrency, data.offers.availability], ['54.00', 'EUR', 'https://schema.org/OutOfStock']);
+  assert.equal((await get('/gb/products/sb-sc-031', 'DE')).status, 301);
+  assert.equal((await get('/zz/products/sb-sc-031', 'GB')).status, 404);
+  assert.equal((await get('/de/products/sb-none-999', 'GB')).status, 404);
+
+  const feed = await api('feeds/merchant.xml?country=DE');
+  assert.match(feed.text, /<g:id>SB-SC-031-440C<\/g:id>.*<g:price>54\.00 EUR<\/g:price>/);
+  assert.match(feed.text, /<link>https:\/\/preview\.test\/de\/products\/sb-sc-031<\/link>/);
+  assert.ok(!feed.text.includes('GBP'));
+  assert.equal((await api('feeds/merchant.xml?country=US')).status, 404);
+  const cat = await api('storefront/catalogue?country=DE&code=sb-sc-031');
+  assert.equal(cat.json.products[0].variants[0].price.amount_minor, 5400);
+});
+
+test('on preview sites the live payment buttons are replaced; the real shop is untouched', async () => {
+  const html = await readFile(new URL('../../../products/sb-sc-031.html', import.meta.url), 'utf8');
+  const run = async (url) => (await middleware({ request: new Request(url), env: {}, next: async () => new Response(html, { headers: { 'Content-Type': 'text/html' } }) })).text();
+  const preview = await run('https://luxury-redesign-preview.splendidbeauty-website.pages.dev/products/sb-sc-031');
+  assert.ok(!/paypal-checkout\.js|cart\.js\?|meta-pixel\.js/.test(preview));
+  assert.match(preview, /<script src="\/store\/store\.js" defer><\/script><\/head>/);
+  assert.equal(await run('https://splendidbeauty.co.uk/products/sb-sc-031'), html);
+  assert.equal((await middleware({ request: new Request('https://splendidbeauty.co.uk/de/products/sb-sc-031'), env: {}, next: async () => new Response('static', { status: 404 }) })).status, 404, 'country pages are off on the shop');
 });

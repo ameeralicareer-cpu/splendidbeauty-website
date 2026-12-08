@@ -60,7 +60,6 @@ held while the buyer pays. Confirmation and owner messages go to an outbox in th
 then are sent with retries and a delivery log.
 
 ## Not built yet
-Storefront and cart connection to the new price and checkout APIs; image upload; rate limiting and
-bot protection on sign-in and checkout; session refresh; tax handling; returns and warranty records;
-quotes, wholesale and OEM, CRM, partners, academy, analytics.
+Session refresh; bot challenge on sign-in and checkout; tax handling; returns and warranty records;
+quotes, wholesale and OEM, CRM, partners, academy, commissions, analytics.
 Trade quantity tiers are not business-specific yet.

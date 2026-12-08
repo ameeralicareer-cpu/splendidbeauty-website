@@ -16,8 +16,8 @@ export function sessionToken(request) {
 }
 const verified = (/** @type {any} */ user) => (user?.factors ?? []).filter((/** @type {any} */ f) => f.factor_type === 'totp' && f.status === 'verified');
 
-/** @param {string} action @param {Request} request @param {any} db */
-export async function authRoute(action, request, db) {
+/** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit */
+export async function authRoute(action, request, db, limit) {
   if (action === 'me' && request.method === 'GET') {
     const token = sessionToken(request);
     return json(await db.asUser('admin_me', {}, token));
@@ -27,6 +27,8 @@ export async function authRoute(action, request, db) {
   const body = await readJson(request, 5000);
 
   if (action === 'login') {
+    await limit('login');
+    await limit('login-email', String(body.email ?? ''));
     const r = await db.auth('token?grant_type=password', { body: { email: String(body.email ?? ''), password: String(body.password ?? '') } });
     if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
     if (!r.ok || !r.data?.access_token) throw new ApiError(401, 'wrong_email_or_password');
@@ -54,6 +56,7 @@ export async function authRoute(action, request, db) {
     return json({ factor_id: r.data.id, secret: r.data.totp.secret, qr: qr.startsWith('data:') ? qr : 'data:image/svg+xml;utf-8,' + encodeURIComponent(qr) });
   }
   if (action === 'mfa/verify') {
+    await limit('mfa');
     const factor = String(body.factor_id ?? ''), code = String(body.code ?? '').replace(/\s/g, '');
     if (!/^[A-Za-z0-9-]{3,60}$/.test(factor) || !/^\d{6}$/.test(code)) throw new ApiError(400, 'bad_code');
     const c = await db.auth(`factors/${factor}/challenge`, { token, body: {} });

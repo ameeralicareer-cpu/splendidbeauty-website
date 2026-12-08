@@ -44,3 +44,11 @@ export const ADMIN_HEADERS = {
   'X-Robots-Tag': 'noindex, nofollow',
   'Cache-Control': 'no-store'
 };
+
+/** Pages whose live payment buttons are swapped for the staging bag on preview sites. @param {string} pathname */
+export const usesStagingStore = (pathname) => /^\/(products\/[a-z0-9-]+|cart)(\.html)?\/?$/i.test(pathname);
+
+/** @param {string} html */
+export const withStagingStore = (html) => html
+  .replace(/<script src="\/(cart|paypal-checkout|meta-pixel|cookie-consent)\.js[^"]*"[^>]*><\/script>/g, '')
+  .replace('</head>', '<script src="/store/store.js" defer></script></head>');

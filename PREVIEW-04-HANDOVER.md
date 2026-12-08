@@ -1,5 +1,31 @@
 # Splendid Beauty — development checkpoint
 
+## 9 December 2026 — backend milestone C, part 1: shop connection, uploads, limits, country addresses
+Branch: `luxury-redesign-preview` only. `main` (`de8f684`) and the live site not modified.
+Start: `ff119304233ffd79126aeebfcf8d60ec325df225`. Final commit: the commit that adds this entry (see git log).
+
+Implemented: photograph upload in the admin; request limits; scheduler SQL for email retries and stock
+holds; preview-site bag, country prices and PayPal sandbox checkout on product pages, `/cart` and Preview 04;
+country product addresses and per-country Merchant feed; migration `0008` with rollback.
+Preview 04 design kept: two small edits (price formatting by currency, one script tag), plus a country
+selector that appears only when the database is connected.
+
+Verified locally with stand-ins for Supabase and PayPal: unit, database, API and security tests; browser
+tests of the admin and of the shop on phone and desktop sizes; typecheck; all product pages render for
+another country with no pound prices left.
+
+NOT verified: real Supabase, real PayPal sandbox, real Supabase Storage, the scheduler. Supabase,
+Cloudflare and PayPal Developer were signed out in the owner's Chrome, so staging has not been created.
+Not to be described as complete until those are tested.
+
+Owner actions: sign in to the three dashboards; paste secret values when asked; decide the pending items
+recorded privately in the claude.ai Project. Existing UK product pages still say 4 to 5 days delivery and
+14-day returns, which differs from the approved policy.
+Next: create staging, apply migrations 0001-0008, first administrator with two-step sign-in, real sandbox
+payment tests; then CRM, wholesale and OEM modules.
+
+---
+
 ## 9 December 2026 — backend milestone B: admin, country pricing, checkout and orders
 Branch: `luxury-redesign-preview` only. `main` (`de8f684`) and the live site not modified.
 Start: `781dd88890d95886e996ff1475403f9f228352f4`. Final commit: the commit that adds this entry (see git log).

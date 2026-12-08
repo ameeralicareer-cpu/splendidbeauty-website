@@ -1,10 +1,9 @@
 // Public storefront and checkout. Prices and totals come only from the database.
 import { ApiError, json, readJson, cookie, requireSameOrigin } from '../http.js';
 import { paypalClient, toMinor } from '../paypal.js';
+import { hex, sha256 } from '../hash.js';
 
 const enc = new TextEncoder();
-const hex = (/** @type {ArrayBuffer} */ b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-export const sha256 = async (/** @type {string} */ s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 /** Same idempotency key gives the same token, so a retried checkout stays trackable. */
 async function trackingToken(/** @type {string} */ secret, /** @type {string} */ key) {
   const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -32,6 +31,13 @@ export async function storefrontRoute(/** @type {string} */ action, request, db)
   const headers = { 'Cache-Control': 'private, no-store' };
   if (where.source === 'selected') headers['Set-Cookie'] = `sb_country=${where.country}; Path=/; Secure; SameSite=Lax; Max-Age=15552000`;
   if (action === 'context') return json(where, 200, headers);
+  if (action === 'markets') return json({ ...where, markets: await db.asVisitor('storefront_markets', {}) }, 200, headers);
+  if (action === 'catalogue') {
+    const codes = (new URL(request.url).searchParams.get('code') ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean).slice(0, 100);
+    const [markets, products] = await Promise.all([db.asVisitor('storefront_markets', {}),
+      db.asVisitor('storefront_catalogue', { p_country: where.country, p_codes: codes.length ? codes : null })]);
+    return json({ ...where, markets, products }, 200, headers);
+  }
   if (action === 'prices') {
     const skus = (new URL(request.url).searchParams.get('sku') ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 50);
     return json({ ...where, items: await db.asVisitor('storefront_prices', { p_country: where.country, p_skus: skus }) }, 200, headers);
@@ -42,13 +48,18 @@ export async function storefrontRoute(/** @type {string} */ action, request, db)
 const pick = (/** @type {any} */ o, /** @type {string[]} */ keys) =>
   Object.fromEntries(keys.filter((k) => typeof o?.[k] === 'string' || typeof o?.[k] === 'number').map((k) => [k, String(o[k])]));
 
-/** @param {string} action @param {Request} request @param {{env: any, db: any, fetcher: typeof fetch, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
+/** Where PayPal sends the buyer afterwards: only pages on this site that know how to finish a payment.
+ *  @param {string} origin @param {string} path */
+const returnPage = (origin, path) => origin + (path === '/preview-04' ? path : '/cart');
+
+/** @param {string} action @param {Request} request @param {{env: any, db: any, fetcher: typeof fetch, after: (p: Promise<any>) => void, dispatch: () => Promise<any>, limit: (name: string, subject?: string) => Promise<void>}} ctx */
 export async function checkoutRoute(action, request, ctx) {
   const { env, db, fetcher } = ctx;
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);
   const body = await readJson(request, 20_000);
   const host = new URL(request.url).hostname;
+  if (action === 'orders' || action === 'capture' || action === 'track') await ctx.limit(action === 'orders' ? 'order' : action);
 
   if (action === 'track') {
     const found = await db.asServer('track_order', { p_number: String(body.number ?? ''), p_token_hash: await sha256(String(body.token ?? '')) });
@@ -67,15 +78,17 @@ export async function checkoutRoute(action, request, ctx) {
       items: Array.isArray(body.items) ? body.items.slice(0, 31).map((i) => pick(i, ['sku', 'quantity', 'option_label'])) : [],
       access_token_hash: await sha256(token)
     };
+    await ctx.limit('order-email', String(body.email ?? ''));
     const order = await db.asServer('create_order', { p });
     let paypalOrderId = order.provider_order_id;
     if (!paypalOrderId) {
-      paypalOrderId = await paypal.createOrder(order, p.shipping, String(body.full_name ?? ''));
+      paypalOrderId = await paypal.createOrder(order, p.shipping, String(body.full_name ?? ''),
+        returnPage(new URL(request.url).origin, String(body.return_path ?? '')));
       await db.asServer('attach_provider_order', { p_order: order.order_id, p_provider_order_id: paypalOrderId });
     }
     return json({ number: order.number, paypal_order_id: paypalOrderId, currency: order.currency, exponent: order.exponent,
       subtotal_minor: order.subtotal_minor, discount_minor: order.discount_minor, total_minor: order.total_minor,
-      has_preorder: order.has_preorder, tracking_token: token });
+      has_preorder: order.has_preorder, tracking_token: token, approve_url: paypal.approveUrl(paypalOrderId) });
   }
   if (action === 'capture') {
     const id = String(body.paypal_order_id ?? '');
@@ -112,10 +125,11 @@ export async function recordCapture(db, env, paypalOrderId, capture, exponent) {
 }
 
 /** PayPal webhook: signature first, then facts are re-read from PayPal rather than trusted from the message.
- *  @param {Request} request @param {{env: any, db: any, fetcher: typeof fetch, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
+ *  @param {Request} request @param {{env: any, db: any, fetcher: typeof fetch, after: (p: Promise<any>) => void, dispatch: () => Promise<any>, limit: (name: string) => Promise<void>}} ctx */
 export async function webhookRoute(request, ctx) {
   const { env, db, fetcher } = ctx;
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
+  await ctx.limit('webhook');
   const raw = await request.text();
   if (raw.length > 200_000) throw new ApiError(413, 'too_large');
   let event;

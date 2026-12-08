@@ -2,6 +2,7 @@
 import { ApiError, json, readJson, requireSameOrigin } from '../http.js';
 import { sessionToken, claims } from './auth.js';
 import { parseCsv, toCsv } from '../csv.js';
+import { uploadImage } from './media.js';
 
 /** action -> [database function, allowed argument names] */
 export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
@@ -30,8 +31,8 @@ const CSV_COLUMNS = /** @type {Record<string,string[]>} */ ({
   stock: ['sku', 'location', 'on_hand', 'reserved']
 });
 
-/** @param {string} action @param {Request} request @param {any} db */
-export async function adminRoute(action, request, db) {
+/** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit */
+export async function adminRoute(action, request, db, limit) {
   const token = sessionToken(request);
   if (claims(token).aal !== 'aal2') throw new ApiError(401, 'two_factor_required');
   const url = new URL(request.url);
@@ -44,6 +45,10 @@ export async function adminRoute(action, request, db) {
   }
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);
+  if (action === 'media.upload') {
+    await limit('upload', claims(token).sub);
+    return uploadImage(request, db, token);
+  }
   const body = await readJson(request);
 
   if (action === 'import') {

@@ -45,8 +45,11 @@ export function paypalClient(env, hostname, fetcher = fetch) {
     return { ok: res.ok, status: res.status, data };
   }
   return {
-    /** Order built only from the database's summary. @param {any} order @param {any} ship @param {string} name */
-    async createOrder(order, ship, name) {
+    /** PayPal's own approval page for an order. The buyer pays there, so no PayPal script runs on our pages.
+     *  @param {string} paypalOrderId */
+    approveUrl: (paypalOrderId) => (base.includes('sandbox') ? 'https://www.sandbox.paypal.com' : 'https://www.paypal.com') + '/checkoutnow?token=' + encodeURIComponent(paypalOrderId),
+    /** Order built only from the database's summary. @param {any} order @param {any} ship @param {string} name @param {string} returnTo */
+    async createOrder(order, ship, name, returnTo) {
       const money = (/** @type {number} */ n) => ({ currency_code: order.currency, value: toDecimal(n, order.exponent) });
       const r = await call('/v2/checkout/orders', { requestId: 'create-' + order.order_id, body: {
         intent: 'CAPTURE',
@@ -56,7 +59,8 @@ export function paypalClient(env, hostname, fetcher = fetch) {
           items: order.items.map((/** @type {any} */ i) => ({ name: `${i.title} (${i.option_label})`.slice(0, 127), sku: i.sku, quantity: String(i.quantity), unit_amount: money(i.unit_minor), category: 'PHYSICAL_GOODS' })),
           shipping: { name: { full_name: name.slice(0, 300) }, address: { address_line_1: ship.line1, address_line_2: ship.line2 || undefined, admin_area_2: ship.city, admin_area_1: ship.region || undefined, postal_code: ship.postcode || undefined, country_code: order.country } }
         }],
-        application_context: { brand_name: 'Splendid Beauty', shipping_preference: 'SET_PROVIDED_ADDRESS', user_action: 'PAY_NOW' }
+        application_context: { brand_name: 'Splendid Beauty', shipping_preference: 'SET_PROVIDED_ADDRESS', user_action: 'PAY_NOW',
+          return_url: returnTo + '?paypal=return', cancel_url: returnTo + '?paypal=cancel' }
       } });
       if (!r.ok || !r.data.id) throw new ApiError(502, 'payment_provider_error');
       return String(r.data.id);
