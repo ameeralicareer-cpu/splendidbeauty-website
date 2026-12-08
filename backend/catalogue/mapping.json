@@ -1,0 +1,2940 @@
+{
+ "note": "Dry run from public product pages. Not approved prices, not stock counts.",
+ "products": [
+  {
+   "code": "SB-DS-001",
+   "slug": "sb-ds-001",
+   "legacy_url": "/products/sb-ds-001",
+   "series": "Gold Accents",
+   "title": "Amber Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Amber Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, orange screw, gold glitter rings, gold tang",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-001-1.jpg",
+    "/images/products/SB-DS-001-2.jpg",
+    "/images/products/SB-DS-001-3.jpg",
+    "/images/products/SB-DS-001-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-002",
+   "slug": "sb-ds-002",
+   "legacy_url": "/products/sb-ds-002",
+   "series": "Silver & Black",
+   "title": "Jet Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Jet Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, black glitter rings",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-002-1.jpg",
+    "/images/products/SB-DS-002-2.jpg",
+    "/images/products/SB-DS-002-3.jpg",
+    "/images/products/SB-DS-002-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-004",
+   "slug": "sb-ds-004",
+   "legacy_url": "/products/sb-ds-004",
+   "series": "Gold Accents",
+   "title": "Sunrise Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Sunrise Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, yellow screw, gold glitter rings",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-004-1.jpg",
+    "/images/products/SB-DS-004-2.jpg",
+    "/images/products/SB-DS-004-3.jpg",
+    "/images/products/SB-DS-004-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-005",
+   "slug": "sb-ds-005",
+   "legacy_url": "/products/sb-ds-005",
+   "series": "Colour",
+   "title": "Cobalt Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Cobalt Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, blue glitter rings",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-005-1.jpg",
+    "/images/products/SB-DS-005-2.jpg",
+    "/images/products/SB-DS-005-3.jpg",
+    "/images/products/SB-DS-005-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-006",
+   "slug": "sb-ds-006",
+   "legacy_url": "/products/sb-ds-006",
+   "series": "Colour",
+   "title": "Emerald Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Emerald Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, green screw, teal glitter rings",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-006-1.jpg",
+    "/images/products/SB-DS-006-2.jpg",
+    "/images/products/SB-DS-006-3.jpg",
+    "/images/products/SB-DS-006-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-007",
+   "slug": "sb-ds-007",
+   "legacy_url": "/products/sb-ds-007",
+   "series": "Gold Accents",
+   "title": "Saffron Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Saffron Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, gold ornate screw, gold glitter rings",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-007-1.jpg",
+    "/images/products/SB-DS-007-2.jpg",
+    "/images/products/SB-DS-007-3.jpg",
+    "/images/products/SB-DS-007-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-008",
+   "slug": "sb-ds-008",
+   "legacy_url": "/products/sb-ds-008",
+   "series": "Colour",
+   "title": "Indigo Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Indigo Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Blue finish with engraved handles",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-008-1.jpg",
+    "/images/products/SB-DS-008-2.jpg",
+    "/images/products/SB-DS-008-3.jpg",
+    "/images/products/SB-DS-008-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-009",
+   "slug": "sb-ds-009",
+   "legacy_url": "/products/sb-ds-009",
+   "series": "Colour",
+   "title": "Orchid Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Orchid Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Black finish, pink glitter rings",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-009-1.jpg",
+    "/images/products/SB-DS-009-2.jpg",
+    "/images/products/SB-DS-009-3.jpg",
+    "/images/products/SB-DS-009-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-010",
+   "slug": "sb-ds-010",
+   "legacy_url": "/products/sb-ds-010",
+   "series": "Silver & Black",
+   "title": "Chrome Wing Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Chrome Wing Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, black rings, segmented handle",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-010-1.jpg",
+    "/images/products/SB-DS-010-2.jpg",
+    "/images/products/SB-DS-010-3.jpg",
+    "/images/products/SB-DS-010-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-011",
+   "slug": "sb-ds-011",
+   "legacy_url": "/products/sb-ds-011",
+   "series": "Silver & Black",
+   "title": "Frost Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Frost Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, black glitter rings, cut-out handle",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-011-1.jpg",
+    "/images/products/SB-DS-011-2.jpg",
+    "/images/products/SB-DS-011-3.jpg",
+    "/images/products/SB-DS-011-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-012",
+   "slug": "sb-ds-012",
+   "legacy_url": "/products/sb-ds-012",
+   "series": "Black & Gold",
+   "title": "Eclipse Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Eclipse Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Black finish, gold screw and glitter rings",
+    "Size": "5.5\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-012-1.jpg",
+    "/images/products/SB-DS-012-2.jpg",
+    "/images/products/SB-DS-012-3.jpg",
+    "/images/products/SB-DS-012-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-013",
+   "slug": "sb-ds-013",
+   "legacy_url": "/products/sb-ds-013",
+   "series": "Black & Gold",
+   "title": "Pharaoh Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Pharaoh Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Black blades, gold engraved handles",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-013-1.jpg",
+    "/images/products/SB-DS-013-2.jpg",
+    "/images/products/SB-DS-013-3.jpg",
+    "/images/products/SB-DS-013-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-014",
+   "slug": "sb-ds-014",
+   "legacy_url": "/products/sb-ds-014",
+   "series": "Silver & Black",
+   "title": "Hex Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Hex Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, hexagonal black glitter rings, finger rest",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-014-1.jpg",
+    "/images/products/SB-DS-014-2.jpg",
+    "/images/products/SB-DS-014-3.jpg",
+    "/images/products/SB-DS-014-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-015",
+   "slug": "sb-ds-015",
+   "legacy_url": "/products/sb-ds-015",
+   "series": "Gold Accents",
+   "title": "Citrine Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Citrine Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, gold glitter rings, tang handle",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-015-1.jpg",
+    "/images/products/SB-DS-015-2.jpg",
+    "/images/products/SB-DS-015-3.jpg",
+    "/images/products/SB-DS-015-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-016",
+   "slug": "sb-ds-016",
+   "legacy_url": "/products/sb-ds-016",
+   "series": "Silver & Black",
+   "title": "Onyx Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Onyx Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, black glitter rings, curved finger rest",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-016-1.jpg",
+    "/images/products/SB-DS-016-2.jpg",
+    "/images/products/SB-DS-016-3.jpg",
+    "/images/products/SB-DS-016-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-017",
+   "slug": "sb-ds-017",
+   "legacy_url": "/products/sb-ds-017",
+   "series": "Gold Accents",
+   "title": "Crystal Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Crystal Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Silver, cut-out handles, gold crystal screw, gold glitter rings",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-017-1.jpg",
+    "/images/products/SB-DS-017-2.jpg",
+    "/images/products/SB-DS-017-3.jpg",
+    "/images/products/SB-DS-017-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-019",
+   "slug": "sb-ds-019",
+   "legacy_url": "/products/sb-ds-019",
+   "series": "Black & Gold",
+   "title": "Bamboo Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Bamboo Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Black finish, bamboo-style handles, gold tang",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-019-1.jpg",
+    "/images/products/SB-DS-019-2.jpg",
+    "/images/products/SB-DS-019-3.jpg",
+    "/images/products/SB-DS-019-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-DS-022",
+   "slug": "sb-ds-022",
+   "legacy_url": "/products/sb-ds-022",
+   "series": "Gold Accents",
+   "title": "Aurum Duo",
+   "category": "2-Piece Scissor Set",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Aurum Duo",
+    "Set": "2 pieces: cutting scissor + thinning scissor",
+    "Look": "Full gold finish, silver screw",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-DS-022-1.jpg",
+    "/images/products/SB-DS-022-2.jpg",
+    "/images/products/SB-DS-022-3.jpg",
+    "/images/products/SB-DS-022-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1499
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 2499
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-001",
+   "slug": "sb-rz-001",
+   "legacy_url": "/products/sb-rz-001",
+   "series": "Wood",
+   "title": "Olive Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Olive Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-001-1.jpg",
+    "/images/products/SB-RZ-001-2.jpg",
+    "/images/products/SB-RZ-001-3.jpg",
+    "/images/products/SB-RZ-001-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-002",
+   "slug": "sb-rz-002",
+   "legacy_url": "/products/sb-rz-002",
+   "series": "Wood",
+   "title": "Grooved Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Grooved Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-002-1.jpg",
+    "/images/products/SB-RZ-002-2.jpg",
+    "/images/products/SB-RZ-002-3.jpg",
+    "/images/products/SB-RZ-002-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-003",
+   "slug": "sb-rz-003",
+   "legacy_url": "/products/sb-rz-003",
+   "series": "Wood",
+   "title": "Curved Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Curved Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-003-1.jpg",
+    "/images/products/SB-RZ-003-2.jpg",
+    "/images/products/SB-RZ-003-3.jpg",
+    "/images/products/SB-RZ-003-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-004",
+   "slug": "sb-rz-004",
+   "legacy_url": "/products/sb-rz-004",
+   "series": "Black",
+   "title": "Black Handle",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black Handle",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-004-1.jpg",
+    "/images/products/SB-RZ-004-2.jpg",
+    "/images/products/SB-RZ-004-3.jpg",
+    "/images/products/SB-RZ-004-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-005",
+   "slug": "sb-rz-005",
+   "legacy_url": "/products/sb-rz-005",
+   "series": "Colour & Pattern",
+   "title": "Pink Camo",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Pink Camo",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-005-1.jpg",
+    "/images/products/SB-RZ-005-2.jpg",
+    "/images/products/SB-RZ-005-3.jpg",
+    "/images/products/SB-RZ-005-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-006",
+   "slug": "sb-rz-006",
+   "legacy_url": "/products/sb-rz-006",
+   "series": "Black",
+   "title": "Matte Black",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Matte Black",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-006-1.jpg",
+    "/images/products/SB-RZ-006-2.jpg",
+    "/images/products/SB-RZ-006-3.jpg",
+    "/images/products/SB-RZ-006-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-007",
+   "slug": "sb-rz-007",
+   "legacy_url": "/products/sb-rz-007",
+   "series": "Colour & Pattern",
+   "title": "Green Camo",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Green Camo",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-007-1.jpg",
+    "/images/products/SB-RZ-007-2.jpg",
+    "/images/products/SB-RZ-007-3.jpg",
+    "/images/products/SB-RZ-007-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-008",
+   "slug": "sb-rz-008",
+   "legacy_url": "/products/sb-rz-008",
+   "series": "Colour & Pattern",
+   "title": "Red Pattern",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Red Pattern",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-008-1.jpg",
+    "/images/products/SB-RZ-008-2.jpg",
+    "/images/products/SB-RZ-008-3.jpg",
+    "/images/products/SB-RZ-008-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-009",
+   "slug": "sb-rz-009",
+   "legacy_url": "/products/sb-rz-009",
+   "series": "Wood",
+   "title": "Light Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Light Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-009-1.jpg",
+    "/images/products/SB-RZ-009-2.jpg",
+    "/images/products/SB-RZ-009-3.jpg",
+    "/images/products/SB-RZ-009-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-010",
+   "slug": "sb-rz-010",
+   "legacy_url": "/products/sb-rz-010",
+   "series": "Colour & Pattern",
+   "title": "Barber Pole",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Barber Pole",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-010-1.jpg",
+    "/images/products/SB-RZ-010-2.jpg",
+    "/images/products/SB-RZ-010-3.jpg",
+    "/images/products/SB-RZ-010-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-011",
+   "slug": "sb-rz-011",
+   "legacy_url": "/products/sb-rz-011",
+   "series": "Black",
+   "title": "Black with Pins",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black with Pins",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-011-1.jpg",
+    "/images/products/SB-RZ-011-2.jpg",
+    "/images/products/SB-RZ-011-3.jpg",
+    "/images/products/SB-RZ-011-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-012",
+   "slug": "sb-rz-012",
+   "legacy_url": "/products/sb-rz-012",
+   "series": "Black",
+   "title": "Black Holes",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black Holes",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-012-1.jpg",
+    "/images/products/SB-RZ-012-2.jpg",
+    "/images/products/SB-RZ-012-3.jpg",
+    "/images/products/SB-RZ-012-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-013",
+   "slug": "sb-rz-013",
+   "legacy_url": "/products/sb-rz-013",
+   "series": "Colour & Pattern",
+   "title": "Splatter",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Splatter",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-013-1.jpg",
+    "/images/products/SB-RZ-013-2.jpg",
+    "/images/products/SB-RZ-013-3.jpg",
+    "/images/products/SB-RZ-013-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-014",
+   "slug": "sb-rz-014",
+   "legacy_url": "/products/sb-rz-014",
+   "series": "Black",
+   "title": "Black Plain",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black Plain",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-014-1.jpg",
+    "/images/products/SB-RZ-014-2.jpg",
+    "/images/products/SB-RZ-014-3.jpg",
+    "/images/products/SB-RZ-014-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-015",
+   "slug": "sb-rz-015",
+   "legacy_url": "/products/sb-rz-015",
+   "series": "Wood",
+   "title": "Serrated Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Serrated Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-015-1.jpg",
+    "/images/products/SB-RZ-015-2.jpg",
+    "/images/products/SB-RZ-015-3.jpg",
+    "/images/products/SB-RZ-015-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-016",
+   "slug": "sb-rz-016",
+   "legacy_url": "/products/sb-rz-016",
+   "series": "Colour & Pattern",
+   "title": "Pink and Black",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Pink and Black",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-016-1.jpg",
+    "/images/products/SB-RZ-016-2.jpg",
+    "/images/products/SB-RZ-016-3.jpg",
+    "/images/products/SB-RZ-016-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-017",
+   "slug": "sb-rz-017",
+   "legacy_url": "/products/sb-rz-017",
+   "series": "Wood",
+   "title": "Dark Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Dark Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-017-1.jpg",
+    "/images/products/SB-RZ-017-2.jpg",
+    "/images/products/SB-RZ-017-3.jpg",
+    "/images/products/SB-RZ-017-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-018",
+   "slug": "sb-rz-018",
+   "legacy_url": "/products/sb-rz-018",
+   "series": "Steel & Metal",
+   "title": "All Steel",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "All Steel",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-018-1.jpg",
+    "/images/products/SB-RZ-018-2.jpg",
+    "/images/products/SB-RZ-018-3.jpg",
+    "/images/products/SB-RZ-018-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-019",
+   "slug": "sb-rz-019",
+   "legacy_url": "/products/sb-rz-019",
+   "series": "Wood",
+   "title": "Brown Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Brown Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-019-1.jpg",
+    "/images/products/SB-RZ-019-2.jpg",
+    "/images/products/SB-RZ-019-3.jpg",
+    "/images/products/SB-RZ-019-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-020",
+   "slug": "sb-rz-020",
+   "legacy_url": "/products/sb-rz-020",
+   "series": "Wood",
+   "title": "Grey Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Grey Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-020-1.jpg",
+    "/images/products/SB-RZ-020-2.jpg",
+    "/images/products/SB-RZ-020-3.jpg",
+    "/images/products/SB-RZ-020-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-021",
+   "slug": "sb-rz-021",
+   "legacy_url": "/products/sb-rz-021",
+   "series": "Black",
+   "title": "Black with Red Cover",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black with Red Cover",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-021-1.jpg",
+    "/images/products/SB-RZ-021-2.jpg",
+    "/images/products/SB-RZ-021-3.jpg",
+    "/images/products/SB-RZ-021-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-022",
+   "slug": "sb-rz-022",
+   "legacy_url": "/products/sb-rz-022",
+   "series": "Black",
+   "title": "Black and Red Holes",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black and Red Holes",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-022-1.jpg",
+    "/images/products/SB-RZ-022-2.jpg",
+    "/images/products/SB-RZ-022-3.jpg",
+    "/images/products/SB-RZ-022-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-023",
+   "slug": "sb-rz-023",
+   "legacy_url": "/products/sb-rz-023",
+   "series": "Black",
+   "title": "Black Steel Blade",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black Steel Blade",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-023-1.jpg",
+    "/images/products/SB-RZ-023-2.jpg",
+    "/images/products/SB-RZ-023-3.jpg",
+    "/images/products/SB-RZ-023-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-024",
+   "slug": "sb-rz-024",
+   "legacy_url": "/products/sb-rz-024",
+   "series": "Wood",
+   "title": "Blue Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Blue Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-024-1.jpg",
+    "/images/products/SB-RZ-024-2.jpg",
+    "/images/products/SB-RZ-024-3.jpg",
+    "/images/products/SB-RZ-024-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-025",
+   "slug": "sb-rz-025",
+   "legacy_url": "/products/sb-rz-025",
+   "series": "Wood",
+   "title": "Olive Wood Black",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Olive Wood Black",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-025-1.jpg",
+    "/images/products/SB-RZ-025-2.jpg",
+    "/images/products/SB-RZ-025-3.jpg",
+    "/images/products/SB-RZ-025-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-026",
+   "slug": "sb-rz-026",
+   "legacy_url": "/products/sb-rz-026",
+   "series": "Colour & Pattern",
+   "title": "Checkered",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Checkered",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-026-1.jpg",
+    "/images/products/SB-RZ-026-2.jpg",
+    "/images/products/SB-RZ-026-3.jpg",
+    "/images/products/SB-RZ-026-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-027",
+   "slug": "sb-rz-027",
+   "legacy_url": "/products/sb-rz-027",
+   "series": "Wood",
+   "title": "Wood Black Holder",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Wood Black Holder",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-027-1.jpg",
+    "/images/products/SB-RZ-027-2.jpg",
+    "/images/products/SB-RZ-027-3.jpg",
+    "/images/products/SB-RZ-027-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-028",
+   "slug": "sb-rz-028",
+   "legacy_url": "/products/sb-rz-028",
+   "series": "Black",
+   "title": "Black Holes Slim",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black Holes Slim",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-028-1.jpg",
+    "/images/products/SB-RZ-028-2.jpg",
+    "/images/products/SB-RZ-028-3.jpg",
+    "/images/products/SB-RZ-028-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-029",
+   "slug": "sb-rz-029",
+   "legacy_url": "/products/sb-rz-029",
+   "series": "Black",
+   "title": "Black with Red Blade",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Black with Red Blade",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-029-1.jpg",
+    "/images/products/SB-RZ-029-2.jpg",
+    "/images/products/SB-RZ-029-3.jpg",
+    "/images/products/SB-RZ-029-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-030",
+   "slug": "sb-rz-030",
+   "legacy_url": "/products/sb-rz-030",
+   "series": "Colour & Pattern",
+   "title": "Red-Brown Serrated",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Red-Brown Serrated",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-030-1.jpg",
+    "/images/products/SB-RZ-030-2.jpg",
+    "/images/products/SB-RZ-030-3.jpg",
+    "/images/products/SB-RZ-030-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-031",
+   "slug": "sb-rz-031",
+   "legacy_url": "/products/sb-rz-031",
+   "series": "Wood",
+   "title": "Blue Label Wood",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Blue Label Wood",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-031-1.jpg",
+    "/images/products/SB-RZ-031-2.jpg",
+    "/images/products/SB-RZ-031-3.jpg",
+    "/images/products/SB-RZ-031-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-032",
+   "slug": "sb-rz-032",
+   "legacy_url": "/products/sb-rz-032",
+   "series": "Wood",
+   "title": "Red Wood Rainbow",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Red Wood Rainbow",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-032-1.jpg",
+    "/images/products/SB-RZ-032-2.jpg",
+    "/images/products/SB-RZ-032-3.jpg",
+    "/images/products/SB-RZ-032-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-033",
+   "slug": "sb-rz-033",
+   "legacy_url": "/products/sb-rz-033",
+   "series": "Colour & Pattern",
+   "title": "Red",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Red",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-033-1.jpg",
+    "/images/products/SB-RZ-033-2.jpg",
+    "/images/products/SB-RZ-033-3.jpg",
+    "/images/products/SB-RZ-033-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-034",
+   "slug": "sb-rz-034",
+   "legacy_url": "/products/sb-rz-034",
+   "series": "Wood",
+   "title": "Dark Wood Steel",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Dark Wood Steel",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-034-1.jpg",
+    "/images/products/SB-RZ-034-2.jpg",
+    "/images/products/SB-RZ-034-3.jpg",
+    "/images/products/SB-RZ-034-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-035",
+   "slug": "sb-rz-035",
+   "legacy_url": "/products/sb-rz-035",
+   "series": "Steel & Metal",
+   "title": "Blue Metal",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Blue Metal",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-035-1.jpg",
+    "/images/products/SB-RZ-035-2.jpg",
+    "/images/products/SB-RZ-035-3.jpg",
+    "/images/products/SB-RZ-035-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-RZ-036",
+   "slug": "sb-rz-036",
+   "legacy_url": "/products/sb-rz-036",
+   "series": "Steel & Metal",
+   "title": "Rainbow Metal",
+   "category": "Shavette Razor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Rainbow Metal",
+    "Type": "Shavette, replaceable blade",
+    "Size": "Approx. 5.5\" to 6\" (14 to 15 cm)",
+    "Material": "Stainless steel",
+    "Packing": "Pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-RZ-036-1.jpg",
+    "/images/products/SB-RZ-036-2.jpg",
+    "/images/products/SB-RZ-036-3.jpg",
+    "/images/products/SB-RZ-036-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel shavette",
+     "gbp_minor": 799
+    }
+   ]
+  },
+  {
+   "code": "SB-S4-001",
+   "slug": "sb-s4-001",
+   "legacy_url": "/products/sb-s4-001",
+   "series": "Grooming Kit",
+   "title": "Sapphire Kit",
+   "category": "4-Piece Kit",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Sapphire Kit",
+    "Set": "4 pieces: cutting scissor + thinning scissor + razor + tweezers",
+    "Look": "Blue finish, pink and purple glitter rings, engraved logo",
+    "Steel options": "Stainless steel. See price above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-S4-001-1.jpg",
+    "/images/products/SB-S4-001-2.jpg",
+    "/images/products/SB-S4-001-3.jpg",
+    "/images/products/SB-S4-001-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1999
+    }
+   ]
+  },
+  {
+   "code": "SB-S4-002",
+   "slug": "sb-s4-002",
+   "legacy_url": "/products/sb-s4-002",
+   "series": "Grooming Kit",
+   "title": "Aurora Kit",
+   "category": "4-Piece Kit",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Aurora Kit",
+    "Set": "4 pieces: cutting scissor + thinning scissor + razor + tweezers",
+    "Look": "Rainbow titanium finish, teal glitter rings, engraved logo",
+    "Steel options": "Stainless steel. See price above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-S4-002-1.jpg",
+    "/images/products/SB-S4-002-2.jpg",
+    "/images/products/SB-S4-002-3.jpg",
+    "/images/products/SB-S4-002-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1999
+    }
+   ]
+  },
+  {
+   "code": "SB-S4-003",
+   "slug": "sb-s4-003",
+   "legacy_url": "/products/sb-s4-003",
+   "series": "Grooming Kit",
+   "title": "Noir Kit",
+   "category": "4-Piece Kit",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Noir Kit",
+    "Set": "4 pieces: cutting scissor + thinning scissor + razor + tweezers",
+    "Look": "Black blades, gold handles, teal glitter rings, engraved logo",
+    "Steel options": "Stainless steel. See price above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-S4-003-1.jpg",
+    "/images/products/SB-S4-003-2.jpg",
+    "/images/products/SB-S4-003-3.jpg",
+    "/images/products/SB-S4-003-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1999
+    }
+   ]
+  },
+  {
+   "code": "SB-S5-001",
+   "slug": "sb-s5-001",
+   "legacy_url": "/products/sb-s5-001",
+   "series": "Grooming Kit",
+   "title": "Gentleman Kit",
+   "category": "5-Piece Kit",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Gentleman Kit",
+    "Set": "5 pieces: cutting scissor + thinning scissor + razor + comb + tweezers",
+    "Look": "Black finish with gold accents, gold razor blade holder",
+    "Size": "Cutting scissor 5.5\"",
+    "Steel options": "Stainless steel. See price above.",
+    "Packing": "Tan leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-S5-001-1.jpg",
+    "/images/products/SB-S5-001-2.jpg",
+    "/images/products/SB-S5-001-3.jpg",
+    "/images/products/SB-S5-001-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 1999
+    }
+   ]
+  },
+  {
+   "code": "SB-S8-001",
+   "slug": "sb-s8-001",
+   "legacy_url": "/products/sb-s8-001",
+   "series": "Scissor Collection",
+   "title": "Salon Collection",
+   "category": "8-Piece Scissor Set",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Salon Collection",
+    "Set": "8 pieces: 4 cutting scissors + 4 thinning scissors",
+    "Look": "Polished silver, black and gold glitter rings, mixed handle designs",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Zip case included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-S8-001-1.jpg",
+    "/images/products/SB-S8-001-2.jpg",
+    "/images/products/SB-S8-001-3.jpg",
+    "/images/products/SB-S8-001-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 3999
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 5999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-001",
+   "slug": "sb-sc-001",
+   "legacy_url": "/products/sb-sc-001",
+   "series": "Copper Elite",
+   "title": "Amethyst",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Copper",
+    "Stone": "Purple",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-001-1.jpg",
+    "/images/products/SB-SC-001-2.jpg",
+    "/images/products/SB-SC-001-3.jpg",
+    "/images/products/SB-SC-001-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-002",
+   "slug": "sb-sc-002",
+   "legacy_url": "/products/sb-sc-002",
+   "series": "Copper Elite",
+   "title": "Crystal",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Copper",
+    "Stone": "Crystal",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-002-1.jpg",
+    "/images/products/SB-SC-002-2.jpg",
+    "/images/products/SB-SC-002-3.jpg",
+    "/images/products/SB-SC-002-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-003",
+   "slug": "sb-sc-003",
+   "legacy_url": "/products/sb-sc-003",
+   "series": "Onyx Elite",
+   "title": "Ruby",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Black",
+    "Stone": "Red",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-003-1.jpg",
+    "/images/products/SB-SC-003-2.jpg",
+    "/images/products/SB-SC-003-3.jpg",
+    "/images/products/SB-SC-003-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-004",
+   "slug": "sb-sc-004",
+   "legacy_url": "/products/sb-sc-004",
+   "series": "Onyx Elite",
+   "title": "Crystal",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Black",
+    "Stone": "Crystal",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-004-1.jpg",
+    "/images/products/SB-SC-004-2.jpg",
+    "/images/products/SB-SC-004-3.jpg",
+    "/images/products/SB-SC-004-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-005",
+   "slug": "sb-sc-005",
+   "legacy_url": "/products/sb-sc-005",
+   "series": "Silver Elite",
+   "title": "Black Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Black",
+    "Rings": "Black glitter",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-005-1.jpg",
+    "/images/products/SB-SC-005-2.jpg",
+    "/images/products/SB-SC-005-3.jpg",
+    "/images/products/SB-SC-005-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-006",
+   "slug": "sb-sc-006",
+   "legacy_url": "/products/sb-sc-006",
+   "series": "Silver Elite",
+   "title": "Blue Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Turquoise",
+    "Rings": "Blue glitter",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-006-1.jpg",
+    "/images/products/SB-SC-006-2.jpg",
+    "/images/products/SB-SC-006-3.jpg",
+    "/images/products/SB-SC-006-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-007",
+   "slug": "sb-sc-007",
+   "legacy_url": "/products/sb-sc-007",
+   "series": "Classic Pro",
+   "title": "Ruby Crown",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Red, with crystal ring",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-007-1.jpg",
+    "/images/products/SB-SC-007-2.jpg",
+    "/images/products/SB-SC-007-3.jpg",
+    "/images/products/SB-SC-007-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-008",
+   "slug": "sb-sc-008",
+   "legacy_url": "/products/sb-sc-008",
+   "series": "Classic Pro",
+   "title": "Ruby",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Red",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-008-1.jpg",
+    "/images/products/SB-SC-008-2.jpg",
+    "/images/products/SB-SC-008-3.jpg",
+    "/images/products/SB-SC-008-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-009",
+   "slug": "sb-sc-009",
+   "legacy_url": "/products/sb-sc-009",
+   "series": "Sapphire Pro",
+   "title": "Swan",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Navy blue",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-009-1.jpg",
+    "/images/products/SB-SC-009-2.jpg",
+    "/images/products/SB-SC-009-3.jpg",
+    "/images/products/SB-SC-009-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-010",
+   "slug": "sb-sc-010",
+   "legacy_url": "/products/sb-sc-010",
+   "series": "Sapphire Pro",
+   "title": "Crane",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Navy blue",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-010-1.jpg",
+    "/images/products/SB-SC-010-2.jpg",
+    "/images/products/SB-SC-010-3.jpg",
+    "/images/products/SB-SC-010-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-011",
+   "slug": "sb-sc-011",
+   "legacy_url": "/products/sb-sc-011",
+   "series": "Sapphire Pro",
+   "title": "Classic",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Navy blue",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-011-1.jpg",
+    "/images/products/SB-SC-011-2.jpg",
+    "/images/products/SB-SC-011-3.jpg",
+    "/images/products/SB-SC-011-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-012",
+   "slug": "sb-sc-012",
+   "legacy_url": "/products/sb-sc-012",
+   "series": "Dragon Master",
+   "title": "Sapphire",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Navy blue",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-012-1.jpg",
+    "/images/products/SB-SC-012-2.jpg",
+    "/images/products/SB-SC-012-3.jpg",
+    "/images/products/SB-SC-012-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-013",
+   "slug": "sb-sc-013",
+   "legacy_url": "/products/sb-sc-013",
+   "series": "Dragon Master",
+   "title": "Wing",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Navy blue",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-013-1.jpg",
+    "/images/products/SB-SC-013-2.jpg",
+    "/images/products/SB-SC-013-3.jpg",
+    "/images/products/SB-SC-013-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-014",
+   "slug": "sb-sc-014",
+   "legacy_url": "/products/sb-sc-014",
+   "series": "Dragon Master",
+   "title": "Amber",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Orange",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-014-1.jpg",
+    "/images/products/SB-SC-014-2.jpg",
+    "/images/products/SB-SC-014-3.jpg",
+    "/images/products/SB-SC-014-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-015",
+   "slug": "sb-sc-015",
+   "legacy_url": "/products/sb-sc-015",
+   "series": "Ram Master",
+   "title": "Emerald",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Green crystal",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-015-1.jpg",
+    "/images/products/SB-SC-015-2.jpg",
+    "/images/products/SB-SC-015-3.jpg",
+    "/images/products/SB-SC-015-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-016",
+   "slug": "sb-sc-016",
+   "legacy_url": "/products/sb-sc-016",
+   "series": "Ram Master",
+   "title": "Turquoise",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Turquoise",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-016-1.jpg",
+    "/images/products/SB-SC-016-2.jpg",
+    "/images/products/SB-SC-016-3.jpg",
+    "/images/products/SB-SC-016-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-017",
+   "slug": "sb-sc-017",
+   "legacy_url": "/products/sb-sc-017",
+   "series": "Bamboo Master",
+   "title": "Turquoise",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Turquoise",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-017-1.jpg",
+    "/images/products/SB-SC-017-2.jpg",
+    "/images/products/SB-SC-017-3.jpg",
+    "/images/products/SB-SC-017-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-018",
+   "slug": "sb-sc-018",
+   "legacy_url": "/products/sb-sc-018",
+   "series": "Bamboo Master",
+   "title": "Emerald",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Green crystal",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-018-1.jpg",
+    "/images/products/SB-SC-018-2.jpg",
+    "/images/products/SB-SC-018-3.jpg",
+    "/images/products/SB-SC-018-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-019",
+   "slug": "sb-sc-019",
+   "legacy_url": "/products/sb-sc-019",
+   "series": "Silver Elite",
+   "title": "Crystal Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Silver",
+    "Stone": "Crystal",
+    "Rings": "Silver glitter",
+    "Size": "7\"",
+    "Steel options": "Japanese J2 steel or Japanese 440C steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-019-1.jpg",
+    "/images/products/SB-SC-019-2.jpg",
+    "/images/products/SB-SC-019-3.jpg",
+    "/images/products/SB-SC-019-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    },
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-020",
+   "slug": "sb-sc-020",
+   "legacy_url": "/products/sb-sc-020",
+   "series": "Onyx Glitter",
+   "title": "Red",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Black",
+    "Rings": "Red glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-020-1.jpg",
+    "/images/products/SB-SC-020-2.jpg",
+    "/images/products/SB-SC-020-3.jpg",
+    "/images/products/SB-SC-020-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-021",
+   "slug": "sb-sc-021",
+   "legacy_url": "/products/sb-sc-021",
+   "series": "Onyx Glitter",
+   "title": "Gold",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Black",
+    "Rings": "Gold glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-021-1.jpg",
+    "/images/products/SB-SC-021-2.jpg",
+    "/images/products/SB-SC-021-3.jpg",
+    "/images/products/SB-SC-021-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-022",
+   "slug": "sb-sc-022",
+   "legacy_url": "/products/sb-sc-022",
+   "series": "Azure Glitter",
+   "title": "Teal",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Blue",
+    "Rings": "Teal glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-022-1.jpg",
+    "/images/products/SB-SC-022-2.jpg",
+    "/images/products/SB-SC-022-3.jpg",
+    "/images/products/SB-SC-022-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-023",
+   "slug": "sb-sc-023",
+   "legacy_url": "/products/sb-sc-023",
+   "series": "Azure Glitter",
+   "title": "Blue",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Blue",
+    "Rings": "Blue glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-023-1.jpg",
+    "/images/products/SB-SC-023-2.jpg",
+    "/images/products/SB-SC-023-3.jpg",
+    "/images/products/SB-SC-023-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-024",
+   "slug": "sb-sc-024",
+   "legacy_url": "/products/sb-sc-024",
+   "series": "Prism Elite",
+   "title": "Rainbow",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": false,
+   "specs": {
+    "Finish": "Rainbow multi-colour",
+    "Rings": "Gold glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-024-1.jpg",
+    "/images/products/SB-SC-024-2.jpg",
+    "/images/products/SB-SC-024-3.jpg",
+    "/images/products/SB-SC-024-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-025",
+   "slug": "sb-sc-025",
+   "legacy_url": "/products/sb-sc-025",
+   "series": "Precision Line",
+   "title": "Ridge Black",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Black",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-025-1.jpg",
+    "/images/products/SB-SC-025-2.jpg",
+    "/images/products/SB-SC-025-3.jpg",
+    "/images/products/SB-SC-025-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-026",
+   "slug": "sb-sc-026",
+   "legacy_url": "/products/sb-sc-026",
+   "series": "Precision Line",
+   "title": "Edge Black Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Black glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-026-1.jpg",
+    "/images/products/SB-SC-026-2.jpg",
+    "/images/products/SB-SC-026-3.jpg",
+    "/images/products/SB-SC-026-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-027",
+   "slug": "sb-sc-027",
+   "legacy_url": "/products/sb-sc-027",
+   "series": "Precision Line",
+   "title": "Classic Black",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Black",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-027-1.jpg",
+    "/images/products/SB-SC-027-2.jpg",
+    "/images/products/SB-SC-027-3.jpg",
+    "/images/products/SB-SC-027-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-028",
+   "slug": "sb-sc-028",
+   "legacy_url": "/products/sb-sc-028",
+   "series": "Precision Line",
+   "title": "Arc Black Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Black glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-028-1.jpg",
+    "/images/products/SB-SC-028-2.jpg",
+    "/images/products/SB-SC-028-3.jpg",
+    "/images/products/SB-SC-028-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-029",
+   "slug": "sb-sc-029",
+   "legacy_url": "/products/sb-sc-029",
+   "series": "Precision Line",
+   "title": "Arc Amber Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Orange glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-029-1.jpg",
+    "/images/products/SB-SC-029-2.jpg",
+    "/images/products/SB-SC-029-3.jpg",
+    "/images/products/SB-SC-029-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-030",
+   "slug": "sb-sc-030",
+   "legacy_url": "/products/sb-sc-030",
+   "series": "Precision Line",
+   "title": "Gold Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Gold glitter",
+    "Size": "6\" to 7\"",
+    "Steel": "Stainless steel",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-030-1.jpg",
+    "/images/products/SB-SC-030-2.jpg",
+    "/images/products/SB-SC-030-3.jpg",
+    "/images/products/SB-SC-030-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-031",
+   "slug": "sb-sc-031",
+   "legacy_url": "/products/sb-sc-031",
+   "series": "Precision Line",
+   "title": "Slim Black Hair Cutting Scissors",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Black",
+    "Size": "6\" to 7\"",
+    "Steel": "Japanese 440C steel (Premium)",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-031-1.jpg",
+    "/images/products/SB-SC-031-2.jpg",
+    "/images/products/SB-SC-031-3.jpg",
+    "/images/products/SB-SC-031-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Japanese 440C steel",
+     "gbp_minor": 3999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-032",
+   "slug": "sb-sc-032",
+   "legacy_url": "/products/sb-sc-032",
+   "series": "Noir Gold",
+   "title": "Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Black with gold parts",
+    "Rings": "Gold glitter",
+    "Size": "5.5\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-032-1.jpg",
+    "/images/products/SB-SC-032-2.jpg",
+    "/images/products/SB-SC-032-3.jpg",
+    "/images/products/SB-SC-032-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-033",
+   "slug": "sb-sc-033",
+   "legacy_url": "/products/sb-sc-033",
+   "series": "Noir Gold",
+   "title": "Royal Engraved",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Black blade, gold engraved handle",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-033-1.jpg",
+    "/images/products/SB-SC-033-2.jpg",
+    "/images/products/SB-SC-033-3.jpg",
+    "/images/products/SB-SC-033-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    }
+   ]
+  },
+  {
+   "code": "SB-SC-034",
+   "slug": "sb-sc-034",
+   "legacy_url": "/products/sb-sc-034",
+   "series": "Precision Line",
+   "title": "Curve Black Glitter",
+   "category": "Hair Cutting Scissors",
+   "in_stock_flag": true,
+   "specs": {
+    "Finish": "Silver",
+    "Rings": "Black glitter",
+    "Size": "6\" to 7\"",
+    "Steel options": "Stainless steel or Japanese J2 steel. See prices above.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-SC-034-1.jpg",
+    "/images/products/SB-SC-034-2.jpg",
+    "/images/products/SB-SC-034-3.jpg",
+    "/images/products/SB-SC-034-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Stainless steel",
+     "gbp_minor": 999
+    },
+    {
+     "option_label": "Japanese J2 steel",
+     "gbp_minor": 1999
+    }
+   ]
+  },
+  {
+   "code": "SB-TX-001",
+   "slug": "sb-tx-001",
+   "legacy_url": "/products/sb-tx-001",
+   "series": "Texturising",
+   "title": "Nightfall Texturiser",
+   "category": "Texturising Scissor",
+   "in_stock_flag": false,
+   "specs": {
+    "Style": "Nightfall Texturiser",
+    "Type": "Texturising scissor, toothed blades",
+    "Look": "Matt black handles, black toothed blade with polished steel edge",
+    "Steel options": "Stainless steel, Japanese J2 steel or Japanese 440C steel. Price depends on the steel you choose.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-TX-001-1.jpg",
+    "/images/products/SB-TX-001-2.jpg",
+    "/images/products/SB-TX-001-3.jpg",
+    "/images/products/SB-TX-001-4.jpg"
+   ],
+   "variants": []
+  },
+  {
+   "code": "SB-TX-002",
+   "slug": "sb-tx-002",
+   "legacy_url": "/products/sb-tx-002",
+   "series": "Texturising",
+   "title": "Violet Texturiser",
+   "category": "Texturising Scissor",
+   "in_stock_flag": true,
+   "specs": {
+    "Style": "Violet Texturiser",
+    "Type": "Texturising scissor, toothed blades",
+    "Look": "Purple finish, toothed blades",
+    "Steel options": "Stainless steel, Japanese J2 steel or Japanese 440C steel.",
+    "Packing": "Leather pouch included",
+    "MOQ": "No fixed MOQ, order any quantity"
+   },
+   "images": [
+    "/images/products/SB-TX-002-1.jpg",
+    "/images/products/SB-TX-002-2.jpg",
+    "/images/products/SB-TX-002-3.jpg",
+    "/images/products/SB-TX-002-4.jpg"
+   ],
+   "variants": [
+    {
+     "option_label": "Texturising scissor",
+     "gbp_minor": 1499
+    }
+   ]
+  }
+ ]
+}
