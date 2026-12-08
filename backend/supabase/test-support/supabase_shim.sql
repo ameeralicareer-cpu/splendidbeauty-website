@@ -12,7 +12,6 @@ create function auth.uid() returns uuid language sql stable as
   $f$ select nullif(auth.jwt() ->> 'sub', '')::uuid $f$;
 grant usage on schema auth, public to anon, authenticated, service_role;
 grant execute on all functions in schema auth to anon, authenticated, service_role;
--- Supabase grants these by default; copying that keeps the access tests honest.
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+-- New Supabase projects (from May 2026) grant nothing on new objects. Test against that strict case,
+-- so every permission the application needs has to be written in a migration.
+alter default privileges revoke execute on functions from public;
