@@ -33,7 +33,8 @@ export const PREVIEW_CSP = [
 ].join('; ');
 
 /** @param {string} pathname */
-export const isAdminPath = (pathname) => /^\/+admin(\/|\.html|$)/i.test(pathname);
+// Account and form pages get the same strict policy as the admin screens.
+export const isAdminPath = (pathname) => /^\/+(admin|portal)(\/|\.html|$)/i.test(pathname);
 
 // The admin screens run only their own files and cannot be framed.
 export const ADMIN_HEADERS = {

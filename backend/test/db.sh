@@ -13,4 +13,4 @@ if [ -z "${PGHOST:-}" ]; then
   run "$BIN/pg_ctl -D $DIR/data -l $DIR/log -o '-k $DIR -p 55432 -c listen_addresses=' -w start" >/dev/null
   export PGHOST=$DIR PGPORT=55432 PGUSER=postgres
 fi
-if [ -n "${E2E:-}" ]; then node test/e2e/admin.e2e.mjs && node test/e2e/shop.e2e.mjs; else node --test --test-concurrency=1 test/db/*.test.mjs; fi
+if [ -n "${E2E:-}" ]; then node test/e2e/admin.e2e.mjs && node test/e2e/shop.e2e.mjs && node test/e2e/business.e2e.mjs; else node --test --test-concurrency=1 test/db/*.test.mjs; fi

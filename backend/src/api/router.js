@@ -3,7 +3,9 @@ import { supabaseGateway } from '../gateway.js';
 import { checkEnv } from '../env.js';
 import { dispatchOutbox } from '../notifications.js';
 import { authRoute } from './auth.js';
-import { adminRoute } from './admin.js';
+import { adminRoute, SENDS } from './admin.js';
+import { publicRoute } from './public.js';
+import { tradeRoute } from './trade.js';
 import { storefrontRoute, checkoutRoute, webhookRoute } from './shop.js';
 import { merchantFeed } from './feed.js';
 import { limit } from '../limits.js';
@@ -11,7 +13,7 @@ import { sha256 } from '../hash.js';
 
 /**
  * @param {Request} request @param {Record<string,string|undefined>} env
- * @param {{waitUntil?: (p: Promise<any>) => void, db?: any, fetcher?: typeof fetch}} [deps]
+ * @param {{waitUntil?: (p: Promise<any>) => void, db?: any, fetcher?: typeof fetch, loadImage?: (path: string) => Promise<Uint8Array|null>}} [deps]
  */
 export async function handle(request, env, deps = {}) {
   const path = new URL(request.url).pathname.replace(/^\/api\/v1\/?/, '').replace(/\/+$/, '');
@@ -20,21 +22,28 @@ export async function handle(request, env, deps = {}) {
     if (!checkEnv(env).ok) throw new ApiError(503, 'misconfigured');
     const db = deps.db ?? supabaseGateway(env);
     const fetcher = deps.fetcher ?? fetch;
+    // Pictures for quotation PDFs come from this site's own image folders only.
+    const loadImage = deps.loadImage ?? (async (/** @type {string} */ p) => {
+      if (!/^\/(images|media)\/[A-Za-z0-9_./ -]+\.jpe?g$/i.test(p) || p.includes('..')) return null;
+      const res = await fetch(new URL(p, request.url));
+      return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+    });
     const ctx = {
-      env, db, fetcher,
+      env, db, fetcher, loadImage,
       limit: (/** @type {string} */ name, /** @type {string|undefined} */ subject = undefined) => limit({ db, env, request }, name, subject),
-      dispatch: () => dispatchOutbox(db, env, fetcher).catch(() => console.error('outbox dispatch failed')),
+      dispatch: () => dispatchOutbox(db, env, fetcher, 10, loadImage).catch(() => console.error('outbox dispatch failed')),
       after: (/** @type {Promise<any>} */ p) => { if (deps.waitUntil) deps.waitUntil(p); }
     };
     const [area, ...rest] = path.split('/');
     const action = rest.join('/');
     if (area === 'auth') return await authRoute(action, request, db, ctx.limit);
     if (area === 'admin') {
-      const response = await adminRoute(action, request, db, ctx.limit);
-      // Dispatching or retrying queues an email; send it now rather than waiting for the next sweep.
-      if (response.ok && (action === 'orders.fulfil' || action === 'notifications.retry')) ctx.after(ctx.dispatch());
+      const response = await adminRoute(action, request, db, ctx.limit, loadImage);
+      if (response.ok && SENDS.has(action)) ctx.after(ctx.dispatch());
       return response;
     }
+    if (area === 'public') return await publicRoute(action, request, ctx);
+    if (area === 'trade') return await tradeRoute(action, request, ctx);
     if (area === 'storefront') return await storefrontRoute(action, request, db);
     if (path === 'feeds/merchant.xml') return await merchantFeed(request, db);
     if (area === 'checkout') return await checkoutRoute(action, request, ctx);
@@ -44,7 +53,8 @@ export async function handle(request, env, deps = {}) {
       const given = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
       if (secret.length < 32 || (await sha256(given)) !== (await sha256(secret))) throw new ApiError(401, 'not_authorised');
       const expired = await db.asServer('expire_orders', {});
-      return json({ expired, ...(await dispatchOutbox(db, env, fetcher, 25)) });
+      const automations = await db.asServer('run_automations', {});
+      return json({ expired, automations, ...(await dispatchOutbox(db, env, fetcher, 25, loadImage)) });
     }
     throw new ApiError(404, 'not_found');
   } catch (e) {

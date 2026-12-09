@@ -1,6 +1,41 @@
 // Drains the outbox. A failed send is retried later; the order itself is already stored.
 import { deliveryLine } from './policy.js';
 import { toDecimal } from './paypal.js';
+import { quotationPdf } from './quotation-pdf.js';
+import { POLICY } from './policy.js';
+
+const STAGES = /** @type {Record<string,string>} */ ({ preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`,
+  sample_preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`, dispatched: 'Your sample has been dispatched.',
+  sample_dispatched: 'Your sample has been dispatched.', in_production: `Your order is in production. Manufacturing usually takes ${POLICY.bulkWeeks}.`, shipped: 'Your order has been shipped.' });
+const CASES = /** @type {Record<string,string>} */ ({ requested: 'We have received your request and will reply with the next step.',
+  authorised: 'Your return is authorised. We will confirm where to send the item.', rejected: 'We are not able to accept this request. Reply to this email if you have more information.',
+  replacement_approved: 'A new replacement piece has been approved.', replacement_sent: 'Your replacement has been sent.',
+  refund_approved: 'Your refund has been approved.', refund_recorded: 'Your refund has been issued.' });
+
+/** Messages that are not about one retail order. @param {any} m @param {Record<string,string|undefined>} env */
+export function renderMail(m, env) {
+  const p = m.payload ?? {};
+  const owners = String(env.NOTIFY_EMAILS ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 3);
+  const to = m.to ? [m.to] : owners;
+  const site = String(env.SITE_URL ?? 'https://splendidbeauty.co.uk').replace(/\/+$/, '');
+  const out = (/** @type {string} */ subject, /** @type {(string|false|null|undefined)[]} */ lines) => ({ to, subject: subject.replace(/[\r\n]+/g, ' ').slice(0, 200), text: lines.filter((l) => typeof l === 'string').join('\n') });
+  const sign = ['', 'Splendid Beauty'];
+  const stop = p.token ? ['', `Stop these emails: ${site}/api/v1/public/unsubscribe?token=${p.token}`] : [];
+  switch (m.kind) {
+    case 'enquiry_owner': return out(`NEW ${String(p.kind).toUpperCase()}: ${p.number}`, [`Name: ${p.name ?? '-'}`, p.company && `Company: ${p.company}`, p.email && `Email: ${p.email}`, p.country && `Country: ${p.country}`, p.message && '', p.message]);
+    case 'enquiry_ack': return out(`We have your enquiry ${p.number}`, [`Hello ${p.name},`, '', `Thank you. Your reference is ${p.number}. We will reply by email.`, ...sign]);
+    case 'trade_decision': return out(p.status === 'approved' ? 'Your trade account is approved' : 'Your trade account application', [p.status === 'approved' ? `Your trade account is approved. Sign in at ${site}/portal/trade` : 'We are not able to approve a trade account at this time. Reply to this email if you have questions.', ...sign]);
+    case 'quotation': return out(`Quotation ${p.number} from Splendid Beauty`, [`Hello ${p.quotation.customer.contact_name || p.quotation.customer.name},`, '', `Your quotation ${p.number} is attached. It is valid until ${p.quotation.valid_until}.`, 'Reply to this email to ask a question or to accept.', ...sign]);
+    case 'trade_stage': return out(`${p.number}: ${p.title}`, [STAGES[p.stage] ?? '', p.carrier && `Carrier: ${p.carrier}`, p.tracking && `Tracking number: ${p.tracking}`, ...sign]);
+    case 'case_owner': return out(`${String(p.kind).toUpperCase()} REQUEST ${p.number} for ${p.order}`, [p.within_window ? 'Within the allowed period.' : 'OUTSIDE the 30-day return period: decide manually.', '', p.reason]);
+    case 'case_update': return out(`Your ${p.kind} request ${p.number}`, [CASES[p.status] ?? '', p.tracking && p.status === 'replacement_sent' && `Tracking number: ${p.tracking}`, ...sign]);
+    case 'followup_digest': return out(`Follow-ups due: ${p.items.length}`, p.items.map((/** @type {any} */ i) => `${i.due_on}  ${i.name}: ${i.note}`));
+    case 'low_stock': return out(`Low stock: ${p.items.length} item(s)`, p.items.map((/** @type {any} */ i) => `${i.sku}: ${i.available} available`));
+    case 'back_in_stock': return out(`Back in stock: ${p.title}`, [`${p.title} (${p.option_label}) is available again.`, site + p.url, ...sign, ...stop]);
+    case 'review_request': return out('How are your Splendid Beauty tools?', [`Hello ${p.name},`, '', `We hope order ${p.number} is serving you well. Reply to this email with your honest feedback.`, ...sign, ...stop]);
+    default: return null;
+  }
+}
 
 /** @param {any} n @param {Record<string,string|undefined>} env */
 export function renderMessage(n, env) {
@@ -18,26 +53,39 @@ export function renderMessage(n, env) {
   return { to: owners, subject: heading, text: [heading, '', ...summary, `Email: ${o.email}`, o.phone ? `Phone: ${o.phone}` : ''].join('\n') };
 }
 
-/** @param {{asServer: (fn: string, args: any) => Promise<any>}} db @param {Record<string,string|undefined>} env @param {typeof fetch} [fetcher] */
-export async function dispatchOutbox(db, env, fetcher = fetch, limit = 10) {
+const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
+
+/** @param {{asServer: (fn: string, args: any) => Promise<any>}} db @param {Record<string,string|undefined>} env @param {typeof fetch} [fetcher]
+ *  @param {number} [limit] @param {(path: string) => Promise<Uint8Array|null>} [loadImage] */
+export async function dispatchOutbox(db, env, fetcher = fetch, limit = 10, loadImage = undefined) {
   const send = env.NOTIFY_MODE === 'send' && env.APP_ENV === 'production';
   const batch = await db.asServer('claim_notifications', { p_limit: limit });
-  const result = { claimed: batch.length, sent: 0, failed: 0 };
-  for (const n of batch) {
+  const mail = await db.asServer('claim_mail', { p_limit: limit });
+  const result = { claimed: batch.length + mail.length, sent: 0, failed: 0 };
+  const queue = [
+    ...batch.map((/** @type {any} */ n) => ({ id: n.id, key: n.dedupe_key, finish: 'finish_notification', build: async () => renderMessage(n, env) })),
+    ...mail.map((/** @type {any} */ m) => ({ id: m.id, key: m.dedupe_key, finish: 'finish_mail', build: async () => {
+      const message = /** @type {any} */ (renderMail(m, env));
+      if (message && m.kind === 'quotation') message.attachments = [{ filename: m.payload.number + '.pdf', content: base64(await quotationPdf(m.payload.quotation, loadImage)) }];
+      return message;
+    } }))
+  ];
+  for (const item of queue) {
     let ok = false, detail = '';
     try {
-      const message = renderMessage(n, env);
-      if (!send) { ok = true; detail = 'test mode: recorded, not sent'; }
+      const message = await item.build();
+      if (!message) detail = 'unknown message type';
+      else if (!send) { ok = true; detail = 'test mode: recorded, not sent'; }
       else if (!env.RESEND_API_KEY || !env.NOTIFY_FROM || !message.to.length) detail = 'email settings missing';
       else {
         const res = await fetcher('https://api.resend.com/emails', { method: 'POST',
-          headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json', 'Idempotency-Key': n.dedupe_key },
-          body: JSON.stringify({ from: env.NOTIFY_FROM, to: message.to, subject: message.subject, text: message.text }) });
+          headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json', 'Idempotency-Key': item.key },
+          body: JSON.stringify({ from: env.NOTIFY_FROM, ...message }) });
         ok = res.ok;
         detail = 'email provider status ' + res.status;
       }
     } catch { detail = 'send failed'; }
-    await db.asServer('finish_notification', { p_id: n.id, p_ok: ok, p_detail: detail });
+    await db.asServer(item.finish, { p_id: item.id, p_ok: ok, p_detail: detail });
     result[ok ? 'sent' : 'failed']++;
   }
   return result;

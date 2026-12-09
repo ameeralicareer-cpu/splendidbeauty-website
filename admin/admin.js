@@ -1,5 +1,6 @@
 // Admin screens. All permission checks happen on the server; this only shows and sends data.
 // Data is always inserted as text, never as HTML.
+import businessScreens from './business.js';
 const view = document.getElementById('view'), msg = document.getElementById('msg'), tabs = document.getElementById('tabs'), signout = document.getElementById('signout');
 let me = null, look = null;
 
@@ -20,7 +21,12 @@ const WORDS = { wrong_email_or_password: 'Wrong email or password.', not_a_staff
   not_authorised: 'Your role does not allow this.', steel_confirmation_required: 'Tick "certificate checked" to assign a steel grade.',
   sign_in_required: 'Please sign in again.', two_factor_required: 'Please sign in again.', database_not_configured: 'The database is not connected yet. Follow the setup guide.',
   too_many_requests: 'Too many attempts. Please wait a few minutes.', upload_failed: 'The upload failed. Please try again.', not_an_image: 'That file is not a JPG, PNG or WebP picture.',
-  misconfigured: 'Server settings are missing or unsafe. Follow the setup guide.', already_exists: 'That already exists.', order_not_paid: 'Only a correctly paid order can be dispatched.' };
+  misconfigured: 'Server settings are missing or unsafe. Follow the setup guide.', already_exists: 'That already exists.', order_not_paid: 'Only a correctly paid order can be dispatched.',
+  quotation_incomplete: 'Every line needs a price before approval.', quotation_locked: 'This quotation can no longer be edited.', quotation_not_approved: 'The owner must approve this quotation first.',
+  advance_not_received: 'Record the 50% advance before starting production.', balance_not_received: 'Record the full balance before shipping.', tracking_required: 'Enter the tracking number.',
+  wrong_stage_order: 'That step is not next.', payment_exceeds_total: 'That is more than the order total.', commission_required: 'Enter the agreed commission before approving.',
+  territory_taken: 'Another partner already holds that territory exclusively.', nothing_to_pay: 'There is no approved commission to pay.', reference_required: 'Enter the payment reference.',
+  inspection_required: 'Add the inspection record first.', bad_refund_amount: 'The refund must be more than zero and within the order total.', unknown_item: 'That SKU was not found.', bad_items: 'Check the item lines.', bad_quantity: 'Check the quantities.', trade_account_required: 'This customer has no trade account.', country_not_supported: 'Switch that country on under Prices first.' };
 
 async function request(path, body) {
   const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -273,7 +279,7 @@ async function start() {
   me = await request('auth/me');
   if (!me.mfa) { me = null; return showLogin(); }
   const screens = [['Overview', overview], ['Products', products], ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
-    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
+    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
   tabs.replaceChildren(...screens.filter(([, , roles]) => !roles || can(...roles)).map(([name, fn]) => {
     const b = h('button', { type: 'button' }, name);
     b.addEventListener('click', act(async () => { for (const x of tabs.children) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); await fn(); }));

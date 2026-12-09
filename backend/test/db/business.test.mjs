@@ -1,0 +1,327 @@
+// Wholesale, quotations, private label, CRM, partners, warranty, analytics and automation,
+// through the real API against a local database. Supabase Auth, email and PayPal are stand-ins.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { handle } from '../../src/api/router.js';
+import { freshDatabase, seedUsers, sql, localGateway, fakePayPal, testEnv, PASSWORD, CODE, USERS } from '../support/local.mjs';
+
+const DB = 'sb_business';
+const ORIGIN = 'https://preview.test';
+const jpeg = readFileSync(new URL('../../../images/products/SB-DS-001-1.jpg', import.meta.url));
+let db, paypal, background = [], owner, staff, product;
+
+async function api(path, { body, method = body ? 'POST' : 'GET', cookie, origin = ORIGIN, env = testEnv, keepLimits = false } = {}) {
+  if (!keepLimits) sql(DB, 'delete from app.rate_limits');
+  const h = {};
+  if (body) h['Content-Type'] = 'application/json';
+  if (method !== 'GET' && origin) h.Origin = origin;
+  if (cookie) h.Cookie = cookie;
+  const res = await handle(new Request(ORIGIN + '/api/v1/' + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined }), env,
+    { db, fetcher: paypal.fetch, waitUntil: (p) => background.push(p), loadImage: async () => new Uint8Array(jpeg) });
+  await Promise.all(background.splice(0));
+  const bytes = Buffer.from(await res.arrayBuffer()), text = bytes.toString('latin1');
+  return { status: res.status, headers: res.headers, bytes, text, json: /json/.test(res.headers.get('Content-Type') ?? '') ? JSON.parse(bytes.toString('utf8')) : null };
+}
+const cookieOf = (r) => r.headers.get('Set-Cookie').split(';')[0];
+async function signIn(email) {
+  const login = await api('auth/login', { body: { email, password: PASSWORD } });
+  let cookie = cookieOf(login), factor = login.json.factor_id;
+  if (login.json.next === 'enroll') factor = (await api('auth/mfa/enroll', { body: {}, cookie })).json.factor_id;
+  return cookieOf(await api('auth/mfa/verify', { body: { factor_id: factor, code: CODE }, cookie }));
+}
+const run = (cookie, action, body = {}) => api('admin/' + action, { body, cookie });
+const ok = async (cookie, action, body) => { const r = await run(cookie, action, body); assert.equal(r.status, 200, action + ' ' + r.text); return r.json.data; };
+const refused = async (cookie, action, body, code) => { const r = await run(cookie, action, body); assert.equal(r.json?.error, code, action + ' ' + r.text); };
+const mails = (where = 'true') => sql(DB, `select coalesce(string_agg(kind || ':' || coalesce(to_email, 'owner') || ':' || status, ',' order by id), '') from mail_queue where ${where}`);
+
+async function buyer(email, company) {
+  const password = 'a-long-test-password';
+  assert.equal((await api('trade/register', { body: { email, password: 'short' } })).json.error, 'weak_password');
+  assert.equal((await api('trade/register', { body: { email, password } })).status, 200);
+  const login = await api('trade/login', { body: { email, password } });
+  assert.match(login.headers.get('Set-Cookie'), /^__Host-sb_trade=.*HttpOnly; Secure; SameSite=Strict/);
+  const cookie = cookieOf(login);
+  assert.equal((await api('trade/apply', { body: { company, name: 'Test Person', country: 'GB', kind: 'trade' }, cookie })).json.status, 'pending');
+  return cookie;
+}
+
+test.before(async () => {
+  freshDatabase(DB); seedUsers(DB);
+  db = localGateway(DB); paypal = fakePayPal();
+  owner = await signIn('owner@example.test');
+  staff = await signIn('stock@example.test');
+  await ok(owner, 'markets.set', { p_country: 'GB', p_supported: true });
+  await ok(owner, 'products.save', { p: { code: 'SB-TEST-001', title: 'Test Scissor' } });
+  product = (await ok(owner, 'products.list', { p_search: 'SB-TEST-001' })).items[0].id;
+  await ok(owner, 'variants.save', { p: { product_id: product, sku: 'SB-TEST-001-A', option_label: 'Stainless steel' } });
+  await ok(owner, 'variants.save', { p: { product_id: product, sku: 'SB-TEST-001-B', option_label: 'Japanese steel' } });
+  await ok(owner, 'products.save', { p: { id: product, status: 'published' } });
+  await ok(owner, 'media.set', { p_product: product, p_media: [{ path: '/images/products/SB-DS-001-1.jpg', alt: 'x' }] });
+  const variants = (await ok(owner, 'products.get', { p_id: product })).variants;
+  for (const [tier, min, amount] of [['retail', 1, 1999], ['trade', 6, 1500], ['trade', 24, 1200]]) {
+    const id = await ok(owner, 'prices.draft', { p_variant: variants.find((v) => v.sku === 'SB-TEST-001-A').id, p_country: 'GB', p_amount: amount, p_tier: tier, p_min_qty: min });
+    await ok(owner, 'prices.publish', { p_price: id });
+  }
+});
+
+test('an enquiry becomes a customer record; cross-site, spam and floods are stopped', async () => {
+  const enquiry = { kind: 'oem', name: 'Pat Example', company: 'Example Salon Supplies', email: 'Pat@Example.test', country: 'gb', message: 'Branded scissors please', consent_marketing: true,
+    details: { instrument: 'Thinning scissor', finish: 'Matt black', secret_field: 'ignored' }, items: [{ sku: 'SB-TEST-001-A', quantity: 30, unit_minor: 1 }] };
+  assert.equal((await api('public/enquiry', { body: enquiry, origin: 'https://evil.example' })).status, 403);
+  assert.deepEqual((await api('public/enquiry', { body: { ...enquiry, website_url: 'spam' } })).json, { ok: true });
+  assert.equal(sql(DB, 'select count(*) from enquiries'), '0');
+  const sent = await api('public/enquiry', { body: enquiry });
+  assert.match(sent.json.number, /^SBE-\d+$/, sent.text);
+  assert.equal(sql(DB, "select kind || '|' || email || '|' || country from accounts"), 'private_label|pat@example.test|GB');
+  assert.equal(sql(DB, "select details ? 'secret_field', items::text like '%unit_minor%' from enquiries"), 'f|f');
+  assert.equal(sql(DB, "select marketing from contact_preferences where email = 'pat@example.test'"), 't');
+  assert.equal(mails(), 'enquiry_owner:owner:sent,enquiry_ack:pat@example.test:sent');
+  assert.equal(paypal.calls.filter((c) => c.host === 'api.resend.com').length, 0, 'staging records email, never sends it');
+
+  await api('public/enquiry', { body: { ...enquiry, name: 'Changed Name', company: 'Impostor Ltd' } });
+  assert.equal(sql(DB, 'select count(*) || name from accounts group by name'), '1Example Salon Supplies', 'a public form cannot overwrite a profile');
+  sql(DB, 'delete from app.rate_limits');
+  const codes = [];
+  for (let i = 0; i < 7; i++) codes.push((await api('public/enquiry', { body: { ...enquiry, email: `n${i}@example.test` }, keepLimits: true })).status);
+  assert.deepEqual(codes.slice(-2), [429, 429]);
+});
+
+let shop, other, account, quoteId;
+
+test('trade accounts need approval and see only their own private prices', async () => {
+  shop = await buyer('shop@example.test', 'North Barbers Ltd');
+  other = await buyer('other@example.test', 'South Salon Ltd');
+  assert.equal((await api('trade/me', { cookie: shop })).json.business.status, 'pending');
+  assert.equal((await api('trade/catalogue?country=GB', { cookie: shop })).json.error, 'trade_account_required');
+  assert.equal((await api('trade/apply', { body: { company: 'Again Ltd' }, cookie: shop })).json.error, 'already_applied');
+  assert.equal((await run(shop.replace('__Host-sb_trade', '__Host-sb_admin'), 'crm.list')).status, 401, 'a customer session is not an admin session');
+
+  const list = await ok(owner, 'crm.list', { p_search: 'north' });
+  account = list.accounts[0].id;
+  const record = await ok(owner, 'crm.get', { p_id: account });
+  await refused(staff, 'trade.review', { p_business: record.trade.id, p_status: 'approved' }, 'not_authorised');
+  await ok(owner, 'trade.review', { p_business: record.trade.id, p_status: 'approved' });
+  const otherAccount = (await ok(owner, 'crm.list', { p_search: 'south' })).accounts[0].id;
+  await ok(owner, 'trade.review', { p_business: (await ok(owner, 'crm.get', { p_id: otherAccount })).trade.id, p_status: 'approved' });
+
+  const priceId = await ok(owner, 'trade.price', { p_account: account, p_sku: 'SB-TEST-001-A', p_country: 'GB', p_min_qty: 24, p_amount: 1100 });
+  const tiers = async (cookie) => (await api('trade/catalogue?country=GB', { cookie })).json.items.find((i) => i.sku === 'SB-TEST-001-A').tiers.map((t) => `${t.min_qty}:${t.unit_minor}`).join(' ');
+  assert.equal(await tiers(shop), '6:1500 24:1200', 'a draft customer price is not used');
+  await ok(owner, 'trade.price.state', { p_id: priceId, p_state: 'approved' });
+  assert.equal(await tiers(shop), '6:1500 24:1100');
+  assert.equal(await tiers(other), '6:1500 24:1200', 'another business never sees it');
+  assert.equal((await api('storefront/prices?sku=SB-TEST-001-A&country=GB')).json.items[0].price.amount_minor, 1999);
+});
+
+test('a mixed bulk request becomes a draft quotation that the owner prices, approves and sends', async () => {
+  const request = await api('trade/quote', { cookie: shop, body: { country: 'GB', items: [{ sku: 'SB-TEST-001-A', quantity: 30, unit_minor: 1 }, { sku: 'SB-TEST-001-B', quantity: 10 }] } });
+  assert.match(request.json.number, /^SBQ-\d{4}-0001$/, request.text);
+  quoteId = (await ok(owner, 'quotes.list'))[0].id;
+  let quote = await ok(owner, 'quotes.get', { p_id: quoteId });
+  assert.deepEqual(quote.lines.map((l) => [l.unit_minor, l.price_source]), [[1100, 'customer'], [null, 'missing']], 'browser price ignored; unknown price left blank');
+  await refused(owner, 'quotes.approve', { p_id: quoteId }, 'quotation_incomplete');
+  await refused(staff, 'quotes.send', { p_id: quoteId }, 'quotation_not_approved');
+
+  const mine = (await api('trade/history', { cookie: shop })).json.quotations[0];
+  assert.deepEqual([mine.status, mine.total_minor], ['draft', null], 'figures stay private until sent');
+  assert.equal((await api('trade/quotation.pdf?id=' + quoteId, { cookie: shop })).status, 404);
+
+  await ok(owner, 'quotes.save', { p: { id: quoteId, discount_minor: 1000, notes: 'Mixed carton', lines: [{ sku: 'SB-TEST-001-A', quantity: 30 }, { sku: 'SB-TEST-001-B', quantity: 10, unit_minor: 2500 }] } });
+  await refused(staff, 'quotes.approve', { p_id: quoteId }, 'not_authorised');
+  await ok(owner, 'quotes.approve', { p_id: quoteId });
+  await refused(owner, 'quotes.save', { p: { id: quoteId, discount_minor: 5000 } }, 'quotation_locked');
+  assert.throws(() => sql(DB, `update quotation_lines set unit_minor = 1 where quotation_id = '${quoteId}'`), /quotation_locked/);
+  await ok(owner, 'quotes.send', { p_id: quoteId });
+  quote = await ok(owner, 'quotes.get', { p_id: quoteId });
+  assert.deepEqual([quote.status, quote.total_minor], ['sent', 30 * 1100 + 10 * 2500 - 1000]);
+  assert.equal(mails("kind = 'quotation'"), 'quotation:shop@example.test:sent');
+
+  const pdf = await api('trade/quotation.pdf?id=' + quoteId, { cookie: shop });
+  assert.equal(pdf.headers.get('Content-Type'), 'application/pdf');
+  assert.ok(pdf.text.startsWith('%PDF-1.4') && pdf.text.trimEnd().endsWith('%%EOF'));
+  for (const expected of [quote.number, 'GBP 570.00', 'GBP 285.00', 'North Barbers Ltd', '4 to 6 weeks', '/DCTDecode']) assert.ok(pdf.text.includes(expected), 'PDF contains ' + expected);
+  assert.doesNotMatch(pdf.text, /DRAFT/);
+  if (process.env.PDF_OUT) writeFileSync(process.env.PDF_OUT, pdf.bytes);
+  assert.equal((await api('trade/quotation.pdf?id=' + quoteId, { cookie: other })).status, 404);
+  assert.equal((await api('trade/decide', { body: { id: quoteId, accept: true }, cookie: other })).status, 404);
+});
+
+test('accepting creates an order that cannot be made or shipped before the money is recorded', async () => {
+  const accepted = await api('trade/decide', { body: { id: quoteId, accept: true }, cookie: shop });
+  assert.match(accepted.json.order_number, /^SBW-/, accepted.text);
+  assert.equal((await api('trade/decide', { body: { id: quoteId, accept: true }, cookie: shop })).json.error, 'quotation_not_open');
+  let order = (await ok(owner, 'work.list', { p_kind: 'bulk' }))[0];
+  assert.deepEqual([order.stage, order.total_minor, order.advance_due_minor], ['awaiting_advance', 57000, 28500]);
+  await refused(staff, 'work.advance', { p_id: order.id, p_stage: 'in_production' }, 'advance_not_received');
+  await refused(staff, 'work.payment', { p_id: order.id, p_amount: 28500, p_reference: 'BANK-1' }, 'not_authorised');
+  await ok(owner, 'work.payment', { p_id: order.id, p_amount: 28500, p_reference: 'BANK-1' });
+  await refused(owner, 'work.payment', { p_id: order.id, p_amount: 28500, p_reference: 'BANK-1' }, 'already_exists');
+  await refused(owner, 'work.advance', { p_id: order.id, p_stage: 'shipped', p_tracking: 'T' }, 'wrong_stage_order');
+  await ok(owner, 'work.advance', { p_id: order.id, p_stage: 'in_production' });
+  assert.equal(sql(DB, `select due_on - current_date from trade_orders where id = '${order.id}'`), '42');
+  await ok(owner, 'work.advance', { p_id: order.id, p_stage: 'ready_to_ship' });
+  await refused(owner, 'work.advance', { p_id: order.id, p_stage: 'shipped', p_tracking: 'TRK1' }, 'balance_not_received');
+  await refused(owner, 'work.payment', { p_id: order.id, p_amount: 30000, p_reference: 'BANK-2' }, 'payment_exceeds_total');
+  await ok(owner, 'work.payment', { p_id: order.id, p_amount: 28500, p_reference: 'BANK-2' });
+  await refused(owner, 'work.advance', { p_id: order.id, p_stage: 'shipped' }, 'tracking_required');
+  await ok(owner, 'work.advance', { p_id: order.id, p_stage: 'shipped', p_carrier: 'DHL', p_tracking: 'TRK1' });
+  const history = (await api('trade/history', { cookie: shop })).json.orders[0];
+  assert.deepEqual([history.stage, history.paid_minor, history.tracking_number], ['shipped', 57000, 'TRK1']);
+  assert.equal((await api('trade/history', { cookie: other })).json.orders.length, 0);
+});
+
+test('samples and private-label projects follow their own steps, and follow-ups are tracked', async () => {
+  const sample = await ok(staff, 'work.create', { p: { account_id: account, kind: 'sample', title: 'Two sample shears' } });
+  await ok(staff, 'work.advance', { p_id: sample, p_stage: 'preparing' });
+  assert.equal(sql(DB, `select due_on - current_date from trade_orders where id = '${sample}'`), '21');
+  await ok(staff, 'work.advance', { p_id: sample, p_stage: 'dispatched', p_tracking: 'S1' });
+  const label = await ok(staff, 'work.create', { p: { account_id: account, kind: 'private_label', title: 'Branded kit', total_minor: 100000, spec: { branding: 'Laser logo', packaging: 'Pouch' } } });
+  for (const s of ['sample_preparing', 'sample_dispatched', 'sample_approved', 'awaiting_advance']) await ok(staff, 'work.advance', { p_id: label, p_stage: s, p_tracking: 'S2' });
+  await refused(staff, 'work.advance', { p_id: label, p_stage: 'in_production' }, 'advance_not_received');
+  await refused(staff, 'work.advance', { p_id: label, p_stage: 'cancelled' }, 'not_authorised');
+
+  await ok(staff, 'crm.note', { p_account: account, p_type: 'negotiation', p_body: 'Asked about larger pouch order', p_follow_up: '2020-01-01' });
+  const board = await ok(staff, 'crm.list');
+  assert.equal(board.due.length, 1);
+  assert.ok(board.pipeline.won >= 1);
+  const record = await ok(staff, 'crm.get', { p_id: account });
+  assert.ok(record.activities.some((a) => a.type === 'negotiation') && record.quotations.length === 1 && record.orders.length === 3);
+});
+
+let partnerId, paidNumber;
+
+async function retail({ referral, discount, email = 'retail@example.test' } = {}) {
+  const key = 'biz-' + Math.random().toString(36).slice(2).padEnd(20, '0');
+  const r = await api('checkout/orders', { body: { idempotency_key: key, country: 'GB', email, full_name: 'Retail Buyer', shipping: { line1: '1 Test Street', city: 'London', postcode: 'E1 1AA' },
+    items: [{ sku: 'SB-TEST-001-A', quantity: 2 }], referral_code: referral, discount_code: discount } });
+  assert.equal(r.status, 200, r.text);
+  const captured = await api('checkout/capture', { body: { paypal_order_id: r.json.paypal_order_id } });
+  assert.equal(captured.json.status, 'paid', captured.text);
+  return { number: r.json.number, paypal: r.json.paypal_order_id, total: r.json.total_minor };
+}
+
+test('partners earn commission only on approved terms; refunds take it back; payouts need the owner', async () => {
+  const variant = (await ok(owner, 'products.get', { p_id: product })).variants.find((v) => v.sku === 'SB-TEST-001-A').id;
+  const location = await ok(owner, 'locations.save', { p_code: 'UK1', p_name: 'UK stock', p_country: 'GB' });
+  await ok(owner, 'stock.adjust', { p_variant: variant, p_location: location, p_delta: 20, p_reason: 'count', p_reference: 'test count' });
+  await api('public/enquiry', { body: { kind: 'ambassador', name: 'Amy Ambassador', email: 'amy@example.test', country: 'GB' } });
+  const amy = (await ok(owner, 'crm.list', { p_search: 'amy' })).accounts[0].id;
+  partnerId = await ok(owner, 'partners.save', { p: { account_id: amy, kind: 'ambassador', code: 'amy10' } });
+  await refused(owner, 'partners.save', { p: { id: partnerId, status: 'approved' } }, 'commission_required');
+  await refused(staff, 'partners.save', { p: { id: partnerId, commission_percent: 50 } }, 'not_authorised');
+
+  await retail({ referral: 'AMY10' });
+  assert.equal(sql(DB, 'select count(*) from commissions'), '0', 'not approved yet');
+  await ok(owner, 'partners.save', { p: { id: partnerId, commission_percent: 10, status: 'approved' } });
+  const sale = await retail({ referral: 'amy10' });
+  paidNumber = sale.number;
+  await retail({ referral: 'AMY10', email: 'amy@example.test' });
+  assert.equal(sql(DB, 'select count(*) || \'|\' || sum(amount_minor) from commissions'), `1|${Math.round(sale.total / 10)}`, 'own purchase earns nothing');
+
+  const refund = { id: 'R1', event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id: 'REF-1', amount: { currency_code: 'GBP', value: '10.00' }, links: [{ rel: 'up', href: 'https://x/v2/payments/captures/CAP-' + sale.paypal }] } };
+  for (let i = 0; i < 2; i++) assert.equal((await api('payments/paypal/webhook', { body: refund, origin: null })).status, 200);
+  assert.equal(sql(DB, 'select sum(amount_minor) from commissions'), String(Math.round(sale.total / 10) - 100), 'repeated refund event adjusts once');
+
+  const book = await ok(owner, 'commissions.list', { p_partner: partnerId });
+  assert.equal(book.commissions.every((c) => c.return_period_open), true);
+  await refused(owner, 'payouts.create', { p_partner: partnerId, p_currency: 'GBP' }, 'nothing_to_pay');
+  for (const c of book.commissions) await ok(owner, 'commissions.review', { p_id: c.id, p_status: 'approved' });
+  const payout = await ok(owner, 'payouts.create', { p_partner: partnerId, p_currency: 'GBP' });
+  await refused(owner, 'payouts.create', { p_partner: partnerId, p_currency: 'GBP' }, 'nothing_to_pay');
+  await refused(owner, 'payouts.paid', { p_id: payout, p_reference: '' }, 'reference_required');
+  await ok(owner, 'payouts.paid', { p_id: payout, p_reference: 'BANK-PAYOUT-1' });
+
+  // Academy discount code and exclusive distributor territory.
+  const academy = await ok(owner, 'partners.save', { p: { account_id: account, kind: 'academy', commission_percent: 5, status: 'approved' } });
+  await ok(owner, 'discounts.save', { p_code: 'ACADEMY5', p_percent: 5, p_country: 'GB', p_partner: academy, p_active: true });
+  const kit = await retail({ discount: 'ACADEMY5', referral: 'AMY10' });
+  assert.equal(sql(DB, `select partner_id = '${academy}' from orders where number = '${kit.number}'`), 't', "the code's owner is credited");
+  const d1 = await ok(owner, 'partners.save', { p: { account_id: amy, kind: 'distributor', countries: ['ae', 'sa'], exclusive: true, commission_percent: 8, status: 'approved' } });
+  assert.ok(d1);
+  await refused(owner, 'partners.save', { p: { account_id: account, kind: 'distributor', countries: ['AE'], commission_percent: 8, status: 'approved' } }, 'territory_taken');
+});
+
+test('returns and warranty: evidence first, then the owner decides, and refunds are capped', async () => {
+  assert.equal((await api('public/case', { body: { order_number: paidNumber, email: 'someone@else.test', kind: 'return', reason: 'Changed my mind' } })).status, 404);
+  const opened = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'return', reason: 'Changed my mind' } });
+  assert.match(opened.json.number, /^SBR-/, opened.text);
+  assert.equal(opened.json.within_window, true);
+  assert.equal((await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'return', reason: 'Asking twice' } })).json.number, opened.json.number);
+  const id = (await ok(staff, 'cases.list'))[0].id;
+  const step = (cookie, status, extra = {}) => run(cookie, 'cases.advance', { p: { id, status, ...extra } });
+  assert.equal((await step(owner, 'refund_approved', { refund_minor: 100 })).json.error, 'wrong_stage_order');
+  assert.equal((await step(staff, 'authorised')).status, 200);
+  assert.equal((await step(staff, 'item_received', { carrier: 'Evri', tracking: 'RET1' })).status, 200);
+  assert.equal((await step(staff, 'inspected')).json.error, 'inspection_required');
+  await ok(staff, 'cases.note', { p_id: id, p_type: 'inspection', p_body: 'Unused, in original pouch' });
+  assert.equal((await step(staff, 'inspected')).status, 200);
+  assert.equal((await step(staff, 'refund_approved', { refund_minor: 100 })).json.error, 'not_authorised');
+  assert.equal((await step(owner, 'refund_approved', { refund_minor: 999999 })).json.error, 'bad_refund_amount');
+  assert.equal((await step(owner, 'refund_approved', { refund_minor: 3998 })).status, 200);
+  assert.equal((await step(owner, 'refund_recorded')).json.error, 'reference_required');
+  assert.equal((await step(owner, 'refund_recorded', { reference: 'PP-REFUND-9' })).status, 200);
+  assert.equal(sql(DB, `select status from orders where number = '${paidNumber}'`), 'partially_refunded', 'recording a case does not move money by itself');
+  assert.equal((await ok(owner, 'cases.get', { p_id: id })).events.length >= 6, true);
+
+  sql(DB, `update orders set fulfilled_at = now() - interval '90 days', status = 'fulfilled' where number = '${paidNumber}'`);
+  const late = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'return', reason: 'Very late return' } });
+  assert.equal(late.json.within_window, false);
+  const warranty = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'warranty', reason: 'Pivot screw defect' } });
+  assert.equal(warranty.json.within_window, true, 'manufacturing defects are covered for life');
+});
+
+test('scheduled automations notify once, respect consent, and unsubscribe works', async () => {
+  const cron = () => handle(new Request(ORIGIN + '/api/v1/internal/outbox', { method: 'POST', headers: { Authorization: 'Bearer ' + testEnv.OUTBOX_CRON_SECRET } }), testEnv, { db, fetcher: paypal.fetch }).then((r) => r.json());
+  assert.equal((await api('internal/outbox', { method: 'POST' })).status, 401);
+  await api('public/back-in-stock', { body: { email: 'waiting@example.test', sku: 'SB-TEST-001-B' } });
+  await api('public/back-in-stock', { body: { email: 'waiting@example.test', sku: 'SB-TEST-001-B' } });
+  const variant = (await ok(owner, 'products.get', { p_id: product })).variants.find((v) => v.sku === 'SB-TEST-001-B').id;
+  const location = sql(DB, "select id from stock_locations where code = 'UK1'");
+  await ok(owner, 'stock.adjust', { p_variant: variant, p_location: location, p_delta: 1, p_reason: 'purchase', p_reference: 'restock' });
+  sql(DB, `update orders set fulfilled_at = now() - interval '20 days', status = 'fulfilled' where number in (select number from orders where status = 'paid')`);
+  sql(DB, "select app.set_consent('retail@example.test', true, 'test')");
+  const first = await cron();
+  assert.equal(first.automations.back_in_stock, 1, JSON.stringify(first));
+  assert.ok(first.automations.review_requests >= 1);
+  const again = await cron();
+  assert.deepEqual([again.automations.back_in_stock, again.automations.review_requests], [0, 0]);
+  assert.equal(sql(DB, "select count(*) from mail_queue where kind in ('followup_digest', 'low_stock')"), '2');
+  assert.equal(sql(DB, "select count(*) from mail_queue where kind = 'review_request' and to_email <> 'retail@example.test'"), '0', 'no consent, no request');
+
+  const token = sql(DB, "select token from contact_preferences where email = 'retail@example.test'");
+  const view = await api('public/unsubscribe?token=' + token);
+  assert.match(view.text, /<form method="post"/);
+  assert.equal(sql(DB, "select marketing from contact_preferences where email = 'retail@example.test'"), 't', 'opening the link changes nothing');
+  await api('public/unsubscribe?token=' + token, { method: 'POST' });
+  assert.equal(sql(DB, "select marketing from contact_preferences where email = 'retail@example.test'"), 'f');
+  assert.equal(sql(DB, "select count(*) from consent_events where email = 'retail@example.test'"), '2');
+});
+
+test('analytics reports each currency separately, with stock, conversion and partner figures', async () => {
+  await refused(staff, 'analytics', {}, 'not_authorised');
+  const a = await ok(owner, 'analytics', {});
+  assert.equal(a.sales_by_country[0].country, 'GB');
+  assert.equal(a.sales_by_country[0].net_minor, a.sales_by_country[0].gross_minor - a.sales_by_country[0].refunded_minor);
+  assert.equal(a.best_sellers[0].sku, 'SB-TEST-001-A');
+  assert.ok(a.inventory.some((i) => i.sku === 'SB-TEST-001-B' && i.low));
+  assert.ok(a.enquiry_conversion.some((e) => e.kind === 'oem'));
+  assert.ok(a.partners.length >= 2);
+});
+
+test('every new admin function refuses a signed-in customer and staff without two-step verification', async () => {
+  const functions = sql(DB, `select p.proname || '|' || coalesce((select string_agg(n, ',') from unnest(p.proargnames[1:p.pronargs]) n), '')
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^admin_(crm|quote|trade|business|follow|enquiry|review|partner|referral|discount|commission|payout|case|analytics|low|mail)'`).split('\n');
+  assert.ok(functions.length >= 30, String(functions.length));
+  const token = (id, aal) => `t.${Buffer.from(JSON.stringify({ sub: id, aal })).toString('base64url')}.x`;
+  for (const t of [token(USERS['visitor@example.test'].id, 'aal2'), token(USERS['owner@example.test'].id, 'aal1')]) {
+    for (const line of functions) {
+      const [fn, names] = line.split('|');
+      const args = Object.fromEntries(names.split(',').filter(Boolean).map((n) => [n, null]));
+      await assert.rejects(db.asUser(fn, args, t), (e) => e.code === 'not_authorised', fn);
+    }
+  }
+  for (const table of ['accounts', 'quotations', 'business_prices', 'commissions', 'mail_queue', 'contact_preferences', 'service_cases']) {
+    assert.throws(() => sql(DB, `begin; set local role authenticated; select * from public.${table}; rollback;`), /permission denied/, table);
+  }
+});

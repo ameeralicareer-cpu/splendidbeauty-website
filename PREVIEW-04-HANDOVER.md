@@ -1,5 +1,23 @@
 # Splendid Beauty — development checkpoint
 
+## 9 December 2026 — backend milestone C, part 2: business modules
+Branch: `luxury-redesign-preview` only. `main` (`de8f684`) and the live site not modified.
+Start: `2c38d24b33e455482d1d2a004769e4ec12ae349e`. Final commit: the commit that adds this entry (see git log).
+
+Implemented: CRM, trade accounts and private pricing, quotations with branded PDF and owner approval,
+samples, wholesale and private-label orders, partners, discount codes, commissions and payout records,
+returns and warranty cases, reports, business emails and consent; admin screens; `/portal/` customer pages;
+referral links, back-in-stock requests and a country suggestion on preview product pages; UK preview pages
+show database prices; migrations `0009` to `0011` with rollbacks.
+
+Verified locally with stand-ins for Supabase sign-in, PayPal and email: typecheck, unit, database, API,
+security and browser tests, including page, structured data, feed and checkout price agreement.
+
+NOT verified: anything on real Supabase, PayPal sandbox, Storage, email or the scheduler. Staging not created.
+Next: create staging (migrations 0001-0011), owner account with two-step sign-in, real sandbox tests.
+
+---
+
 ## 9 December 2026 — backend milestone C, part 1: shop connection, uploads, limits, country addresses
 Branch: `luxury-redesign-preview` only. `main` (`de8f684`) and the live site not modified.
 Start: `ff119304233ffd79126aeebfcf8d60ec325df225`. Final commit: the commit that adds this entry (see git log).

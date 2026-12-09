@@ -5,6 +5,8 @@
 (function () {
   'use strict';
   var BAG = 'sb_stage_bag', COUNTRY = 'sb_stage_country', ATTEMPT = 'sb_stage_attempt', ORDER = 'sb_stage_order';
+  // A partner's referral link (?ref=CODE). It records who referred a sale and never changes a price.
+  var REF = 'sb_stage_ref', ref = (new URLSearchParams(location.search).get('ref') || '').toUpperCase();
   var NAMES = { GB: 'United Kingdom', US: 'United States', DE: 'Germany', FR: 'France', IT: 'Italy', CA: 'Canada', AU: 'Australia' };
   var STATUS = { in_stock: 'In stock', preorder: 'Pre-order (about 20 working days)', out_of_stock: 'Out of stock', enquire: 'Price on enquiry' };
   var ERRORS = {
@@ -18,6 +20,8 @@
   var mem = {};
   function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } }
   function save(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  if (/^[A-Z0-9]{3,20}$/.test(ref)) save(REF, { code: ref, at: Date.now() });
+  function referral() { var r = load(REF, null); return r && Date.now() - r.at < 30 * 86400000 ? r.code : ''; }
   function readBag() { var b = load(BAG, []); return Array.isArray(b) ? b : []; }
   function qty(n) { return Math.max(1, Math.min(10, Math.floor(+n) || 1)); }
   function add(item) {
@@ -84,6 +88,7 @@
           return '<option value="' + esc(v.sku) + '"' + (v.sku === wanted ? ' selected' : '') + '>' + esc(v.option_label) + ' - ' + esc(money(v.price)) + '</option>';
         }).join('') + '</select><label for="sbsQty">Quantity</label><select id="sbsQty">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select>'
         + '<p class="sbs-msg" id="sbsStock"></p><button type="button" id="sbsAdd">Add to bag</button><p class="sbs-msg" id="sbsMsg" aria-live="polite"></p>'
+        + '<form id="sbsNotify" hidden><label for="sbsNotifyEmail">Email me when it is back</label><input id="sbsNotifyEmail" type="email" required autocomplete="email"><button type="submit">Notify me</button></form>'
         + '<p class="sbs-test">Test shop: no real money is taken and nothing is dispatched.</p>';
       cta.parentNode.insertBefore(box, cta);
       function current() { return variants.filter(function (v) { return v.sku === $('sbsVariant').value; })[0]; }
@@ -91,7 +96,13 @@
         var v = current(), can = v && v.price && (v.availability === 'in_stock' || v.availability === 'preorder');
         $('sbsStock').textContent = v ? STATUS[v.availability] : '';
         $('sbsAdd').disabled = !can;
+        $('sbsNotify').hidden = !(v && v.availability === 'out_of_stock');
       }
+      $('sbsNotify').addEventListener('submit', function (e) {
+        e.preventDefault();
+        api('public/back-in-stock', { email: $('sbsNotifyEmail').value, sku: current().sku }).then(function () { $('sbsMsg').textContent = 'We will email you when it is back in stock.'; })
+          .catch(function (err) { $('sbsMsg').textContent = say(err); });
+      });
       $('sbsVariant').addEventListener('change', update);
       $('sbsCountry').addEventListener('change', function () {
         var c = this.value; save(COUNTRY, c);
@@ -113,7 +124,21 @@
         if (v && v.price) b.textContent = money(v.price);
       });
       update(); pill();
+      suggestCountry(data, product, country, box);
     }).catch(function () { /* backend not connected: leave the page as it was */ });
+  }
+  /* Offers the visitor's own country on the UK address only. It never redirects, and a country address
+     (the kind Merchant Centre links to) is left exactly as it is. */
+  function suggestCountry(data, product, country, box) {
+    if (/^\/[a-z]{2}\/products\//.test(location.pathname) || country !== 'GB' || load(COUNTRY, '')) return;
+    api('storefront/context').then(function (where) {
+      var c = where.country;
+      if (c === 'GB' || !supported(data, c) || (product.countries && product.countries.indexOf(c) < 0)) return;
+      var note = document.createElement('p'); note.className = 'sbs-msg'; note.id = 'sbsSuggest';
+      note.innerHTML = 'Delivering to ' + esc(NAMES[c] || c) + '? <a href="/' + esc(c.toLowerCase()) + esc(location.pathname.replace(/\.html$/, '')) + '">See prices for your country</a> · <button type="button" style="display:inline;width:auto;min-height:0;margin:0;padding:0;background:none;color:inherit;text-decoration:underline">Stay with UK prices</button>';
+      note.querySelector('button').addEventListener('click', function () { save(COUNTRY, 'GB'); note.remove(); });
+      box.insertBefore(note, box.firstChild);
+    }).catch(function () {});
   }
 
   /* ---------- bag and checkout (cart page) ---------- */
@@ -168,6 +193,7 @@
     var body = {
       country: country, email: val('sbsEmail'), full_name: val('sbsName'), discount_code: val('sbsCode'), return_path: '/cart',
       shipping: { line1: val('sbsLine1'), line2: val('sbsLine2'), city: val('sbsCity'), region: val('sbsRegion'), postcode: val('sbsPost') },
+      referral_code: referral(),
       items: readBag().map(function (i) { return { sku: i.sku, quantity: i.qty }; })
     };
     // The same request keeps the same key, so a double click or retry cannot create two orders.

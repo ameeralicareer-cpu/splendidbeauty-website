@@ -17,6 +17,7 @@ export const ENV_VARS = [
   { name: 'NOTIFY_EMAILS', required: false, secret: false, note: 'owner addresses, comma separated' },
   { name: 'NOTIFY_FROM', required: false, secret: false, note: 'verified sender' },
   { name: 'RESEND_API_KEY', required: false, secret: true, note: 'only needed when NOTIFY_MODE=send' },
+  { name: 'SITE_URL', required: false, secret: false, note: 'address used in email links; defaults to the live domain' },
   { name: 'OUTBOX_CRON_SECRET', required: false, secret: true, note: 'protects the retry endpoint' },
   { name: 'COUNTRY_PAGES', required: false, secret: false, note: 'on = serve /us/products/... on the real shop host (previews always do)' }
 ];

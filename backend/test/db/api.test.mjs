@@ -358,6 +358,31 @@ test('country addresses and feeds show that country only, whoever is looking', a
   assert.equal(cat.json.products[0].variants[0].price.amount_minor, 5400);
 });
 
+test('landing page, structured data, feed and checkout agree on the price, per country', async () => {
+  await ok(owner, 'import', { kind: 'prices', csv: 'sku,country,currency,amount\nSB-SC-031-440C,GB,GBP,44.50\n', apply: true });
+  for (const v of (await ok(owner, 'prices.list', { p_country: 'GB', p_search: 'SB-SC-031' })).items) for (const p of v.prices.filter((x) => x.state === 'draft')) await ok(owner, 'prices.publish', { p_price: p.id });
+  const variant = (await ok(owner, 'products.get', { p_id: (await ok(owner, 'products.list', { p_search: 'SB-SC-031' })).items[0].id })).variants[0].id;
+  const shelf = sql(DB, "select id from stock_locations order by code limit 1");
+  await ok(owner, 'stock.adjust', { p_variant: variant, p_location: shelf, p_delta: 5, p_reason: 'count', p_reference: 'consistency test' });
+  const html = await readFile(new URL('../../../products/sb-sc-031.html', import.meta.url), 'utf8');
+  const serve = async () => new Response(html, { headers: { 'Content-Type': 'text/html' } });
+
+  for (const [country, path, price, currency] of [['GB', '/products/sb-sc-031', '44.50', 'GBP'], ['DE', '/de/products/sb-sc-031', '54.00', 'EUR']]) {
+    const page = await (await middleware({ request: new Request(ORIGIN + path), env: testEnv, db, next: serve })).text();
+    assert.ok(page.includes(`${currency === 'GBP' ? '£' : '€'}${price}`), country + ' visible price');
+    if (country === 'GB') assert.ok(!page.includes('39.99'), 'the old fixed price is gone from the preview page');
+    const data = JSON.parse(/<script type="application\/ld\+json">(\{[^<]*"Product"[^<]*)<\/script>/.exec(page)[1]);
+    assert.deepEqual([data.offers.price, data.offers.priceCurrency], [price, currency], country + ' structured data');
+    const feed = (await api('feeds/merchant.xml?country=' + country)).text;
+    const item = feed.split('<item>').find((i) => i.includes('<g:id>SB-SC-031-440C</g:id>'));
+    assert.ok(item.includes(`<g:price>${price} ${currency}</g:price>`), country + ' feed price');
+    assert.equal(new URL(/<link>([^<]+)<\/link>/.exec(item)[1].replace(/&amp;/g, '&')).pathname, path, country + ' feed address');
+    const order = await api('checkout/orders', { body: checkout({ country, items: [{ sku: 'SB-SC-031-440C', quantity: 1 }] }) });
+    if (country === 'GB') assert.equal(order.json.total_minor, 4450, order.text);
+    else assert.equal(order.json.total_minor, 5400, order.text);
+  }
+});
+
 test('on preview sites the live payment buttons are replaced; the real shop is untouched', async () => {
   const html = await readFile(new URL('../../../products/sb-sc-031.html', import.meta.url), 'utf8');
   const run = async (url) => (await middleware({ request: new Request(url), env: {}, next: async () => new Response(html, { headers: { 'Content-Type': 'text/html' } }) })).text();

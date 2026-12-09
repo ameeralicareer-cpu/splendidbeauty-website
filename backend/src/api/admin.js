@@ -3,6 +3,12 @@ import { ApiError, json, readJson, requireSameOrigin } from '../http.js';
 import { sessionToken, claims } from './auth.js';
 import { parseCsv, toCsv } from '../csv.js';
 import { uploadImage } from './media.js';
+import { quotationPdf } from '../quotation-pdf.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** @param {string} number @param {Uint8Array} bytes */
+export const pdfResponse = (number, bytes) => new Response(/** @type {any} */ (bytes), { headers: { 'Content-Type': 'application/pdf',
+  'Content-Disposition': `attachment; filename="${number.replace(/[^A-Za-z0-9-]/g, '')}.pdf"`, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 
 /** action -> [database function, allowed argument names] */
 export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
@@ -22,8 +28,28 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'orders.fulfil': ['admin_mark_fulfilled', ['p_order', 'p_carrier', 'p_tracking']], 'orders.cancel': ['admin_cancel_order', ['p_order', 'p_reason']],
   'notifications.retry': ['admin_retry_notification', ['p_id']],
   'roles.set': ['admin_set_role', ['p_email', 'p_role', 'p_grant']],
-  audit: ['admin_audit', ['p_limit', 'p_before']]
+  audit: ['admin_audit', ['p_limit', 'p_before']],
+  'crm.list': ['admin_crm_list', ['p_search', 'p_stage']], 'crm.get': ['admin_crm_get', ['p_id']], 'crm.save': ['admin_crm_save', ['p']],
+  'crm.note': ['admin_crm_note', ['p_account', 'p_type', 'p_body', 'p_follow_up']], 'crm.followup.done': ['admin_follow_up_done', ['p_id']],
+  'enquiry.status': ['admin_enquiry_status', ['p_id', 'p_status']], 'trade.review': ['admin_review_trade', ['p_business', 'p_status']],
+  'trade.price': ['admin_business_price', ['p_account', 'p_sku', 'p_country', 'p_min_qty', 'p_amount']], 'trade.price.state': ['admin_business_price_state', ['p_id', 'p_state']],
+  'quotes.list': ['admin_quote_list', ['p_status']], 'quotes.get': ['admin_quote_get', ['p_id']], 'quotes.create': ['admin_quote_create', ['p']],
+  'quotes.save': ['admin_quote_save', ['p']], 'quotes.approve': ['admin_quote_approve', ['p_id']], 'quotes.send': ['admin_quote_send', ['p_id']],
+  'quotes.decide': ['admin_quote_decide', ['p_id', 'p_decision', 'p_kind']],
+  'work.list': ['admin_trade_list', ['p_kind']], 'work.create': ['admin_trade_create', ['p']], 'work.spec': ['admin_trade_spec', ['p_id', 'p']],
+  'work.advance': ['admin_trade_advance', ['p_id', 'p_stage', 'p_carrier', 'p_tracking']], 'work.payment': ['admin_trade_payment', ['p_id', 'p_amount', 'p_reference', 'p_received_on']],
+  'partners.list': ['admin_partner_list', []], 'partners.save': ['admin_partner_save', ['p']], 'partners.refer': ['admin_referral_set', ['p_account', 'p_partner']],
+  'discounts.list': ['admin_discount_list', []], 'discounts.save': ['admin_discount_save', ['p_code', 'p_percent', 'p_country', 'p_partner', 'p_active']],
+  'commissions.list': ['admin_commission_list', ['p_partner']], 'commissions.review': ['admin_commission_review', ['p_id', 'p_status']],
+  'payouts.create': ['admin_payout_create', ['p_partner', 'p_currency']], 'payouts.paid': ['admin_payout_paid', ['p_id', 'p_reference']],
+  'cases.list': ['admin_case_list', ['p_status']], 'cases.get': ['admin_case_get', ['p_id']], 'cases.note': ['admin_case_note', ['p_id', 'p_type', 'p_body']],
+  'cases.advance': ['admin_case_advance', ['p']],
+  analytics: ['admin_analytics', ['p_from', 'p_to']], 'stock.lowlevel': ['admin_low_stock_level', ['p_sku', 'p_level']],
+  'mail.list': ['admin_mail_list', []], 'mail.retry': ['admin_mail_retry', ['p_id']]
 });
+
+/** Actions that queue an email; it is sent straight away rather than waiting for the sweep. */
+export const SENDS = new Set(['orders.fulfil', 'notifications.retry', 'trade.review', 'quotes.send', 'work.advance', 'cases.advance', 'mail.retry']);
 
 const CSV_COLUMNS = /** @type {Record<string,string[]>} */ ({
   catalogue: ['product_code', 'title', 'series', 'category', 'sku', 'option_label', 'steel_review_note', 'status'],
@@ -31,8 +57,9 @@ const CSV_COLUMNS = /** @type {Record<string,string[]>} */ ({
   stock: ['sku', 'location', 'on_hand', 'reserved']
 });
 
-/** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit */
-export async function adminRoute(action, request, db, limit) {
+/** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit
+ *  @param {(path: string) => Promise<Uint8Array|null>} [loadImage] */
+export async function adminRoute(action, request, db, limit, loadImage) {
   const token = sessionToken(request);
   if (claims(token).aal !== 'aal2') throw new ApiError(401, 'two_factor_required');
   const url = new URL(request.url);
@@ -42,6 +69,13 @@ export async function adminRoute(action, request, db, limit) {
     if (!CSV_COLUMNS[kind]) throw new ApiError(400, 'bad_request');
     const rows = await db.asUser('admin_export', { p_kind: kind }, token);
     return new Response(toCsv(rows, CSV_COLUMNS[kind]), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${kind}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  if (action === 'quotation.pdf' && request.method === 'GET') {
+    const id = url.searchParams.get('id') ?? '';
+    if (!UUID.test(id)) throw new ApiError(400, 'bad_request');
+    const quote = await db.asUser('admin_quote_get', { p_id: id }, token);
+    if (!quote) throw new ApiError(404, 'not_found');
+    return pdfResponse(quote.number, await quotationPdf(quote, loadImage));
   }
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);

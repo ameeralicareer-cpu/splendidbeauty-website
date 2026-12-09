@@ -57,7 +57,9 @@ async function visit(name, viewport) {
     await noSideScroll('Preview 04');
     await page.locator('#collections').scrollIntoViewIfNeeded();
     await shot('1-preview04');
-    await page.locator('#sbsCountry').selectOption('GB');
+    // Changing country reloads the page, and its fixed prices appear before the shop data: wait for both.
+    await Promise.all([page.waitForEvent('load'), page.locator('#sbsCountry').selectOption('GB')]);
+    await page.locator('#sbsCountry').waitFor();
     await page.locator('#collections .price', { hasText: '£39.99' }).first().waitFor();
     await page.locator('[data-detail="SB-SC-031"]').click();
     await page.getByRole('button', { name: 'Add to bag' }).click();

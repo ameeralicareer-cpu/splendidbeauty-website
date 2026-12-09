@@ -42,14 +42,17 @@ const lit = (v) => {
 const JSONB = new Set(['p', 'p_rows', 'p_media']);
 
 export function localGateway(db) {
+  let voids = null; // functions that return nothing need a cast before they can be read back
+  const registered = new Map(); // accounts created through sign-up: email -> {id, password}
   const rpc = (fn, args, role, claims) => new Promise((resolve, reject) => {
+    voids ??= new Set(sql(db, "select proname from pg_proc where pronamespace = 'public'::regnamespace and prorettype = 'void'::regtype").split('\n'));
     if (!/^[a-z_]+$/.test(fn)) return reject(new Error('bad function'));
     const list = Object.entries(args).map(([k, v]) => {
       if (!/^p[a-z_]*$/.test(k)) throw new Error('bad argument');
       return `${k} => ${JSONB.has(k) && v !== null ? lit(JSON.stringify(v)) + '::jsonb' : lit(v)}`;
     }).join(', ');
     const q = `begin; set local role ${role}; set local request.jwt.claims = ${lit(JSON.stringify(claims))};
-      select to_jsonb(x.v) from (select public.${fn}(${list})${['approve_price', 'end_price'].includes(fn) ? '::text' : ''} as v) x; commit;`;
+      select to_jsonb(x.v) from (select public.${fn}(${list})${voids.has(fn) ? '::text' : ''} as v) x; commit;`;
     execFile('psql', [...base, '-d', db, '-c', q], { maxBuffer: 1 << 25 }, (error, out, stderr) => {
       if (error) return reject(dbError((/ERROR:\s+(.*)/.exec(stderr) ?? [])[1] ?? 'unknown'));
       const text = out.trim();
@@ -78,9 +81,16 @@ export function localGateway(db) {
     asServer: (fn, args) => rpc(fn, args, 'service_role', {}),
     async auth(path, o = {}) {
       const ok = (data) => ({ ok: true, status: 200, data }), no = (status = 400) => ({ ok: false, status, data: null });
+      if (path === 'signup') {
+        if (USERS[o.body.email] || registered.has(o.body.email)) return no(422);
+        const id = '10000000-0000-0000-0000-' + String(registered.size + 1).padStart(12, '0');
+        sql(db, `insert into auth.users (id, email) values ('${id}', ${lit(o.body.email)})`);
+        registered.set(o.body.email, { id, password: o.body.password });
+        return ok({ user: { id } });
+      }
       if (path.startsWith('token')) {
-        const u = USERS[o.body.email];
-        if (!u || o.body.password !== PASSWORD) return no();
+        const u = USERS[o.body.email] ?? registered.get(o.body.email);
+        if (!u || o.body.password !== (u.password ?? PASSWORD)) return no();
         const f = factors.get(u.id);
         return ok({ access_token: token(u.id, 'aal1'), expires_in: 3600, user: { factors: f ? [f] : [] } });
       }

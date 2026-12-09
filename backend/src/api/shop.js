@@ -80,6 +80,9 @@ export async function checkoutRoute(action, request, ctx) {
     };
     await ctx.limit('order-email', String(body.email ?? ''));
     const order = await db.asServer('create_order', { p });
+    const referral = String(body.referral_code ?? '').toUpperCase();
+    // Records who referred the sale. It never changes the price, and a bad code never blocks checkout.
+    if (/^[A-Z0-9]{3,20}$/.test(referral)) await db.asServer('attach_referral', { p_order: order.order_id, p_code: referral }).catch(() => {});
     let paypalOrderId = order.provider_order_id;
     if (!paypalOrderId) {
       paypalOrderId = await paypal.createOrder(order, p.shipping, String(body.full_name ?? ''),

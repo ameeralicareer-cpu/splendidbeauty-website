@@ -4,6 +4,9 @@ export const POLICY = {
   deliveryUk: '3 to 5 working days',
   deliveryInternational: '8 to 10 days',
   preorderWorkingDays: 20,
+  sampleWeeks: '2 to 3 weeks',
+  bulkWeeks: '4 to 6 weeks',
+  tradePayment: '50% in advance and 50% at shipment',
   duties: 'Any customs or import duties are payable by the recipient where they apply.'
 };
 /** @param {string} country @param {boolean} preorder */

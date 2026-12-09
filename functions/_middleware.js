@@ -3,11 +3,12 @@
 //  2. On every host except the real shop, make real side effects impossible:
 //     no live payments, no order emails, no enquiry forms, no analytics.
 //     The shop pages there use the staging bag and PayPal sandbox instead of the live buttons.
-//  3. Serve country product addresses (off on the real shop until COUNTRY_PAGES=on).
+//  3. Serve country product addresses (off on the real shop until COUNTRY_PAGES=on), and on previews
+//     show approved UK database prices on the UK product pages.
 // On the real shop host, everything else passes through untouched.
 import { isShopHost, isInternalPath, isAdminPath, ADMIN_HEADERS, PREVIEW_CSP, PREVIEW_BLOCKED_API, usesStagingStore, withStagingStore } from './_lib/guard.js';
 import { COUNTRY_ROUTE } from '../backend/src/country-page.js';
-import { countryProduct } from '../backend/src/country-route.js';
+import { countryProduct, ukProduct } from '../backend/src/country-route.js';
 
 export async function onRequest({ request, next, env = {}, db }) {
   const url = new URL(request.url);
@@ -25,7 +26,7 @@ export async function onRequest({ request, next, env = {}, db }) {
   }
   let response = country
     ? await countryProduct(request, env, (path) => next(new Request(new URL(path, url), { headers: { Accept: 'text/html' } })), db)
-    : await next();
+    : (!shop && await ukProduct(request, env, () => next(), db)) || await next();
   const headers = new Headers(response.headers);
   let body = response.body;
   if (!shop && (country || usesStagingStore(url.pathname)) && response.status === 200 && /text\/html/i.test(headers.get('Content-Type') ?? '')) {

@@ -6,11 +6,15 @@ const PUBLIC = new Set(['not_authorised', 'not_found', 'unknown_user', 'unknown_
   'bad_media_path', 'too_many_images', 'bad_request', 'bad_email', 'bad_address', 'bad_items', 'bad_quantity', 'bad_idempotency_key',
   'idempotency_conflict', 'duplicate_sku', 'country_not_supported', 'unknown_item', 'option_mismatch', 'not_for_sale_in_country',
   'insufficient_stock', 'bad_discount_code', 'order_not_paid', 'cannot_cancel', 'order_not_open', 'unknown_order', 'capture_not_recorded',
-  'capture_belongs_to_another_order', 'no_draft_price', 'sales are recorded by checkout only']);
+  'capture_belongs_to_another_order', 'no_draft_price', 'sales are recorded by checkout only',
+  'trade_account_required', 'already_applied', 'too_many_applications', 'quotation_locked', 'quotation_incomplete', 'quotation_expired',
+  'quotation_not_open', 'quotation_not_approved', 'wrong_stage_order', 'advance_not_received', 'balance_not_received', 'tracking_required',
+  'payment_exceeds_total', 'commission_required', 'territory_taken', 'nothing_to_pay', 'reference_required', 'inspection_required',
+  'bad_refund_amount', 'cannot_review_own_business', 'sign_in_required']);
 
 /** @param {string} message @param {number} [status] */
 export function dbError(message, status) {
-  if (PUBLIC.has(message)) return new ApiError(message === 'not_authorised' ? 403 : message === 'not_found' ? 404 : 409, message);
+  if (PUBLIC.has(message)) return new ApiError(message === 'not_authorised' ? 403 : message === 'sign_in_required' ? 401 : message === 'not_found' ? 404 : 409, message);
   if (/duplicate key|already exists/.test(message)) return new ApiError(409, 'already_exists');
   if (/violates|invalid input|out of range/.test(message)) return new ApiError(400, 'invalid_value');
   if (/permission denied|row-level security/.test(message)) return new ApiError(403, 'not_authorised');

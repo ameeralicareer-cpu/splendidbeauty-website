@@ -1,0 +1,193 @@
+// Business screens: customers, quotations, trade orders, partners, returns and reports.
+// Data is always inserted as text. Every rule is enforced again on the server.
+export default function businessScreens(ui) {
+  const { h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can } = ui;
+  const words = (s) => String(s ?? '').replace(/_/g, ' ');
+  const tag = (s) => h('span', { class: 'tag' }, words(s));
+  const m = (minor, currency, exponent) => (minor === null || minor === undefined ? '—' : money(minor, currency, exponent));
+  const area = (props = {}) => h('textarea', { rows: 3, ...props });
+  const section = (title, ...kids) => h('section', {}, h('h2', {}, title), ...kids);
+  const empty = (text) => h('p', { class: 'muted' }, text);
+  const form = (label, onSubmit, ...fields) => h('form', { class: 'row', onsubmit: onSubmit }, ...fields, h('button', {}, label));
+  const options = (list) => list.map((v) => [v, words(v)]);
+  const lines = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean);
+
+  /* ---------- customers (CRM) ---------- */
+  async function customers(search = '') {
+    const r = await call('crm.list', { p_search: search || null });
+    const q = input({ type: 'search', value: search });
+    const name = input({ required: true }), email = input({ type: 'email', required: true }), kind = select(options(['trade', 'distributor', 'academy', 'private_label', 'rep', 'ambassador', 'affiliate', 'retail', 'other']));
+    draw(h('h1', {}, 'Customers'),
+      h('p', {}, Object.entries(r.pipeline).map(([s, n]) => `${words(s)}: ${n}`).join(' · ') || 'No customers yet.'),
+      r.due.length > 0 && section('Follow-ups due', r.due.map((f) => h('div', { class: 'row' }, h('span', {}, `${f.due_on} · ${f.name}: ${f.note}`),
+        button('Open', act(() => customer(f.account_id)), true), button('Done', act(async () => { await call('crm.followup.done', { p_id: f.id }); await customers(search); }), true)))),
+      section('Enquiries', r.enquiries.length ? table(['Reference', 'Type', 'From', 'Status', ''], r.enquiries.map((e) => [e.number, words(e.kind), e.name, tag(e.status), button('Open', act(() => customer(e.account_id)), true)])) : empty('None yet.')),
+      form('Search', act(() => customers(q.value)), field('Name or email', q)),
+      section('All customers', r.accounts.length ? table(['Name', 'Type', 'Stage', 'Trade account', ''], r.accounts.map((a) => [`${a.name} (${a.country ?? '?'})`, words(a.kind), tag(a.stage), a.trade_status ? tag(a.trade_status) : '—', button('Open', act(() => customer(a.id)), true)])) : empty('None found.')),
+      section('Add a customer', form('Add', act(async () => customer(await call('crm.save', { p: { name: name.value, email: email.value, kind: kind.value } }))), field('Company or name', name), field('Email', email), field('Type', kind))));
+  }
+  async function customer(id) {
+    const d = await call('crm.get', { p_id: id }), a = d.account, reload = () => customer(id);
+    const stage = select(options(['new', 'contacted', 'qualified', 'quoted', 'negotiating', 'won', 'repeat', 'lost']), a.stage);
+    const type = select(options(['note', 'call', 'email', 'meeting', 'negotiation', 'sample'])), note = area({ required: true }), due = input({ type: 'date' });
+    const country = input({ value: a.country ?? 'GB', maxlength: 2 }), quoteLines = area({ placeholder: 'One per line: SKU, quantity' });
+    const wKind = select([['sample', 'Sample'], ['private_label', 'Private label project']]), wTitle = input({ required: true }), wTotal = input({ placeholder: 'Agreed total, e.g. 450.00' });
+    const spec = Object.fromEntries(['instrument', 'steel', 'size', 'finish', 'branding', 'packaging', 'quantity'].map((k) => [k, input()]));
+    const sku = input({ required: true }), pc = input({ value: a.country ?? 'GB', maxlength: 2 }), qty = input({ type: 'number', value: 1, min: 1 }), amount = input({ required: true, placeholder: '12.50' });
+    draw(button('← All customers', act(() => customers()), true), h('h1', {}, a.name),
+      section('Profile', h('p', {}, [a.contact_name, a.email, a.phone, a.country, a.website, words(a.kind)].filter(Boolean).join(' · ')),
+        form('Save stage', act(async () => { await call('crm.save', { p: { id, stage: stage.value } }); await reload(); }, 'Saved.'), field('Pipeline stage', stage))),
+      d.trade && section('Trade account', h('p', {}, `${words(d.trade.kind)} · `, tag(d.trade.status)),
+        can('owner', 'admin') && h('div', { class: 'row' }, ['approved', 'rejected', 'suspended'].filter((s) => s !== d.trade.status).map((s) =>
+          button(words(s === 'approved' ? 'approve' : s === 'rejected' ? 'reject' : 'suspend'), act(async () => { await call('trade.review', { p_business: d.trade.id, p_status: s }); await reload(); }, 'Saved.', `Set this trade account to ${s}?`), s !== 'approved')))),
+      d.trade && section('Private prices',
+        d.prices.length ? table(['SKU', 'Country', 'From qty', 'Price', 'State', ''], d.prices.map((p) => [p.sku, p.country, String(p.min_qty), m(p.amount_minor, p.currency, 2), tag(p.state),
+          can('owner') && h('div', { class: 'row' }, p.state === 'draft' && button('Approve', act(async () => { await call('trade.price.state', { p_id: p.id, p_state: 'approved' }); await reload(); }, 'Approved.', 'Approve this private price?'), true),
+            button('Remove', act(async () => { await call('trade.price.state', { p_id: p.id, p_state: 'retired' }); await reload(); }), true))])) : empty('No customer-specific prices.'),
+        can('owner', 'admin') && form('Add draft price', act(async () => { await call('trade.price', { p_account: id, p_sku: sku.value, p_country: pc.value, p_min_qty: Number(qty.value), p_amount: parseMoney(amount.value, 2) }); await reload(); }, 'Saved as draft.'),
+          field('SKU', sku), field('Country', pc), field('From quantity', qty), field('Unit price', amount))),
+      d.enquiries.length > 0 && section('Enquiries', d.enquiries.map((e) => h('div', { class: 'card' }, h('p', {}, `${e.number} · ${words(e.kind)} · `, tag(e.status)), e.message && h('p', {}, e.message),
+        Object.keys(e.details).length > 0 && h('p', { class: 'muted' }, Object.entries(e.details).map(([k, v]) => `${k}: ${v}`).join(' · ')),
+        h('div', { class: 'row' }, button('Draft quotation', act(async () => quote(await call('quotes.create', { p: { enquiry_id: e.id } }))), true),
+          e.status !== 'closed' && button('Close', act(async () => { await call('enquiry.status', { p_id: e.id, p_status: 'closed' }); await reload(); }), true))))),
+      section('Quotations', d.quotations.length ? table(['Number', 'Total', 'Status', ''], d.quotations.map((x) => [x.number, m(x.total_minor, x.currency, x.exponent), tag(x.status), button('Open', act(() => quote(x.id)), true)])) : empty('None yet.'),
+        h('form', { onsubmit: act(async () => {
+          const rows = lines(quoteLines.value).map((l) => { const [s, n] = l.split(',').map((x) => x.trim()); return { sku: s, quantity: n }; });
+          await quote(await call('quotes.create', { p: { account_id: id, country: country.value, lines: rows } }));
+        }) }, field('Country', country), field('Items', quoteLines), h('div', { class: 'row' }, h('button', {}, 'Draft quotation')))),
+      section('Orders and samples', d.orders.length ? table(['Number', 'What', 'Stage', ''], d.orders.map((o) => [o.number, o.title, tag(o.stage), button('Open', act(() => work(o.id)), true)])) : empty('None yet.'),
+        h('form', { onsubmit: act(async () => { await call('work.create', { p: { account_id: id, kind: wKind.value, title: wTitle.value, total_minor: wTotal.value ? parseMoney(wTotal.value, 2) : 0,
+            spec: Object.fromEntries(Object.entries(spec).map(([k, el]) => [k, el.value]).filter(([, v]) => v)) } }); await reload(); }, 'Created.') },
+          field('Type', wKind), field('Title', wTitle), field('Total (private label)', wTotal), Object.entries(spec).map(([k, el]) => field(k[0].toUpperCase() + k.slice(1), el)), h('div', { class: 'row' }, h('button', {}, 'Create')))),
+      section('History and follow-up',
+        h('form', { onsubmit: act(async () => { await call('crm.note', { p_account: id, p_type: type.value, p_body: note.value, p_follow_up: due.value || null }); await reload(); }, 'Saved.') },
+          field('Type', type), field('Record', note), field('Remind me on (optional)', due), h('div', { class: 'row' }, h('button', {}, 'Add record'))),
+        d.follow_ups.filter((f) => !f.done_at).map((f) => h('p', {}, `Follow up ${f.due_on}: ${f.note}`)),
+        d.activities.length ? table(['When', 'Type', 'Record'], d.activities.map((x) => [x.at.slice(0, 10), words(x.type), x.body])) : empty('Nothing recorded.')));
+  }
+
+  /* ---------- quotations ---------- */
+  async function quotes() {
+    const r = await call('quotes.list');
+    draw(h('h1', {}, 'Quotations'), section('Latest', r.length ? table(['Number', 'Customer', 'Total', 'Status', ''], r.map((x) => [x.number, x.customer, m(x.total_minor, x.currency, x.currency_exponent), h('span', {}, tag(x.status), x.needs_prices ? ' needs prices' : ''), button('Open', act(() => quote(x.id)), true)]))
+      : empty('No quotations yet. Create one from a customer or an enquiry.')));
+  }
+  async function quote(id) {
+    const q = await call('quotes.get', { p_id: id }), reload = () => quote(id), draft = q.status === 'draft';
+    const rows = q.lines.map((l) => ({ l, qty: input({ type: 'number', min: 1, value: l.quantity }), unit: input({ value: l.unit_minor === null ? '' : (l.unit_minor / 10 ** q.exponent).toFixed(q.exponent) }), spec: input({ value: l.specification ?? '' }) }));
+    const sku = input({ placeholder: 'SKU, or leave empty' }), desc = input({ placeholder: 'Description if no SKU' }), n = input({ type: 'number', min: 1, value: 1 });
+    const discount = input({ value: (q.discount_minor / 10 ** q.exponent).toFixed(q.exponent) }), valid = input({ type: 'date', value: q.valid_until }), notes = area({ value: q.notes ?? '' });
+    const kind = select([['bulk', 'Bulk order'], ['private_label', 'Private label']]);
+    const keep = (r) => ({ sku: r.l.sku ?? '', description: r.l.description, specification: r.spec.value, quantity: r.qty.value, ...(r.unit.value.trim() ? { unit_minor: String(parseMoney(r.unit.value, q.exponent)) } : {}) });
+    const save = async (extra) => call('quotes.save', { p: { id, discount_minor: parseMoney(discount.value || '0', q.exponent), valid_until: valid.value, notes: notes.value, lines: [...rows.map(keep), ...(extra ? [extra] : [])] } });
+    draw(button('← All quotations', act(() => quotes()), true), h('h1', {}, `${q.number} · ${words(q.status)}`),
+      h('p', {}, `${q.customer.name} · ${q.customer.email} · ${q.country} · `, button('Customer record', act(() => customer(q.account_id)), true)),
+      h('p', {}, h('a', { href: '/api/v1/admin/quotation.pdf?id=' + id }, 'Download PDF')),
+      section('Lines', rows.length === 0 && empty('No lines yet.'), rows.map((r) => h('div', { class: 'card' }, h('p', {}, `${r.l.sku ? r.l.sku + ' · ' : ''}${r.l.description}`, ' ', tag(r.l.price_source)),
+        draft ? h('div', { class: 'row' }, field('Specification', r.spec), field('Quantity', r.qty), field(`Unit price (${q.currency})`, r.unit), button('Remove', act(async () => { rows.splice(rows.indexOf(r), 1); await save(); await reload(); }), true))
+          : h('p', {}, `${r.l.quantity} × ${m(r.l.unit_minor, q.currency, q.exponent)}`))),
+        h('p', {}, h('b', {}, `Total ${m(q.total_minor, q.currency, q.exponent)}`), q.discount_minor ? ` after discount ${m(q.discount_minor, q.currency, q.exponent)}` : '')),
+      draft && h('form', { class: 'card', onsubmit: act(async () => { await save(sku.value || desc.value ? { sku: sku.value.trim(), description: desc.value, quantity: n.value } : null); await reload(); }, 'Saved.') },
+        h('h2', {}, 'Edit'), h('div', { class: 'row' }, field('Add SKU', sku), field('or description', desc), field('Quantity', n)), field(`Discount (${q.currency})`, discount), field('Valid until', valid), field('Notes shown to customer', notes), h('div', { class: 'row' }, h('button', {}, 'Save changes'))),
+      h('div', { class: 'row' },
+        draft && can('owner') && button('Approve quotation', act(async () => { await call('quotes.approve', { p_id: id }); await reload(); }, 'Approved. It can now be sent.', 'Approve these figures? They cannot be edited afterwards.')),
+        q.status === 'approved' && button('Email to customer', act(async () => { await call('quotes.send', { p_id: id }); await reload(); }, 'Queued to send.', `Email ${q.number} to ${q.customer.email}?`)),
+        ['draft', 'approved', 'sent'].includes(q.status) && can('owner', 'admin') && button('Cancel', act(async () => { await call('quotes.decide', { p_id: id, p_decision: 'cancelled' }); await reload(); }, 'Cancelled.', 'Cancel this quotation?'), true)),
+      q.status === 'sent' && can('owner', 'admin') && form('Record acceptance', act(async () => { await call('quotes.decide', { p_id: id, p_decision: 'accepted', p_kind: kind.value }); await works(); }, 'Order created.', 'Record that the customer accepted?'), field('Create as', kind)));
+  }
+
+  /* ---------- samples, bulk and private-label orders ---------- */
+  async function works() {
+    const r = await call('work.list');
+    draw(h('h1', {}, 'Wholesale and private label'), section('Samples, bulk and private label', r.length ? table(['Number', 'Customer', 'Stage', 'Due', ''], r.map((o) => [`${o.number} · ${words(o.kind)}`, o.customer, tag(o.stage), o.due_on ?? '—', button('Open', act(() => work(o.id)), true)])) : empty('None yet.')));
+  }
+  async function work(id) {
+    const o = (await call('work.list')).find((x) => x.id === id), reload = () => work(id);
+    if (!o) return works();
+    const next = o.stages[o.stages.indexOf(o.stage) + 1], closed = ['completed', 'closed', 'cancelled'].includes(o.stage);
+    const carrier = input(), tracking = input(), amount = input({ placeholder: '0.00' }), reference = input({ required: true }), on = input({ type: 'date' });
+    draw(button('← All wholesale orders', act(() => works()), true), h('h1', {}, `${o.number} · ${words(o.stage)}`),
+      section(o.title, h('p', {}, `${o.customer} · ${words(o.kind)}${o.due_on ? ' · due ' + o.due_on : ''}${o.tracking_number ? ' · ' + [o.carrier, o.tracking_number].filter(Boolean).join(' ') : ''}`),
+        Object.keys(o.spec).length > 0 && h('p', {}, Object.entries(o.spec).map(([k, v]) => `${k}: ${v}`).join(' · ')), h('p', { class: 'muted' }, 'Steps: ' + o.stages.map(words).join(' → '))),
+      o.total_minor > 0 && section('Money', h('p', {}, `Total ${m(o.total_minor, o.currency, o.exponent)} · advance due ${m(o.advance_due_minor, o.currency, o.exponent)} · received ${m(o.paid_minor, o.currency, o.exponent)}`),
+        can('owner') && form('Record payment received', act(async () => { await call('work.payment', { p_id: id, p_amount: parseMoney(amount.value, o.exponent), p_reference: reference.value, p_received_on: on.value || null }); await reload(); }, 'Recorded.', 'Record that this money has arrived?'),
+          field(`Amount (${o.currency})`, amount), field('Bank or PayPal reference', reference), field('Date received', on))),
+      !closed && next && form(`Move to: ${words(next)}`, act(async () => { await call('work.advance', { p_id: id, p_stage: next, p_carrier: carrier.value || null, p_tracking: tracking.value || null }); await reload(); }, 'Updated.'), field('Carrier (when dispatching)', carrier), field('Tracking number', tracking)),
+      !closed && can('owner') && button('Cancel order', act(async () => { await call('work.advance', { p_id: id, p_stage: 'cancelled' }); await reload(); }, 'Cancelled.', 'Cancel this order?'), true));
+  }
+
+  /* ---------- partners ---------- */
+  async function partners() {
+    const list = await call('partners.list'), codes = await call('discounts.list'), people = await call('crm.list');
+    const who = select(people.accounts.map((a) => [a.id, `${a.name} (${a.email})`])), kind = select(options(['distributor', 'rep', 'academy', 'ambassador', 'affiliate']));
+    const dc = input({ required: true }), dp = input({ type: 'number', min: 1, max: 50, required: true }), dpartner = select([['', 'No partner'], ...list.map((p) => [p.id, p.name])]), active = select([['false', 'Off'], ['true', 'On']]);
+    draw(h('h1', {}, 'Partners'), list.length === 0 && empty('No partners yet.'),
+      list.map((p) => section(`${p.name} · ${words(p.kind)}`, h('p', {}, tag(p.status), ` ${p.code ? 'code ' + p.code + ' · ' : ''}commission ${p.commission_percent ?? 'not agreed'}${p.commission_percent === null ? '' : '%'}${p.countries.length ? ' · ' + p.countries.join(', ') + (p.exclusive ? ' (exclusive)' : '') : ''} · ${p.retail_sales} sales · ${p.referred_customers} referred`),
+        p.balances.map((b) => h('p', {}, `${b.currency}: waiting ${m(b.accrued_minor, b.currency, b.exponent)} · approved ${m(b.approved_unpaid_minor, b.currency, b.exponent)} · paid ${m(b.paid_out_minor, b.currency, b.exponent)}`)),
+        h('div', { class: 'row' }, button('Open', act(() => partner(p)), true)))),
+      can('owner') && section('Add a partner', form('Add', act(async () => { await call('partners.save', { p: { account_id: who.value, kind: kind.value } }); await partners(); }, 'Added. Agree terms, then approve.'), field('Customer record', who), field('Type', kind))),
+      section('Discount codes', table(['Code', 'Percent', 'Country', 'Active'], codes.map((c) => [c.code, `${c.percent}%`, c.country ?? 'all', c.active ? 'yes' : 'no'])),
+        can('owner') && form('Save code', act(async () => { await call('discounts.save', { p_code: dc.value, p_percent: Number(dp.value), p_country: null, p_partner: dpartner.value || null, p_active: active.value === 'true' }); await partners(); }, 'Saved.', 'Save this discount code?'), field('Code', dc), field('Percent off', dp), field('Credit to', dpartner), field('Switched', active))));
+  }
+  async function partner(p) {
+    const d = await call('commissions.list', { p_partner: p.id }), reload = async () => partner((await call('partners.list')).find((x) => x.id === p.id));
+    const code = input({ value: p.code ?? '' }), rate = input({ value: p.commission_percent ?? '' }), countries = input({ value: p.countries.join(', ') }), excl = select([['false', 'No'], ['true', 'Yes']], String(p.exclusive)), status = select(options(['applied', 'approved', 'suspended', 'rejected']), p.status), terms = area({ value: p.terms_note ?? '' });
+    const currencies = [...new Set(d.commissions.filter((c) => c.status === 'approved' && !c.payout_id).map((c) => c.currency))];
+    draw(button('← All partners', act(() => partners()), true), h('h1', {}, p.name),
+      can('owner') && h('form', { class: 'card', onsubmit: act(async () => {
+        await call('partners.save', { p: { id: p.id, code: code.value, ...(rate.value === '' ? {} : { commission_percent: rate.value }), countries: countries.value.split(',').map((x) => x.trim()).filter(Boolean), exclusive: excl.value === 'true', status: status.value, terms_note: terms.value } });
+        await reload();
+      }, 'Saved.', 'Save these partner terms?') }, h('h2', {}, 'Terms'), field('Referral code', code), field('Commission %', rate), field('Territory (country codes)', countries), field('Exclusive territory', excl), field('Status', status), field('Agreed terms (private)', terms), h('div', { class: 'row' }, h('button', {}, 'Save terms'))),
+      p.code && h('p', { class: 'muted' }, `Referral link: ${location.origin}/products/…?ref=${p.code}`),
+      section('Commissions', d.commissions.length ? table(['From', 'Sale', 'Commission', 'Status', ''], d.commissions.map((c) => [c.source, m(c.base_minor, c.currency, c.currency_exponent), m(c.amount_minor, c.currency, c.currency_exponent), h('span', {}, tag(c.payout_id ? 'in payout' : c.status), c.return_period_open ? ' return period open' : ''),
+        can('owner') && c.status === 'accrued' && h('div', { class: 'row' }, button('Approve', act(async () => { await call('commissions.review', { p_id: c.id, p_status: 'approved' }); await reload(); }, 'Approved.', c.return_period_open ? 'The return period is still open. Approve anyway?' : null), true), button('Void', act(async () => { await call('commissions.review', { p_id: c.id, p_status: 'void' }); await reload(); }, 'Voided.', 'Void this commission?'), true))])) : empty('None yet.')),
+      section('Payouts', empty('These records do not move money. Pay by bank or PayPal, then enter the reference.'),
+        can('owner') && currencies.map((cur) => button(`Create ${cur} payout`, act(async () => { await call('payouts.create', { p_partner: p.id, p_currency: cur }); await reload(); }, 'Payout approved.', 'Approve a payout of all approved commissions?'))),
+        d.payouts.map((x) => { const ref = input(); return h('div', { class: 'row' }, h('span', {}, `${m(x.amount_minor, x.currency, 2)} · ${x.status}${x.reference ? ' · ' + x.reference : ''}`), x.status === 'approved' && can('owner') && field('Reference', ref), x.status === 'approved' && can('owner') && button('Mark paid', act(async () => { await call('payouts.paid', { p_id: x.id, p_reference: ref.value }); await reload(); }, 'Recorded.', 'Record this payout as paid?'), true)); })));
+  }
+
+  /* ---------- warranty and returns ---------- */
+  async function cases() {
+    const r = await call('cases.list');
+    draw(h('h1', {}, 'Returns and warranty'), section('Requests', r.length ? table(['Reference', 'Order', 'Type', 'Status', ''], r.map((c) => [c.number, `${c.order_number} · ${c.full_name}`, words(c.kind) + (c.within_window ? '' : ' (outside 30 days)'), tag(c.status), button('Open', act(() => caseView(c.id)), true)])) : empty('No requests.')));
+  }
+  async function caseView(id) {
+    const d = await call('cases.get', { p_id: id }), c = d.case, o = d.order, reload = () => caseView(id);
+    const type = select(options(['evidence', 'inspection', 'note'])), body = area({ required: true });
+    const tracking = input(), carrier = input(), refund = input({ placeholder: '0.00' }), reference = input();
+    const NEXT = { requested: ['authorised', 'rejected'], authorised: ['item_received', 'closed'], item_received: ['inspected'], inspected: ['replacement_approved', 'refund_approved', 'rejected'], replacement_approved: ['replacement_sent'], refund_approved: ['refund_recorded'] };
+    const advance = (status) => act(async () => {
+      await call('cases.advance', { p: { id, status, carrier: carrier.value, tracking: tracking.value, reference: reference.value, ...(status === 'refund_approved' ? { refund_minor: parseMoney(refund.value, o.exponent) } : {}) } });
+      await reload();
+    }, 'Updated.', `Set this case to "${words(status)}"?`);
+    draw(button('← All requests', act(() => cases()), true), h('h1', {}, `${c.number} · ${words(c.status)}`),
+      section('Request', h('p', {}, `${words(c.kind)} · order ${o.number} (${words(o.status)}) · ${o.full_name} · ${o.email}`), h('p', {}, (o.items ?? []).join('; ')), h('p', {}, c.reason), !c.within_window && h('p', { class: 'tag' }, 'Outside the 30-day return period'),
+        c.refund_minor && h('p', {}, `Refund ${m(c.refund_minor, o.currency, o.exponent)}${c.refund_reference ? ' · ' + c.refund_reference : ''}`)),
+      section('Evidence and inspection', d.events.map((e) => h('p', {}, `${e.at.slice(0, 10)} · ${e.type}: ${e.body}`)),
+        h('form', { onsubmit: act(async () => { await call('cases.note', { p_id: id, p_type: type.value, p_body: body.value }); await reload(); }, 'Saved.') }, field('Type', type), field('Details', body), h('div', { class: 'row' }, h('button', {}, 'Add')))),
+      NEXT[c.status] && section('Next step', h('p', { class: 'muted' }, 'Refunds are made in PayPal. This only records the decision and reference.'),
+        c.status === 'authorised' && h('div', { class: 'row' }, field('Return carrier', carrier), field('Return tracking', tracking)),
+        c.status === 'replacement_approved' && field('Replacement tracking', tracking),
+        c.status === 'inspected' && field(`Refund amount (${o.currency})`, refund),
+        c.status === 'refund_approved' && field('PayPal refund reference', reference),
+        h('div', { class: 'row' }, NEXT[c.status].map((s) => button(words(s), advance(s), s === 'rejected' || s === 'closed')))));
+  }
+
+  /* ---------- reports ---------- */
+  async function reports(from = '', to = '') {
+    const r = await call('analytics', { p_from: from || null, p_to: to || null }), mail = await call('mail.list');
+    const f = input({ type: 'date', value: r.from }), t = input({ type: 'date', value: r.to });
+    const list = (title, head, rows) => section(title, rows.length ? table(head, rows) : empty('No data for these dates.'));
+    draw(h('h1', {}, 'Reports'), form('Show', act(() => reports(f.value, t.value)), field('From', f), field('To', t)),
+      h('p', {}, `Open return or warranty cases: ${r.open_cases} · Marketing subscribers: ${r.marketing_subscribers}`),
+      list('Sales by country', ['Country', 'Orders', 'Gross', 'Refunded', 'Net'], r.sales_by_country.map((x) => [x.country, String(x.orders), m(x.gross_minor, x.currency, x.exponent), m(x.refunded_minor, x.currency, x.exponent), m(x.net_minor, x.currency, x.exponent)])),
+      list('Best sellers', ['SKU', 'Item', 'Units'], r.best_sellers.map((x) => [x.sku, `${x.title} (${x.option_label})`, String(x.units)])),
+      list('Stock', ['SKU', 'Available', 'Reserved', 'Sold', ''], r.inventory.map((x) => [x.sku, String(x.available), String(x.reserved), String(x.sold), x.low ? tag('low stock') : ''])),
+      list('Enquiry conversion', ['Type', 'Enquiries', 'Quoted', 'Converted'], r.enquiry_conversion.map((x) => [words(x.kind), String(x.enquiries), String(x.quoted), String(x.converted)])),
+      list('Partners', ['Partner', 'Type', 'Sales', 'Commission'], r.partners.map((x) => [x.name, words(x.kind), m(x.attributed_sales_minor, x.currency, x.exponent), m(x.commission_minor, x.currency, x.exponent)])),
+      list('Business emails', ['Type', 'To', 'Status', ''], mail.slice(0, 30).map((x) => [words(x.kind), x.to_email ?? 'owner', tag(x.status), x.status === 'dead' && button('Retry', act(async () => { await call('mail.retry', { p_id: x.id }); await reports(from, to); }), true)])));
+  }
+
+  const SELL = ['owner', 'admin', 'staff_orders'];
+  return [['Customers', customers, SELL], ['Quotations', quotes, SELL], ['Wholesale', works, SELL], ['Partners', partners, ['owner', 'admin']], ['Returns', cases, SELL], ['Reports', reports, ['owner', 'admin']]];
+}

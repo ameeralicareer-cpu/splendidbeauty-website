@@ -59,7 +59,11 @@ its exact amount and currency; anything else becomes `payment_review` and cannot
 held while the buyer pays. Confirmation and owner messages go to an outbox in the same transaction,
 then are sent with retries and a delivery log.
 
+## Business records
+Customers, enquiries, quotations, wholesale and private-label orders, partners, commissions, service cases and
+consent records are closed tables: no direct access, only functions that check who is calling. Quotation lines
+are locked once approved; payments received are append-only.
+
 ## Not built yet
-Session refresh; bot challenge on sign-in and checkout; tax handling; returns and warranty records;
-quotes, wholesale and OEM, CRM, partners, academy, commissions, analytics.
-Trade quantity tiers are not business-specific yet.
+Session refresh and trade password reset; bot challenge on sign-in, forms and checkout; tax handling;
+customer photo upload for return evidence.
