@@ -2,6 +2,7 @@
 import { ApiError, json, readJson, cookie, requireSameOrigin } from '../http.js';
 import { paypalClient, toMinor } from '../paypal.js';
 import { hex, sha256 } from '../hash.js';
+import { serverSecret } from '../server-secret.js';
 
 const enc = new TextEncoder();
 /** Same idempotency key gives the same token, so a retried checkout stays trackable. */
@@ -67,7 +68,7 @@ export async function checkoutRoute(action, request, ctx) {
     return json(found);
   }
   if (action === 'orders') {
-    const secret = String(env.ORDER_TOKEN_SECRET ?? '');
+    const secret = await serverSecret(db, env, 'ORDER_TOKEN_SECRET');
     if (secret.length < 32) throw new ApiError(503, 'checkout_not_configured');
     const paypal = paypalClient(env, host, fetcher); // fail before reserving stock
     const token = await trackingToken(secret, String(body.idempotency_key ?? ''));

@@ -10,6 +10,7 @@ import { storefrontRoute, checkoutRoute, webhookRoute } from './shop.js';
 import { merchantFeed } from './feed.js';
 import { limit } from '../limits.js';
 import { sha256 } from '../hash.js';
+import { serverSecret } from '../server-secret.js';
 
 /**
  * @param {Request} request @param {Record<string,string|undefined>} env
@@ -49,8 +50,10 @@ export async function handle(request, env, deps = {}) {
     if (area === 'checkout') return await checkoutRoute(action, request, ctx);
     if (path === 'payments/paypal/webhook') return await webhookRoute(request, ctx);
     if (path === 'internal/outbox' && request.method === 'POST') {
-      const secret = String(env.OUTBOX_CRON_SECRET ?? '');
-      const given = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+      const header = request.headers.get('Authorization') ?? '';
+      if (!header.startsWith('Bearer ')) throw new ApiError(401, 'not_authorised'); // no lookup for unsigned calls
+      const secret = await serverSecret(db, env, 'OUTBOX_CRON_SECRET');
+      const given = header.replace(/^Bearer /, '');
       if (secret.length < 32 || (await sha256(given)) !== (await sha256(secret))) throw new ApiError(401, 'not_authorised');
       const expired = await db.asServer('expire_orders', {});
       const automations = await db.asServer('run_automations', {});

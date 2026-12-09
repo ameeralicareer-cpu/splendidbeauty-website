@@ -1,5 +1,19 @@
 # Splendid Beauty — development checkpoint
 
+## 9 December 2026 — staging set-up
+Branch: `luxury-redesign-preview` only. `main` and the live site not modified.
+
+Done on real staging: free Supabase project (London); migrations `0001` to `0011` applied and permissions
+checked against the local result; storage bucket; non-secret Cloudflare Preview variables.
+Code: migration `0012` lets the database generate the order-link and scheduler secrets (environment
+variables still take priority); `scheduler.sql` uses them. Local tests pass (typecheck, unit, database,
+browser).
+
+Not yet verified on staging: database connection from the preview (needs the two Supabase keys), admin
+sign-in with two-step verification, catalogue import, modules, uploads, email retry, PayPal sandbox.
+
+---
+
 ## 9 December 2026 — backend milestone C, part 2: business modules
 Branch: `luxury-redesign-preview` only. `main` (`de8f684`) and the live site not modified.
 Start: `2c38d24b33e455482d1d2a004769e4ec12ae349e`. Final commit: the commit that adds this entry (see git log).

@@ -392,3 +392,19 @@ test('on preview sites the live payment buttons are replaced; the real shop is u
   assert.equal(await run('https://splendidbeauty.co.uk/products/sb-sc-031'), html);
   assert.equal((await middleware({ request: new Request('https://splendidbeauty.co.uk/de/products/sb-sc-031'), env: {}, next: async () => new Response('static', { status: 404 }) })).status, 404, 'country pages are off on the shop');
 });
+
+test('server secrets: generated in the database, readable by the server key only, used when no variable is set', async () => {
+  const { OUTBOX_CRON_SECRET: _a, ORDER_TOKEN_SECRET: _b, ...bare } = testEnv;
+  const generated = sql(DB, "select value from server_secrets where name = 'outbox_cron_secret'");
+  assert.match(generated, /^[0-9a-f]{64}$/);
+  assert.notEqual(generated, sql(DB, "select value from server_secrets where name = 'order_token_secret'"));
+  for (const role of ['anon', 'authenticated']) {
+    assert.throws(() => sql(DB, `set role ${role}; select public.server_secret('outbox_cron_secret')`), /permission denied/);
+    assert.throws(() => sql(DB, `set role ${role}; select * from public.server_secrets`), /permission denied/);
+  }
+  assert.throws(() => sql(DB, 'set role service_role; select * from public.server_secrets'), /permission denied/);
+  const call = (bearer) => handle(new Request(ORIGIN + '/api/v1/internal/outbox', { method: 'POST', headers: bearer ? { Authorization: 'Bearer ' + bearer } : {} }), bare, { db, fetcher: paypal.fetch });
+  assert.equal((await call()).status, 401);
+  assert.equal((await call('z'.repeat(64))).status, 401);
+  assert.equal((await call(generated)).status, 200);
+});

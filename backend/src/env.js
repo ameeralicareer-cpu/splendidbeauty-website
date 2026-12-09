@@ -7,7 +7,7 @@ export const ENV_VARS = [
   { name: 'SUPABASE_PUBLISHABLE_KEY', required: false, secret: false, note: 'sb_publishable_... protected by row level security' },
   { name: 'SUPABASE_SECRET_KEY', required: false, secret: true, note: 'sb_secret_... server only, never sent to a browser' },
   { name: 'PRODUCTION_SUPABASE_URL', required: false, secret: false, note: 'lets non-production refuse the live database' },
-  { name: 'ORDER_TOKEN_SECRET', required: false, secret: true, note: 'long random text; signs guest order tracking links' },
+  { name: 'ORDER_TOKEN_SECRET', required: false, secret: true, note: 'optional; the database generates one. Signs guest order tracking links' },
   { name: 'PAYPAL_ENV', required: false, secret: false, note: 'sandbox or live' },
   { name: 'PAYPAL_CLIENT_ID', required: false, secret: false, note: '' },
   { name: 'PAYPAL_CLIENT_SECRET', required: false, secret: true, note: '' },
@@ -18,7 +18,7 @@ export const ENV_VARS = [
   { name: 'NOTIFY_FROM', required: false, secret: false, note: 'verified sender' },
   { name: 'RESEND_API_KEY', required: false, secret: true, note: 'only needed when NOTIFY_MODE=send' },
   { name: 'SITE_URL', required: false, secret: false, note: 'address used in email links; defaults to the live domain' },
-  { name: 'OUTBOX_CRON_SECRET', required: false, secret: true, note: 'protects the retry endpoint' },
+  { name: 'OUTBOX_CRON_SECRET', required: false, secret: true, note: 'optional; the database generates one. Protects the retry endpoint' },
   { name: 'COUNTRY_PAGES', required: false, secret: false, note: 'on = serve /us/products/... on the real shop host (previews always do)' }
 ];
 
