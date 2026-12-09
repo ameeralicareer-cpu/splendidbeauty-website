@@ -29,7 +29,7 @@ Needs Node 22+ and PostgreSQL 16 binaries. No npm packages for the application.
 
 ## Staging set-up (not done yet)
 The owner follows the step-by-step setup guide kept in the claude.ai Project. In short: a staging-only
-Supabase project; run `supabase/migrations` 0001 to 0012 in order; set `APP_ENV=staging`, `SUPABASE_URL`,
+Supabase project; run `supabase/migrations` 0001 to 0013 in order; set `APP_ENV=staging`, `SUPABASE_URL`,
 `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SITE_URL` (the preview address, used in email links) in Cloudflare Pages **Preview**; create the first owner
 in the Supabase SQL editor. All variable names are in `.env.example`. Never commit or paste keys.
 

@@ -76,11 +76,20 @@ export function localGateway(db) {
       } catch { throw Object.assign(dbError('not_authorised')); }
       files.set(bucket + '/' + path, Buffer.from(bytes));
     },
+    async uploadAsServer(bucket, path, bytes) { files.set(bucket + '/' + path, Buffer.from(bytes)); },
+    async download(bucket, path) { const f = files.get(bucket + '/' + path); if (!f) throw dbError('not_found'); return f; },
     asUser: (fn, args, t) => rpc(fn, args, 'authenticated', claimsOf(t)),
     asVisitor: (fn, args) => rpc(fn, args, 'anon', {}),
     asServer: (fn, args) => rpc(fn, args, 'service_role', {}),
     async auth(path, o = {}) {
       const ok = (data) => ({ ok: true, status: 200, data }), no = (status = 400) => ({ ok: false, status, data: null });
+      if (path === 'recover') return ok({});
+      if (path === 'user' && o.method === 'PUT') {
+        const found = [...registered.values()].find((u) => 'recovery-' + u.id === o.token);
+        if (!found) return no(401);
+        found.password = o.body.password; return ok({});
+      }
+      if (path.startsWith('logout')) return ok({});
       if (path === 'signup') {
         if (USERS[o.body.email] || registered.has(o.body.email)) return no(422);
         const id = '10000000-0000-0000-0000-' + String(registered.size + 1).padStart(12, '0');

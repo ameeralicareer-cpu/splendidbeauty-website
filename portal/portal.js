@@ -14,7 +14,9 @@ function h(tag, props = {}, ...kids) {
 const WORDS = { bad_email: 'Please check the email address.', bad_request: 'Please check the details and try again.', too_many_requests: 'Too many attempts. Please wait a while.',
   not_found: 'We could not match that order number and email address.', weak_password: 'Use at least 12 characters for the password.', wrong_email_or_password: 'Wrong email or password.',
   already_applied: 'You have already applied.', bad_items: 'Enter a quantity for at least one item.', country_not_supported: 'Online trade pricing is not available for that country yet.',
-  quotation_not_open: 'That quotation is no longer open.', quotation_expired: 'That quotation has expired.', database_not_configured: 'This test site is not connected yet.' };
+  quotation_not_open: 'That quotation is no longer open.', quotation_expired: 'That quotation has expired.', database_not_configured: 'This test site is not connected yet.',
+  too_large: 'That file is larger than 5 MB.', not_an_image: 'Please choose a JPG, PNG or WebP photograph.', too_many_images: 'Four photographs have already been received.',
+  upload_expired: 'The upload time has passed. Send the request again to add photographs.', reset_failed: 'The password could not be changed. Ask for a new reset link.' };
 const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; if (text) msg.scrollIntoView({ block: 'nearest' }); };
 async function api(path, body) {
   const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -61,13 +63,24 @@ function enquire() {
       field('Message', f.message), h('label', {}, consent, 'Send me product news and offers (optional)'), trap, h('button', {}, 'Send enquiry')));
 }
 
+function photoForm({ number, upload }) {
+  const file = input({ type: 'file', accept: 'image/jpeg,image/png,image/webp', required: true }), list = h('ul');
+  return h('form', { class: 'card', onsubmit: submit(async () => {
+    const chosen = file.files[0];
+    const res = await fetch(`/api/v1/public/case-photo?case=${number}&expires=${upload.expires}`, { method: 'POST', headers: { 'X-Upload-Token': upload.token }, body: chosen });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(WORDS[data.error] ?? 'The photograph could not be sent. Please try again.');
+    list.append(h('li', {}, `${chosen.name} received`)); file.value = '';
+  }) }, h('h2', {}, 'Add photographs (optional)'), h('p', { class: 'muted' }, 'Up to four JPG, PNG or WebP files, 5 MB each.'), field('Photograph', file), h('button', {}, 'Send photograph'), list);
+}
+
 function service() {
   const kind = select([['return', 'Return within 30 days'], ['warranty', 'Manufacturing defect (lifetime warranty)']]);
   const order = input({ required: true, placeholder: 'SB-100001' }), email = input({ type: 'email', required: true }), reason = h('textarea', { rows: 4, required: true, minlength: 5 });
   draw(h('p', {}, 'Retail items can be returned within 30 days. Manufacturing defects are covered for life and replaced with a new piece.'),
     h('form', { onsubmit: submit(async () => {
       const r = await api('public/case', { kind: kind.value, order_number: order.value, email: email.value, reason: reason.value });
-      draw(h('div', { class: 'card' }, h('h2', {}, 'Request received'), h('p', {}, `Reference ${r.number}. ${r.within_window ? 'We will email the next step.' : 'This is outside the 30-day period; we will review it and reply.'}`)));
+      draw(h('div', { class: 'card' }, h('h2', {}, 'Request received'), h('p', {}, `Reference ${r.number}. ${r.within_window ? 'We will email the next step.' : 'This is outside the 30-day period; we will review it and reply.'}`)), r.upload && photoForm(r));
     }) }, field('Request type', kind), field('Order number', order), field('Email used on the order', email), field('What happened?', reason), h('button', {}, 'Send request')));
 }
 
@@ -75,7 +88,11 @@ function service() {
 function signedOut() {
   const email = input({ type: 'email', required: true, autocomplete: 'username' }), password = input({ type: 'password', required: true, autocomplete: 'current-password' });
   const email2 = input({ type: 'email', required: true, autocomplete: 'username' }), password2 = input({ type: 'password', required: true, minlength: 12, autocomplete: 'new-password' });
-  draw(h('form', { class: 'card', onsubmit: submit(async () => { await api('trade/login', { email: email.value, password: password.value }); await trade(); }) }, h('h2', {}, 'Sign in'), field('Email', email), field('Password', password), h('button', {}, 'Sign in')),
+  const forgot = h('button', { type: 'button', class: 'alt', onclick: submit(async () => {
+    if (!email.value) throw new Error('Enter your email above first.');
+    await api('trade/forgot', { email: email.value }); say('If that address has a login, we have emailed a reset link.');
+  }) }, 'Forgot password');
+  draw(h('form', { class: 'card', onsubmit: submit(async () => { await api('trade/login', { email: email.value, password: password.value }); await trade(); }) }, h('h2', {}, 'Sign in'), field('Email', email), field('Password', password), h('button', {}, 'Sign in'), forgot),
     h('form', { class: 'card', onsubmit: submit(async () => { await api('trade/register', { email: email2.value, password: password2.value }); password2.value = ''; say('Check your email to confirm the address, then sign in.'); }) }, h('h2', {}, 'Create a trade login'), field('Business email', email2), field('Password (12 characters or more)', password2), h('button', {}, 'Create login')));
 }
 function applyForm() {
@@ -115,5 +132,20 @@ async function trade(country) {
       o.total_minor > 0 && h('p', {}, `Total ${money(o.total_minor, o.currency, o.exponent)} · received ${money(o.paid_minor, o.currency, o.exponent)}`))), out);
 }
 
-const PAGES = { enquire, service, trade };
+// A reset link arrives with a one-time session after "#". It is removed from the address bar at once.
+function newPassword(token) {
+  const password = input({ type: 'password', required: true, minlength: 12, autocomplete: 'new-password' });
+  draw(h('form', { class: 'card', onsubmit: submit(async () => {
+    await api('trade/reset', { access_token: token, password: password.value });
+    password.value = ''; signedOut(); say('Password changed. Sign in with the new password.');
+  }) }, h('h2', {}, 'Choose a new password'), field('New password (12 characters or more)', password), h('button', {}, 'Save password')));
+}
+function tradeStart() {
+  const link = new URLSearchParams(location.hash.slice(1));
+  if (link.get('type') !== 'recovery' || !link.get('access_token')) return trade();
+  history.replaceState(null, '', location.pathname);
+  return newPassword(link.get('access_token'));
+}
+
+const PAGES = { enquire, service, trade: tradeStart };
 Promise.resolve(PAGES[document.body.dataset.page]()).catch((e) => say(e.message, true));

@@ -1,6 +1,7 @@
 // Forms anyone can send: business enquiries, back-in-stock, return and warranty requests, unsubscribe.
 // Each is rate limited, same-origin, and reads only the fields listed here.
 import { ApiError, json, readJson, requireSameOrigin } from '../http.js';
+import { casePhoto, uploadPermission } from './case-photo.js';
 
 const KINDS = ['general', 'wholesale', 'quote', 'oem', 'sample', 'academy', 'distributor', 'rep', 'ambassador', 'affiliate'];
 const DETAILS = ['instrument', 'steel', 'size', 'finish', 'branding', 'packaging', 'quantity', 'timeline', 'territory', 'social', 'students'];
@@ -10,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const page = (/** @type {string} */ body) => new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Email preferences</title><body style="font:16px system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem">${body}</body></html>`,
   { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" } });
 
-/** @param {string} action @param {Request} request @param {{db: any, limit: (name: string, subject?: string) => Promise<void>, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
+/** @param {string} action @param {Request} request @param {{db: any, env: any, limit: (name: string, subject?: string) => Promise<void>, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
 export async function publicRoute(action, request, ctx) {
   if (action === 'unsubscribe') {
     const token = new URL(request.url).searchParams.get('token') ?? '';
@@ -24,6 +25,7 @@ export async function publicRoute(action, request, ctx) {
   }
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);
+  if (action === 'case-photo') return casePhoto(request, ctx);
   const body = await readJson(request, 30_000);
   if (body.website_url) return json({ ok: true }); // a hidden field only automated spam fills in
 
@@ -48,7 +50,7 @@ export async function publicRoute(action, request, ctx) {
     await ctx.limit('case');
     const saved = await ctx.db.asServer('open_case', { p: fields(body, { order_number: 20, email: 200, kind: 10, reason: 4000 }) });
     ctx.after(ctx.dispatch());
-    return json(saved);
+    return json({ ...saved, upload: await uploadPermission(ctx.db, ctx.env, saved.number) });
   }
   throw new ApiError(404, 'not_found');
 }

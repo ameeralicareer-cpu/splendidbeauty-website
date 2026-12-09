@@ -43,7 +43,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'commissions.list': ['admin_commission_list', ['p_partner']], 'commissions.review': ['admin_commission_review', ['p_id', 'p_status']],
   'payouts.create': ['admin_payout_create', ['p_partner', 'p_currency']], 'payouts.paid': ['admin_payout_paid', ['p_id', 'p_reference']],
   'cases.list': ['admin_case_list', ['p_status']], 'cases.get': ['admin_case_get', ['p_id']], 'cases.note': ['admin_case_note', ['p_id', 'p_type', 'p_body']],
-  'cases.advance': ['admin_case_advance', ['p']],
+  'cases.advance': ['admin_case_advance', ['p']], 'cases.photos': ['admin_case_photos', ['p_id']],
   analytics: ['admin_analytics', ['p_from', 'p_to']], 'stock.lowlevel': ['admin_low_stock_level', ['p_sku', 'p_level']],
   'mail.list': ['admin_mail_list', []], 'mail.retry': ['admin_mail_retry', ['p_id']]
 });
@@ -69,6 +69,13 @@ export async function adminRoute(action, request, db, limit, loadImage) {
     if (!CSV_COLUMNS[kind]) throw new ApiError(400, 'bad_request');
     const rows = await db.asUser('admin_export', { p_kind: kind }, token);
     return new Response(toCsv(rows, CSV_COLUMNS[kind]), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${kind}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  if (action === 'case.photo' && request.method === 'GET') {
+    const id = url.searchParams.get('id') ?? '';
+    if (!UUID.test(id)) throw new ApiError(400, 'bad_request');
+    const photo = await db.asUser('admin_case_photo', { p_id: id }, token); // staff with 2FA only
+    if (!photo) throw new ApiError(404, 'not_found');
+    return new Response(await db.download('case-evidence', photo.path), { headers: { 'Content-Type': photo.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
   }
   if (action === 'quotation.pdf' && request.method === 'GET') {
     const id = url.searchParams.get('id') ?? '';

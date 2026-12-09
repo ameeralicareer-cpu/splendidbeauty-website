@@ -9,6 +9,12 @@ Code: migration `0012` lets the database generate the order-link and scheduler s
 variables still take priority); `scheduler.sql` uses them. Local tests pass (typecheck, unit, database,
 browser).
 
+Also done on staging: migration `0012`; five-minute scheduler (both jobs running and reaching the preview);
+owner account created and owner role assigned; email confirmation and authenticator-app two-step sign-in on.
+
+Added: migration `0013` with private photograph upload for returns and warranty; trade password reset.
+Local tests pass. Migration `0013` is applied to staging separately.
+
 Not yet verified on staging: database connection from the preview (needs the two Supabase keys), admin
 sign-in with two-step verification, catalogue import, modules, uploads, email retry, PayPal sandbox.
 

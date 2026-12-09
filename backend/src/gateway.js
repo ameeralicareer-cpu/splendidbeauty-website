@@ -29,6 +29,8 @@ export function supabaseGateway(env, fetcher = fetch) {
   const secret = String(env.SUPABASE_SECRET_KEY ?? '').trim();
   if (!url || !publishable) throw new ApiError(503, 'database_not_configured');
 
+  const serverHeaders = () => /** @type {Record<string,string>} */ ({ apikey: secret, ...(secret.startsWith('eyJ') ? { Authorization: 'Bearer ' + secret } : {}) });
+
   /** @param {string} path @param {string} key @param {string|null} bearer @param {any} [body] @param {string} [method] */
   async function call(path, key, bearer, body, method = 'POST') {
     /** @type {Record<string,string>} */
@@ -63,6 +65,20 @@ export function supabaseGateway(env, fetcher = fetch) {
       const res = await fetcher(`${url}/storage/v1/object/${bucket}/${path}`, { method: 'POST',
         headers: { apikey: publishable, Authorization: 'Bearer ' + token, 'Content-Type': type, 'x-upsert': 'false', 'cache-control': '31536000' }, body: bytes });
       if (!res.ok) throw new ApiError(res.status === 403 || res.status === 401 ? 403 : 502, res.status === 403 || res.status === 401 ? 'not_authorised' : 'upload_failed');
+    },
+    /** Private files that only the server may write or read (no storage policy grants anyone else).
+     *  @param {string} bucket @param {string} path @param {ArrayBuffer} bytes @param {string} type */
+    async uploadAsServer(bucket, path, bytes, type) {
+      if (!secret) throw new ApiError(503, 'database_not_configured');
+      const res = await fetcher(`${url}/storage/v1/object/${bucket}/${path}`, { method: 'POST', headers: { ...serverHeaders(), 'Content-Type': type, 'x-upsert': 'false' }, body: bytes });
+      if (!res.ok) throw new ApiError(502, 'upload_failed');
+    },
+    /** @param {string} bucket @param {string} path @returns {Promise<ArrayBuffer>} */
+    async download(bucket, path) {
+      if (!secret) throw new ApiError(503, 'database_not_configured');
+      const res = await fetcher(`${url}/storage/v1/object/authenticated/${bucket}/${path}`, { headers: serverHeaders() });
+      if (!res.ok) throw new ApiError(404, 'not_found');
+      return res.arrayBuffer();
     },
     /** Supabase Auth. @param {string} path @param {{method?: string, body?: any, token?: string|null}} [o] */
     auth: (path, o = {}) => call('/auth/v1/' + path, publishable, o.token ?? null, o.body, o.method ?? 'POST')

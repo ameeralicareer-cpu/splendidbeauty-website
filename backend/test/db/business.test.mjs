@@ -271,6 +271,39 @@ test('returns and warranty: evidence first, then the owner decides, and refunds 
   assert.equal(warranty.json.within_window, true, 'manufacturing defects are covered for life');
 });
 
+test('return photographs: signed, limited, private to staff', async () => {
+  const opened = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'warranty', reason: 'Pivot screw defect' } });
+  assert.equal(opened.status, 200, opened.text);
+  const { number, upload } = opened.json;
+  const send = (query, token, body = jpeg) => handle(new Request(`${ORIGIN}/api/v1/public/case-photo?${query}`, { method: 'POST', headers: { Origin: ORIGIN, 'X-Upload-Token': token }, body }), testEnv, { db, fetcher: paypal.fetch });
+  const query = `case=${number}&expires=${upload.expires}`;
+  sql(DB, 'delete from app.rate_limits');
+  assert.equal((await send(query, 'f'.repeat(64))).status, 401);
+  assert.equal((await send(`case=SBR-9999&expires=${upload.expires}`, upload.token)).status, 401, 'one signature, one case');
+  assert.equal((await send(query, upload.token, 'not a picture')).status, 415);
+  for (let n = 0; n < 4; n++) assert.equal((await send(query, upload.token)).status, 200);
+  assert.equal((await send(query, upload.token)).status, 409);
+  assert.equal(sql(DB, 'select count(*) from case_photos'), '4');
+  const id = sql(DB, `select id from service_cases where number = '${number}'`);
+  const photos = await ok(staff, 'cases.photos', { p_id: id });
+  const shown = await handle(new Request(`${ORIGIN}/api/v1/admin/case.photo?id=${photos[0].id}`, { headers: { Cookie: staff } }), testEnv, { db, fetcher: paypal.fetch });
+  assert.equal(shown.headers.get('Content-Type'), 'image/jpeg');
+  assert.equal((await shown.arrayBuffer()).byteLength, jpeg.length);
+  assert.equal((await api('admin/case.photo?id=' + photos[0].id)).status, 401);
+  assert.throws(() => sql(DB, 'set role anon; select * from case_photos'), /permission denied/);
+});
+
+test('trade password reset: same answer for any address, only a recovery session changes it', async () => {
+  sql(DB, 'delete from app.rate_limits');
+  await api('trade/register', { body: { email: 'forgetful@example.test', password: 'first-password-123' } });
+  assert.deepEqual((await api('trade/forgot', { body: { email: 'forgetful@example.test' } })).json, { ok: true });
+  assert.deepEqual((await api('trade/forgot', { body: { email: 'unknown@example.test' } })).json, { ok: true });
+  const id = sql(DB, "select id from auth.users where email = 'forgetful@example.test'");
+  assert.equal((await api('trade/reset', { body: { access_token: 'recovery-nobody', password: 'second-password-123' } })).json.error, 'reset_failed');
+  assert.equal((await api('trade/reset', { body: { access_token: 'recovery-' + id, password: 'short' } })).json.error, 'weak_password');
+  assert.equal((await api('trade/reset', { body: { access_token: 'recovery-' + id, password: 'second-password-123' } })).status, 200);
+});
+
 test('scheduled automations notify once, respect consent, and unsubscribe works', async () => {
   const cron = () => handle(new Request(ORIGIN + '/api/v1/internal/outbox', { method: 'POST', headers: { Authorization: 'Bearer ' + testEnv.OUTBOX_CRON_SECRET } }), testEnv, { db, fetcher: paypal.fetch }).then((r) => r.json());
   assert.equal((await api('internal/outbox', { method: 'POST' })).status, 401);

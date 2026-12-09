@@ -61,7 +61,7 @@ try {
   const login = p.locator('form', { has: p.getByRole('heading', { name: 'Sign in' }) });
   await login.getByLabel('Email').fill('shop@example.test');
   await login.getByLabel('Password').fill('synthetic-long-password');
-  await login.getByRole('button').click();
+  await login.getByRole('button', { name: 'Sign in' }).click();
   await c.heading('Apply for a trade account');
   await p.getByLabel('Company name').fill('North Barbers Ltd');
   await p.getByLabel('Your name').fill('Test Person');
@@ -151,6 +151,17 @@ try {
   await c.press('Send request');
   await c.message('could not match');
   step('return form does not reveal whether an order exists');
+
+  await p.goto(server.url + '/portal/trade#type=recovery&access_token=expired-link');
+  await p.getByRole('heading', { name: 'Choose a new password' }).waitFor();
+  assert.doesNotMatch(p.url(), /access_token/, 'the one-time session leaves the address bar');
+  await p.getByLabel(/New password/).fill('another-password-123');
+  await c.press('Save password');
+  await c.message('could not be changed');
+  // The refused reset is the expected 400 here; remove only that console line.
+  const expected = problems.indexOf('customer: Failed to load resource: the server responded with a status of 400 (Bad Request)');
+  assert.ok(expected >= 0); problems.splice(expected, 1);
+  step('password reset page handles an expired link');
 
   const v = await person('visitor');
   await v.page.route('**/api/v1/storefront/context', (r) => r.fulfill({ json: { country: 'US', source: 'detected' } }));

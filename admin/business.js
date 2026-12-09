@@ -152,6 +152,7 @@ export default function businessScreens(ui) {
     draw(h('h1', {}, 'Returns and warranty'), section('Requests', r.length ? table(['Reference', 'Order', 'Type', 'Status', ''], r.map((c) => [c.number, `${c.order_number} · ${c.full_name}`, words(c.kind) + (c.within_window ? '' : ' (outside 30 days)'), tag(c.status), button('Open', act(() => caseView(c.id)), true)])) : empty('No requests.')));
   }
   async function caseView(id) {
+    const photos = await call('cases.photos', { p_id: id });
     const d = await call('cases.get', { p_id: id }), c = d.case, o = d.order, reload = () => caseView(id);
     const type = select(options(['evidence', 'inspection', 'note'])), body = area({ required: true });
     const tracking = input(), carrier = input(), refund = input({ placeholder: '0.00' }), reference = input();
@@ -163,7 +164,7 @@ export default function businessScreens(ui) {
     draw(button('← All requests', act(() => cases()), true), h('h1', {}, `${c.number} · ${words(c.status)}`),
       section('Request', h('p', {}, `${words(c.kind)} · order ${o.number} (${words(o.status)}) · ${o.full_name} · ${o.email}`), h('p', {}, (o.items ?? []).join('; ')), h('p', {}, c.reason), !c.within_window && h('p', { class: 'tag' }, 'Outside the 30-day return period'),
         c.refund_minor && h('p', {}, `Refund ${m(c.refund_minor, o.currency, o.exponent)}${c.refund_reference ? ' · ' + c.refund_reference : ''}`)),
-      section('Evidence and inspection', d.events.map((e) => h('p', {}, `${e.at.slice(0, 10)} · ${e.type}: ${e.body}`)),
+      section('Evidence and inspection', photos.length ? h('p', {}, photos.map((p, n) => h('a', { href: '/api/v1/admin/case.photo?id=' + p.id, target: '_blank', rel: 'noopener' }, `Photo ${n + 1} `))) : h('p', { class: 'muted' }, 'No photographs sent.'), d.events.map((e) => h('p', {}, `${e.at.slice(0, 10)} · ${e.type}: ${e.body}`)),
         h('form', { onsubmit: act(async () => { await call('cases.note', { p_id: id, p_type: type.value, p_body: body.value }); await reload(); }, 'Saved.') }, field('Type', type), field('Details', body), h('div', { class: 'row' }, h('button', {}, 'Add')))),
       NEXT[c.status] && section('Next step', h('p', { class: 'muted' }, 'Refunds are made in PayPal. This only records the decision and reference.'),
         c.status === 'authorised' && h('div', { class: 'row' }, field('Return carrier', carrier), field('Return tracking', tracking)),

@@ -43,6 +43,23 @@ export async function tradeRoute(action, request, ctx) {
     if (!r.ok && r.status >= 500) throw new ApiError(502, 'sign_up_failed');
     return json({ ok: true });
   }
+  if (action === 'forgot') {
+    await ctx.limit('forgot');
+    await ctx.limit('forgot-email', text(body.email, 200));
+    const r = await db.auth('recover', { body: { email: text(body.email, 200) } });
+    if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
+    return json({ ok: true }); // the same answer whether or not the address has a login
+  }
+  if (action === 'reset') {
+    await ctx.limit('reset');
+    const password = String(body.password ?? ''), recovery = String(body.access_token ?? '');
+    if (password.length < 12 || password.length > 100) throw new ApiError(400, 'weak_password');
+    // Supabase checks the token itself, and refuses accounts with two-step sign-in (staff).
+    const r = recovery && await db.auth('user', { method: 'PUT', token: recovery, body: { password } });
+    if (!r || !r.ok) throw new ApiError(400, 'reset_failed');
+    await db.auth('logout?scope=global', { token: recovery }).catch(() => {});
+    return json({ ok: true });
+  }
   if (action === 'login') {
     await ctx.limit('login');
     await ctx.limit('login-email', String(body.email ?? ''));
