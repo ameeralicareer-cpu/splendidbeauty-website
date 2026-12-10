@@ -176,3 +176,28 @@ Never modify main or the live website without explicit final approval. Preview c
 
 ## Next action
 Open the Cloudflare branch preview on desktop and mobile, test navigation into and out of OEM/craftsmanship, check image proportions and video playback, then address visual defects before building dedicated internal pages.
+
+## 11 December 2026 — real staging verification (Supabase `splendid-beauty-staging`)
+
+Everything below was run against the real staging database through the deployed preview, using the owner's authorised admin session (2FA enrolled). Nothing touched `main`, production or the live site.
+
+**Real staging, verified**
+- Preview redeployed with the Supabase keys; health reports database `configured`.
+- Migration 0014 (tax rules) applied; migration 0015 (free-text quotation line fix, see below) applied. Staging now has 0001 to 0015; 47 public tables, none without row-level security; anonymous visitors can run only the four storefront functions and read only catalogue tables.
+- Catalogue import: 94 products, 135 variants, 376 photograph records and 135 draft GB prices imported through Import / export (preview, then apply: 0 errors). No stock quantities were invented (0 balances); no price is approved or published.
+- Admin dashboard reads and writes: products (create, edit, URL fields locked), variants (steel grade change refused without confirmation), draft prices (non-integer and negative refused, per-country drafts), stock (reasons restricted, below-zero refused, sale reason refused), locations, CRM accounts, notes and follow-ups, referral (self-referral refused), partners, discount codes (90 per cent refused), tax rules (inclusive only; approve, lock, retire), quotations (create, edit, approve, send, PDF download), samples (stage order enforced), exports (catalogue, prices, stock), public enquiry (queued owner and acknowledgement emails), honeypot, bad kind, cross-origin and no-cookie refusals.
+- Email retry: a stuck "sending" row was picked up by the scheduled job and sent on the next five-minute run (attempts 2), after the outbox secret had been rotated in the database. Scheduler responses are 200.
+- Secret rotation: `outbox_cron_secret` rotated with one SQL update; no redeploy needed.
+- Exports were downloaded and counts match the database.
+
+**Defect found and fixed on staging**: quotation lines with no SKU (free text and manual price) failed with a database error because an unassigned record variable was read. Fixed in `0015_quote_free_lines.sql`; regression test added to the local suite.
+
+**Not yet verified on real staging**
+- Orders, checkout, refunds and commissions from orders: need the PayPal sandbox (owner sign-in) or an order seed.
+- Trade registration, email confirmation and password reset emails: Supabase's built-in mailer reaches team addresses only; a custom mail provider is needed.
+- Return and warranty photo uploads (needs an order number).
+- Turnstile: a free widget exists for the preview host; the secret key must be pasted into Cloudflare Preview by the owner, together with the site key.
+- Backups: the free plan has no downloadable backups. Restore route proven in principle by CSV export and import and by re-running migrations; a scheduled external export is still to be set up.
+- Admin pages were not checked on a real phone-width viewport in this environment; a CSS pass for small screens was added.
+
+**Test records left on staging (labelled ZZ)**: product SB-ZZTEST1, stock location ZZTEST, accounts "ZZ Test Salon" and "ZZ Test Referred Salon", partner ZZTEST1, discount ZZTEST10, one sample request, one sent test quotation, one enquiry. Remove before any real use of staging. The GB market was switched on for testing.
