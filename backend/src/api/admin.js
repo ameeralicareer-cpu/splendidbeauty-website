@@ -38,6 +38,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'quotes.decide': ['admin_quote_decide', ['p_id', 'p_decision', 'p_kind']],
   'work.list': ['admin_trade_list', ['p_kind']], 'work.create': ['admin_trade_create', ['p']], 'work.spec': ['admin_trade_spec', ['p_id', 'p']],
   'work.advance': ['admin_trade_advance', ['p_id', 'p_stage', 'p_carrier', 'p_tracking']], 'work.payment': ['admin_trade_payment', ['p_id', 'p_amount', 'p_reference', 'p_received_on']],
+  'costs.list': ['admin_cost_list', []], 'costs.save': ['admin_cost_save', ['p']],
   'tax.list': ['admin_tax_list', []], 'tax.save': ['admin_tax_save', ['p']], 'tax.state': ['admin_tax_state', ['p_id', 'p_state']],
   'partners.list': ['admin_partner_list', []], 'partners.save': ['admin_partner_save', ['p']], 'partners.refer': ['admin_referral_set', ['p_account', 'p_partner']],
   'discounts.list': ['admin_discount_list', []], 'discounts.save': ['admin_discount_save', ['p_code', 'p_percent', 'p_country', 'p_partner', 'p_active']],

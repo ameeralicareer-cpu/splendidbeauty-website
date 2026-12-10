@@ -396,6 +396,20 @@ test('Turnstile: off without a secret key; with one, forms and sign-in need a va
   assert.ok(siteverify.includes('good-token'));
 });
 
+test('cost reference: owner only, never visible to staff, shoppers or exports', async () => {
+  const rows = [{ market: 'UK', line_key: 'test_line', min_qty: 1, unit_cost: 11, shipping_cost: 3 }];
+  await refused(staff, 'costs.save', { p: { rows } }, 'not_authorised');
+  await refused(staff, 'costs.list', {}, 'not_authorised');
+  assert.equal(await ok(owner, 'costs.save', { p: { rows } }), 1);
+  assert.equal(await ok(owner, 'costs.save', { p: { rows: [{ ...rows[0], unit_cost: 12 }] } }), 1);
+  const listed = await ok(owner, 'costs.list');
+  assert.deepEqual(listed.map((c) => [c.line_key, Number(c.unit_cost)]), [['test_line', 12]]);
+  await refused(owner, 'costs.save', { p: { rows: [{ ...rows[0], unit_cost: -1 }] } }, 'invalid_value');
+  for (const who of ['anon', 'authenticated', 'service_role']) assert.throws(() => sql(DB, `set role ${who}; select * from public.cost_reference`), /permission denied/);
+  for (const kind of ['catalogue', 'prices', 'stock']) assert.ok(!JSON.stringify(await ok(owner, 'products.list', {})).includes('unit_cost'), kind);
+  sql(DB, 'delete from cost_reference');
+});
+
 test('tax: no built-in rates; only an approved owner rule is recorded on new orders', async () => {
   const before = await retail({ email: 'tax0@example.test' });
   assert.equal(sql(DB, `select tax_minor || '|' || coalesce(tax_label, '-') from orders where number = '${before.number}'`), '0|-', 'nothing is taxed by default');
