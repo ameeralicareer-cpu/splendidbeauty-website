@@ -201,3 +201,15 @@ Everything below was run against the real staging database through the deployed 
 - Admin pages were not checked on a real phone-width viewport in this environment; a CSS pass for small screens was added.
 
 **Test records left on staging (labelled ZZ)**: product SB-ZZTEST1, stock location ZZTEST, accounts "ZZ Test Salon" and "ZZ Test Referred Salon", partner ZZTEST1, discount ZZTEST10, one sample request, one sent test quotation, one enquiry. Remove before any real use of staging. The GB market was switched on for testing.
+
+## 11 December 2026 — pricing controls (migration 0017)
+
+Commit `792d869cd51a51c89557be1ecb1bb4da3c5bf19b` on `luxury-redesign-preview`; `main` untouched. Applied to the staging database and covered by 57 local database/API tests (unit tests, typecheck and browser E2E also pass locally).
+
+- **Quantity discounts:** rules per country and per product, draft until the owner approves (admin → Pricing). Two draft starter rules exist (2–4 pieces, 5–15 pieces); neither is live. Larger quantities and fixed wholesale prices stay in the private trade tier.
+- **One discount only:** checkout gives the better of the quantity discount or a code, never both. An owner setting can instead refuse codes when a quantity discount applies. The order records which one was used.
+- **Margin checks (owner only):** a private cost reference and settings feed a profit table. A price or rule below the owner's margin target cannot be approved without a written reason, which is audited. Nothing is approved automatically. Cost, margin and wholesale figures are not in this repository: they live only in the secured staging database.
+- **Stock states:** storefront availability is `in_stock`, `preorder`, `out_of_stock` (counted zero) or `unconfirmed` (never counted; not sellable, never shown as ready to dispatch).
+- **Staging data:** official prices are imported as drafts only; 96 catalogue variants are mapped to cost lines provisionally (steel-grade and kit mappings still need owner confirmation); website prices were added as GB drafts for razors, the 8-piece kit and the texturiser. Nothing is approved or published.
+- **Pending (owner):** payment-fee rate, delivery-cost basis, margin target, exchange rates for USD/EUR/AUD, approval of discount rules, final price approval, Turnstile secret key in Cloudflare Preview variables.
+- **Next development action:** trade registration and authentication emails (evaluate the existing Resend integration for Supabase auth SMTP), then partner/academy workflows with commission and refund adjustment tests, OEM order management, warranty uploads, backups and restore drill, Blueprint compliance report.
