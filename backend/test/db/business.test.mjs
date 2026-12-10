@@ -135,6 +135,12 @@ test('a mixed bulk request becomes a draft quotation that the owner prices, appr
   await ok(owner, 'quotes.send', { p_id: quoteId });
   quote = await ok(owner, 'quotes.get', { p_id: quoteId });
   assert.deepEqual([quote.status, quote.total_minor], ['sent', 30 * 1100 + 10 * 2500 - 1000]);
+  // A line with no SKU (free text and a manual price) must work: regression for the unassigned-record fault found on real staging.
+  const freeAccount = await ok(owner, 'crm.save', { p: { kind: 'trade', name: 'Free Text Quote Ltd', email: 'free-text@example.test', country: 'GB' } });
+  const freeId = await ok(owner, 'quotes.create', { p: { account_id: freeAccount, country: 'GB', lines: [{ description: 'Custom engraved set', specification: 'Laser engraving', quantity: '12', unit_minor: '2500' }] } });
+  const free = await ok(owner, 'quotes.get', { p_id: freeId });
+  assert.deepEqual(free.lines.map((l) => [l.sku ?? null, l.description, l.unit_minor, l.price_source]), [[null, 'Custom engraved set', 2500, 'manual']]);
+  assert.equal(free.total_minor, 12 * 2500);
   assert.equal(mails("kind = 'quotation'"), 'quotation:shop@example.test:sent');
 
   const pdf = await api('trade/quotation.pdf?id=' + quoteId, { cookie: shop });
