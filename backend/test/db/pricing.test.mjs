@@ -136,3 +136,21 @@ test('margins: private, flags a loss, refuses approval without a written reason,
     for (const who of [null, admin, owner, 'server']) denied(who, `select * from ${t}`);
   denied(admin, `select admin_pricing_config_get()`); denied(admin, `select admin_cost_map_list()`);
 });
+
+test('delivery cost basis is never assumed: per order, per parcel and per item give different margins; targets are per country', () => {
+  const margin = (qty, price = 5000) => JSON.parse(sql(`select app.price_margin('${ids.D}', 'GB', ${qty}, ${price})`));
+  const set = (d) => as(owner, `select admin_pricing_config_save('${JSON.stringify({ delivery: [{ country: 'GB', amount_minor: 100, ...d }] })}')`);
+  as(owner, `select admin_cost_save('{"rows":[{"market":"UK","line_key":"test_line","min_qty":100,"unit_cost":300,"shipping_cost":0}]}')`);
+  set({});
+  let r = margin(100); assert.equal(r.delivery_minor, 100); assert.ok(r.flags.includes('delivery_basis_unconfirmed'), 'unknown basis: dearest reading, flagged');
+  set({ basis: 'per_item', confirmed: true }); r = margin(100); assert.equal(r.delivery_minor, 100); assert.ok(!r.flags.includes('delivery_unconfirmed'));
+  set({ basis: 'per_order', confirmed: true }); assert.equal(margin(100).delivery_minor, 1); assert.equal(margin(1).delivery_minor, 100);
+  set({ basis: 'per_parcel', items_per_parcel: 10, confirmed: true }); assert.equal(margin(100).delivery_minor, 10); assert.equal(margin(5).delivery_minor, 20);
+  assert.ok(JSON.parse(as(owner, 'select admin_pricing_config_get()')).delivery[0].basis === 'per_parcel');
+  // A country's own profit target replaces the global one for that country only.
+  as(owner, `select admin_pricing_config_save('{"targets":[{"country":"GB","min_margin_percent":90}]}')`);
+  assert.ok(margin(100, 1000).flags.includes('low_margin'));
+  as(owner, `select admin_pricing_config_save('{"targets":[{"country":"GB","min_margin_percent":""}]}')`);
+  assert.ok(!margin(100, 1000).flags.includes('low_margin'));
+  denied(admin, `select admin_pricing_config_save('{"targets":[]}')`); denied(null, 'select * from pricing_targets');
+});

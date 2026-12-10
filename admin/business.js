@@ -204,7 +204,7 @@ export default function businessScreens(ui) {
   }
 
   /* ---------- pricing, discounts and margins (owner sees costs; nothing here is public) ---------- */
-  const FLAGS = { loss: 'LOSS', low_margin: 'below target margin', no_cost_mapping: 'no cost line', no_cost_data: 'no cost data', no_fx_rate: 'no exchange rate', no_delivery_cost: 'no delivery cost', no_fee_config: 'no fee set', fee_unconfirmed: 'fee unconfirmed', mapping_provisional: 'mapping provisional' };
+  const FLAGS = { loss: 'LOSS', low_margin: 'below target margin', no_cost_mapping: 'no cost line', no_cost_data: 'no cost data', no_fx_rate: 'no exchange rate', no_delivery_cost: 'no delivery cost', no_fee_config: 'no fee set', fee_unconfirmed: 'fee unconfirmed', delivery_basis_unconfirmed: 'delivery basis not set (worst case used)', delivery_unconfirmed: 'delivery cost unconfirmed', mapping_provisional: 'mapping provisional' };
   async function pricing(country = '', onlyIssues = true) {
     const owner = can('owner');
     const [rules, cfg, report] = await Promise.all([call('qtyrules.list', { p_check: owner }), owner ? call('pricing.config') : null,
@@ -224,18 +224,20 @@ export default function businessScreens(ui) {
           field('Country', rc), field('Product code', rp), field('From', rmin), field('To', rmax), field('Discount %', rpct), h('div', { class: 'row' }, h('button', {}, 'Add draft rule'))))];
     if (owner) {
       const fee = input({ placeholder: 'GBP' }), pc = input({ placeholder: '2.9' }), fx = input({ placeholder: '30 (pence)' }), fxc = input({ placeholder: 'GBP' }), fxr = input({ placeholder: 'PKR per 1 unit' }),
-        dc = input({ placeholder: 'GB' }), da = input({ placeholder: 'minor units, e.g. 270' }), margin = input({ value: String(cfg.settings.min_margin_percent) }),
+        dc = input({ placeholder: 'GB' }), da = input({ placeholder: 'minor units, e.g. pence' }), db = select([['per_order', 'per order'], ['per_parcel', 'per parcel'], ['per_item', 'per item']]), dp = input({ type: 'number', min: 1, placeholder: 'items per parcel (per parcel only)' }), dk = input({ type: 'checkbox' }), tc = input({ maxlength: 2, placeholder: 'GB' }), tm = input({ placeholder: 'target margin %, empty = use global' }), margin = input({ value: String(cfg.settings.min_margin_percent) }),
         stack = select([['best_of', 'Customer gets the better of quantity discount or code'], ['refuse_code', 'Refuse codes when a quantity discount applies']]);
       stack.value = cfg.settings.discount_stacking;
       parts.push(
         section('Settings', h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { settings: { min_margin_percent: margin.value, discount_stacking: stack.value } } }); await pricing(country, onlyIssues); }, 'Saved.') },
           field('Minimum margin target (%)', margin), field('Discount stacking', stack), h('div', { class: 'row' }, h('button', {}, 'Save settings')))),
         section('Costs inputs', table(['Payment fee', 'Rate', 'Fixed', 'Confirmed'], cfg.fees.map((f) => [f.currency, `${f.percent}%`, String(f.fixed_minor), f.confirmed ? 'yes' : 'no'])),
-          table(['Currency', 'PKR per unit'], cfg.fx.map((f) => [f.currency, String(f.pkr_per_unit)])), table(['Country', 'Delivery cost (minor units)'], cfg.delivery.map((d) => [d.country, String(d.amount_minor)])),
+          table(['Currency', 'PKR per unit'], cfg.fx.map((f) => [f.currency, String(f.pkr_per_unit)])), table(['Country', 'Delivery cost (minor units)', 'Charged', 'Items per parcel', 'Confirmed'], cfg.delivery.map((d) => [d.country, String(d.amount_minor), d.basis ? words(d.basis) : 'not set', d.items_per_parcel ? String(d.items_per_parcel) : '—', d.confirmed ? 'yes' : 'no'])),
+          table(['Country', 'Own margin target'], cfg.targets.length ? cfg.targets.map((t) => [t.country, `${t.min_margin_percent}%`]) : [['all', 'global target']]),
           h('p', { class: 'muted' }, 'Prices in a currency with no exchange rate, fee or delivery cost cannot be assessed; they are flagged, never guessed.'),
           h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { fees: [{ currency: fee.value, percent: pc.value, fixed_minor: fx.value || 0, confirmed: true }] } }); await pricing(country, onlyIssues); }, 'Fee saved as confirmed.') }, field('Currency', fee), field('Fee %', pc), field('Fixed fee', fx), h('div', { class: 'row' }, h('button', {}, 'Save confirmed fee'))),
           h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { fx: [{ currency: fxc.value, pkr_per_unit: fxr.value, source: 'owner' }] } }); await pricing(country, onlyIssues); }, 'Saved.') }, field('Currency', fxc), field('PKR per unit', fxr), h('div', { class: 'row' }, h('button', {}, 'Save exchange rate'))),
-          h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { delivery: [{ country: dc.value, amount_minor: da.value, source: 'owner' }] } }); await pricing(country, onlyIssues); }, 'Saved.') }, field('Country', dc), field('Delivery cost', da), h('div', { class: 'row' }, h('button', {}, 'Save delivery cost')))),
+          h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { delivery: [{ country: dc.value, amount_minor: da.value, basis: db.value, items_per_parcel: dp.value, confirmed: dk.checked, source: 'owner' }] } }); await pricing(country, onlyIssues); }, 'Saved.') }, field('Country', dc), field('Delivery cost', da), field('Charged', db), field('Items per parcel', dp), h('label', {}, dk, ' confirmed'), h('div', { class: 'row' }, h('button', {}, 'Save delivery cost'))),
+          h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { targets: [{ country: tc.value, min_margin_percent: tm.value }] } }); await pricing(country, onlyIssues); }, 'Saved.') }, field('Country', tc), field('Margin target for this country', tm), h('div', { class: 'row' }, h('button', {}, 'Save country target')))),
         section('Reason for approving below target', reason),
         section('Profit check (private)', h('form', { class: 'row', onsubmit: act(async () => { await pricing(fc.value.toUpperCase(), only.checked); }) }, field('Country', fc), h('label', {}, only, ' only problems'), h('button', {}, 'Show')),
           report.length ? table(['SKU', 'Country', 'Tier', 'From qty', 'Price', 'State', 'Cost', 'Delivery', 'Payment fee', 'Profit', 'Margin', 'Suggested price', 'Notes'],
