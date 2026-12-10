@@ -213,3 +213,13 @@ Commit `792d869cd51a51c89557be1ecb1bb4da3c5bf19b` on `luxury-redesign-preview`; 
 - **Staging data:** official prices are imported as drafts only; 96 catalogue variants are mapped to cost lines provisionally (steel-grade and kit mappings still need owner confirmation); website prices were added as GB drafts for razors, the 8-piece kit and the texturiser. Nothing is approved or published.
 - **Pending (owner):** payment-fee rate, delivery-cost basis, margin target, exchange rates for USD/EUR/AUD, approval of discount rules, final price approval, Turnstile secret key in Cloudflare Preview variables.
 - **Next development action:** trade registration and authentication emails (evaluate the existing Resend integration for Supabase auth SMTP), then partner/academy workflows with commission and refund adjustment tests, OEM order management, warranty uploads, backups and restore drill, Blueprint compliance report.
+
+## 11 December 2026 — delivery basis and profit targets (migration 0018)
+
+Commit `30c15056416fd033c27bf2262bddf7d2722ca80b`; applied to staging; 58 database/API tests, unit tests, typecheck and browser E2E pass locally. `main` untouched.
+
+- Delivery cost can be charged per order, per parcel (with items per parcel) or per item, per destination country, and is never assumed. Until the owner sets and confirms the basis, margins use the dearest reading and are flagged.
+- Profit target can be set globally and per country. Exchange rates, payment fees and delivery costs are all editable in admin → Pricing.
+- All imported prices and both discount rules remain draft. Nothing was approved or published; original prices unchanged.
+- Not yet verified: the admin Pricing screen in the real dashboard (owner sign-in needed), authentication emails through an isolated mail provider, Turnstile enforcement (secret key still to be added to Cloudflare Preview variables), backup restore drill, phone layout.
+- Next development action: verify Pricing screen after owner sign-in; run trade registration, confirmation and password reset on staging once the staging mail sender is configured; then partner/commission/refund and OEM verification on staging.
