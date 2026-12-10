@@ -202,5 +202,46 @@ export default function businessScreens(ui) {
       section('Add a rule (saved as a draft)', h('form', { onsubmit: act(async () => { await call('tax.save', { p: { country: country.value, region: region.value, label: label.value, rate_percent: rate.value, registration_ref: ref.value } }); await tax(); }, 'Saved as a draft.') },
         field('Country code', country), field('Region', region), field('Label', label), field('Rate (%)', rate), field('Registration reference', ref), h('div', { class: 'row' }, h('button', {}, 'Save draft')))));
   }
-  return [['Customers', customers, SELL], ['Quotations', quotes, SELL], ['Wholesale', works, SELL], ['Partners', partners, ['owner', 'admin']], ['Returns', cases, SELL], ['Reports', reports, ['owner', 'admin']], ['Tax', tax, ['owner', 'admin']]];
+
+  /* ---------- pricing, discounts and margins (owner sees costs; nothing here is public) ---------- */
+  const FLAGS = { loss: 'LOSS', low_margin: 'below target margin', no_cost_mapping: 'no cost line', no_cost_data: 'no cost data', no_fx_rate: 'no exchange rate', no_delivery_cost: 'no delivery cost', no_fee_config: 'no fee set', fee_unconfirmed: 'fee unconfirmed', mapping_provisional: 'mapping provisional' };
+  async function pricing(country = '', onlyIssues = true) {
+    const owner = can('owner');
+    const [rules, cfg, report] = await Promise.all([call('qtyrules.list', { p_check: owner }), owner ? call('pricing.config') : null,
+      owner ? call('margins.report', { p_country: country || null, p_only_issues: onlyIssues, p_limit: 300, p_offset: 0 }) : []]);
+    const reason = input({ placeholder: 'reason, only if you approve below the margin target (min 10 characters)' });
+    const rc = input({ maxlength: 2, placeholder: 'all countries' }), rp = input({ placeholder: 'all products, or a product code' }), rmin = input({ type: 'number', min: 2, placeholder: 'from qty' }),
+      rmax = input({ type: 'number', placeholder: 'to qty (optional)' }), rpct = input({ placeholder: 'discount %' });
+    const fc = input({ value: country, maxlength: 2, placeholder: 'GB' }), only = input({ type: 'checkbox' });
+    only.checked = onlyIssues;
+    const cell = (r) => (r.assessable ? [m(r.cost_minor, r.currency, r.exponent), m(r.delivery_minor, r.currency, r.exponent), m(r.fee_minor, r.currency, r.exponent), m(r.profit_minor, r.currency, r.exponent), `${r.margin_percent}%`, m(r.suggested_minor, r.currency, r.exponent)] : ['—', '—', '—', '—', '—', '—']);
+    const parts = [h('h1', {}, 'Pricing and margins'),
+      section('Rules', h('p', { class: 'muted' }, 'Only one discount applies to a line: the better of the quantity discount and a code, never both (change this below). Quantity discounts here are public once approved. Larger quantity prices and wholesale prices stay private to approved trade accounts. Imported prices stay draft until you approve them. Nothing is approved automatically.')),
+      section('Quantity discounts (public retail)', rules.length ? table(['Country', 'Product', 'Quantity', 'Discount', 'State', owner ? 'Below target margin' : '', ''], rules.map((r) => [r.country ?? 'all', r.product_code ?? 'all products', `${r.min_qty}${r.max_qty ? '–' + r.max_qty : '+'}`, `${r.percent}%`, tag(r.state), r.margin_issues ?? '',
+        owner ? h('span', {}, r.state === 'draft' ? button('Approve', act(async () => { await call('qtyrules.approve', { p_id: r.id, p_override_reason: reason.value || null }); await pricing(country, onlyIssues); }, 'Approved.', `Make this ${r.percent}% discount live for customers?`), true) : '',
+          button('Retire', act(async () => { await call('qtyrules.retire', { p_id: r.id }); await pricing(country, onlyIssues); }, 'Retired.', 'Stop using this rule?'), true)) : ''])) : empty('No rules: no quantity discount is given.'),
+        h('form', { onsubmit: act(async () => { await call('qtyrules.save', { p: { country: rc.value, product_code: rp.value, min_qty: rmin.value, max_qty: rmax.value, percent: rpct.value } }); await pricing(country, onlyIssues); }, 'Saved as a draft.') },
+          field('Country', rc), field('Product code', rp), field('From', rmin), field('To', rmax), field('Discount %', rpct), h('div', { class: 'row' }, h('button', {}, 'Add draft rule'))))];
+    if (owner) {
+      const fee = input({ placeholder: 'GBP' }), pc = input({ placeholder: '2.9' }), fx = input({ placeholder: '30 (pence)' }), fxc = input({ placeholder: 'GBP' }), fxr = input({ placeholder: 'PKR per 1 unit' }),
+        dc = input({ placeholder: 'GB' }), da = input({ placeholder: 'minor units, e.g. 270' }), margin = input({ value: String(cfg.settings.min_margin_percent) }),
+        stack = select([['best_of', 'Customer gets the better of quantity discount or code'], ['refuse_code', 'Refuse codes when a quantity discount applies']]);
+      stack.value = cfg.settings.discount_stacking;
+      parts.push(
+        section('Settings', h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { settings: { min_margin_percent: margin.value, discount_stacking: stack.value } } }); await pricing(country, onlyIssues); }, 'Saved.') },
+          field('Minimum margin target (%)', margin), field('Discount stacking', stack), h('div', { class: 'row' }, h('button', {}, 'Save settings')))),
+        section('Costs inputs', table(['Payment fee', 'Rate', 'Fixed', 'Confirmed'], cfg.fees.map((f) => [f.currency, `${f.percent}%`, String(f.fixed_minor), f.confirmed ? 'yes' : 'no'])),
+          table(['Currency', 'PKR per unit'], cfg.fx.map((f) => [f.currency, String(f.pkr_per_unit)])), table(['Country', 'Delivery cost (minor units)'], cfg.delivery.map((d) => [d.country, String(d.amount_minor)])),
+          h('p', { class: 'muted' }, 'Prices in a currency with no exchange rate, fee or delivery cost cannot be assessed; they are flagged, never guessed.'),
+          h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { fees: [{ currency: fee.value, percent: pc.value, fixed_minor: fx.value || 0, confirmed: true }] } }); await pricing(country, onlyIssues); }, 'Fee saved as confirmed.') }, field('Currency', fee), field('Fee %', pc), field('Fixed fee', fx), h('div', { class: 'row' }, h('button', {}, 'Save confirmed fee'))),
+          h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { fx: [{ currency: fxc.value, pkr_per_unit: fxr.value, source: 'owner' }] } }); await pricing(country, onlyIssues); }, 'Saved.') }, field('Currency', fxc), field('PKR per unit', fxr), h('div', { class: 'row' }, h('button', {}, 'Save exchange rate'))),
+          h('form', { onsubmit: act(async () => { await call('pricing.config.save', { p: { delivery: [{ country: dc.value, amount_minor: da.value, source: 'owner' }] } }); await pricing(country, onlyIssues); }, 'Saved.') }, field('Country', dc), field('Delivery cost', da), h('div', { class: 'row' }, h('button', {}, 'Save delivery cost')))),
+        section('Reason for approving below target', reason),
+        section('Profit check (private)', h('form', { class: 'row', onsubmit: act(async () => { await pricing(fc.value.toUpperCase(), only.checked); }) }, field('Country', fc), h('label', {}, only, ' only problems'), h('button', {}, 'Show')),
+          report.length ? table(['SKU', 'Country', 'Tier', 'From qty', 'Price', 'State', 'Cost', 'Delivery', 'Payment fee', 'Profit', 'Margin', 'Suggested price', 'Notes'],
+            report.map((r) => [r.sku, r.country, r.tier, String(r.min_qty), m(r.amount_minor, r.currency, r.exponent), tag(r.state), ...cell(r), (r.flags ?? []).map((f) => FLAGS[f] ?? f).join(', ')])) : empty('Nothing to show for these filters.')));
+    }
+    draw(...parts);
+  }
+  return [['Customers', customers, SELL], ['Quotations', quotes, SELL], ['Wholesale', works, SELL], ['Partners', partners, ['owner', 'admin']], ['Returns', cases, SELL], ['Reports', reports, ['owner', 'admin']], ['Tax', tax, ['owner', 'admin']], ['Pricing', pricing, ['owner', 'admin']]];
 }
