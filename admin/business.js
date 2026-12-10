@@ -190,5 +190,17 @@ export default function businessScreens(ui) {
   }
 
   const SELL = ['owner', 'admin', 'staff_orders'];
-  return [['Customers', customers, SELL], ['Quotations', quotes, SELL], ['Wholesale', works, SELL], ['Partners', partners, ['owner', 'admin']], ['Returns', cases, SELL], ['Reports', reports, ['owner', 'admin']]];
+  async function tax() {
+    const rules = await call('tax.list');
+    const country = input({ maxlength: 2, placeholder: 'GB' }), region = input({ placeholder: 'optional, e.g. CA' }), label = input({ placeholder: 'VAT' }),
+      rate = input({ placeholder: 'rate from your accountant, e.g. 20' }), ref = input({ placeholder: 'registration number (optional)' });
+    draw(h('h1', {}, 'Tax'),
+      section('How it works', h('p', { class: 'muted' }, 'No tax rates are built in. Nothing is recorded as tax until you add a rate confirmed by your accountant and approve it. Prices are treated as tax-inclusive, and each new order records the tax part of its total. Approved rules cannot be edited: retire one and add a new rule.')),
+      section('Rules', rules.length ? table(['Country', 'Region', 'Label', 'Rate', 'Registration', 'State', ''], rules.map((r) => [r.country, r.region ?? 'whole country', r.label, `${r.rate_bp / 100}%`, r.registration_ref ?? '', tag(r.state),
+        r.state === 'draft' ? button('Approve', act(async () => { await call('tax.state', { p_id: r.id, p_state: 'approved' }); await tax(); }, 'Approved.', `Apply ${r.label} ${r.rate_bp / 100}% to new ${r.country} orders?`), true)
+          : r.state === 'approved' ? button('Retire', act(async () => { await call('tax.state', { p_id: r.id, p_state: 'retired' }); await tax(); }, 'Retired.', 'Stop applying this rule to new orders?'), true) : ''])) : empty('No tax rules. Orders record no tax.')),
+      section('Add a rule (saved as a draft)', h('form', { onsubmit: act(async () => { await call('tax.save', { p: { country: country.value, region: region.value, label: label.value, rate_percent: rate.value, registration_ref: ref.value } }); await tax(); }, 'Saved as a draft.') },
+        field('Country code', country), field('Region', region), field('Label', label), field('Rate (%)', rate), field('Registration reference', ref), h('div', { class: 'row' }, h('button', {}, 'Save draft')))));
+  }
+  return [['Customers', customers, SELL], ['Quotations', quotes, SELL], ['Wholesale', works, SELL], ['Partners', partners, ['owner', 'admin']], ['Returns', cases, SELL], ['Reports', reports, ['owner', 'admin']], ['Tax', tax, ['owner', 'admin']]];
 }

@@ -1,5 +1,21 @@
 # Splendid Beauty — development checkpoint
 
+## 10 December 2026 — tax, bot protection, session refresh, PNG quotations
+Branch: `luxury-redesign-preview` only. `main` and the live site not modified.
+
+Implemented (local tests with stand-ins only): migration `0014` tax rules (no built-in rates; owner enters a
+rate from his accountant, approves it; tax-inclusive only; each new order records its tax part; admin Tax tab);
+Cloudflare Turnstile check on public forms, trade register/login/forgot and admin sign-in (off until
+`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` are set; health reports it); trade session refresh with rotating
+refresh cookie; PNG pictures in quotation PDFs (WebP is not embedded).
+
+NOT done: anything on real staging. Chrome was not connected, so Supabase/Cloudflare could not be used: keys,
+redeploy, live connectivity, admin login with 2FA, catalogue import, module tests on staging, migrations
+`0013` and `0014` on staging, email confirmation/reset checks, backup and restore checks, Turnstile keys.
+Not production-ready.
+
+---
+
 ## 9 December 2026 — staging set-up
 Branch: `luxury-redesign-preview` only. `main` and the live site not modified.
 

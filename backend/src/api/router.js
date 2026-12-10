@@ -10,6 +10,7 @@ import { storefrontRoute, checkoutRoute, webhookRoute } from './shop.js';
 import { merchantFeed } from './feed.js';
 import { limit } from '../limits.js';
 import { sha256 } from '../hash.js';
+import { verifyTurnstile } from '../turnstile.js';
 import { serverSecret } from '../server-secret.js';
 
 /**
@@ -31,13 +32,14 @@ export async function handle(request, env, deps = {}) {
     });
     const ctx = {
       env, db, fetcher, loadImage,
+      bot: (/** @type {any} */ body) => verifyTurnstile(env, fetcher, body?.turnstile_token, request),
       limit: (/** @type {string} */ name, /** @type {string|undefined} */ subject = undefined) => limit({ db, env, request }, name, subject),
       dispatch: () => dispatchOutbox(db, env, fetcher, 10, loadImage).catch(() => console.error('outbox dispatch failed')),
       after: (/** @type {Promise<any>} */ p) => { if (deps.waitUntil) deps.waitUntil(p); }
     };
     const [area, ...rest] = path.split('/');
     const action = rest.join('/');
-    if (area === 'auth') return await authRoute(action, request, db, ctx.limit);
+    if (area === 'auth') return await authRoute(action, request, db, ctx.limit, ctx.bot);
     if (area === 'admin') {
       const response = await adminRoute(action, request, db, ctx.limit, loadImage);
       if (response.ok && SENDS.has(action)) ctx.after(ctx.dispatch());

@@ -64,6 +64,7 @@ export function localGateway(db) {
   const claimsOf = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url'));
   const factors = new Map(); // user id -> factor
 
+  const validRefresh = new Set(); let refreshCount = 0;
   const files = new Map(); // stored path -> bytes
   return {
     factors,
@@ -97,11 +98,18 @@ export function localGateway(db) {
         registered.set(o.body.email, { id, password: o.body.password });
         return ok({ user: { id } });
       }
+      if (path.startsWith('token') && o.body.refresh_token) {
+        const id = /^refresh-([0-9a-f-]{36})-(\d+)$/.exec(o.body.refresh_token);
+        if (!id || !validRefresh.delete(o.body.refresh_token)) return no(400);
+        const next = `refresh-${id[1]}-${++refreshCount}`; validRefresh.add(next);
+        return ok({ access_token: token(id[1], 'aal1'), expires_in: 3600, refresh_token: next });
+      }
       if (path.startsWith('token')) {
         const u = USERS[o.body.email] ?? registered.get(o.body.email);
         if (!u || o.body.password !== (u.password ?? PASSWORD)) return no();
         const f = factors.get(u.id);
-        return ok({ access_token: token(u.id, 'aal1'), expires_in: 3600, user: { factors: f ? [f] : [] } });
+        const first = `refresh-${u.id}-${++refreshCount}`; validRefresh.add(first);
+        return ok({ access_token: token(u.id, 'aal1'), expires_in: 3600, refresh_token: first, user: { factors: f ? [f] : [] } });
       }
       if (path.startsWith('logout')) return ok({});
       const sub = claimsOf(o.token).sub;

@@ -13,11 +13,11 @@ export async function quotationPdf(q, loadImage = async () => null) {
   const cache = new Map();
   for (const line of q.lines.slice(0, 40)) {
     const path = String(line.image_path ?? '');
-    if (!/\.jpe?g$/i.test(path) || cache.has(path)) continue;
+    if (!/\.(jpe?g|png)$/i.test(path) || cache.has(path)) continue;
     let name = null;
     try {
       const bytes = await loadImage(path);
-      if (bytes && bytes.length <= MAX_IMAGE) name = doc.jpeg(bytes);
+      if (bytes && bytes.length <= MAX_IMAGE) name = bytes[0] === 0x89 ? await doc.png(bytes) : doc.jpeg(bytes);
     } catch { /* a missing picture never blocks a quotation */ }
     cache.set(path, name);
   }

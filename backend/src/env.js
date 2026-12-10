@@ -19,6 +19,8 @@ export const ENV_VARS = [
   { name: 'RESEND_API_KEY', required: false, secret: true, note: 'only needed when NOTIFY_MODE=send' },
   { name: 'SITE_URL', required: false, secret: false, note: 'address used in email links; defaults to the live domain' },
   { name: 'OUTBOX_CRON_SECRET', required: false, secret: true, note: 'optional; the database generates one. Protects the retry endpoint' },
+  { name: 'TURNSTILE_SITE_KEY', required: false, secret: false, note: 'Cloudflare Turnstile site key (public)' },
+  { name: 'TURNSTILE_SECRET_KEY', required: false, secret: true, note: 'Cloudflare Turnstile secret key; turns on the bot check' },
   { name: 'COUNTRY_PAGES', required: false, secret: false, note: 'on = serve /us/products/... on the real shop host (previews always do)' }
 ];
 
@@ -50,6 +52,7 @@ export function checkEnv(env) {
     errors,
     checks: {
       database: url && v('SUPABASE_PUBLISHABLE_KEY') && v('SUPABASE_SECRET_KEY') ? 'configured' : 'not_configured',
+      bot_protection: v('TURNSTILE_SITE_KEY') && v('TURNSTILE_SECRET_KEY') ? 'configured' : 'not_configured',
       payments: v('PAYPAL_CLIENT_ID') && v('PAYPAL_CLIENT_SECRET') ? 'configured' : 'not_configured'
     }
   };

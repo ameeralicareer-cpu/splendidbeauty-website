@@ -4,11 +4,15 @@ import { pdfResponse } from './admin.js';
 import { quotationPdf } from '../quotation-pdf.js';
 
 export const TRADE_SESSION = '__Host-sb_trade';
+export const TRADE_REFRESH = '__Host-sb_trade_r';
+const refreshCookie = (/** @type {string} */ v, /** @type {number} */ age) => `${TRADE_REFRESH}=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+/** @param {Response} res @param {string[]} cookies */
+const withCookies = (res, cookies) => { for (const c of cookies) res.headers.append('Set-Cookie', c); return res; };
 const setCookie = (/** @type {string} */ v, /** @type {number} */ age) => `${TRADE_SESSION}=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (/** @type {unknown} */ v, /** @type {number} */ max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-/** @param {string} action @param {Request} request @param {{db: any, limit: (name: string, subject?: string) => Promise<void>, after: (p: Promise<any>) => void, dispatch: () => Promise<any>, loadImage: (path: string) => Promise<Uint8Array|null>}} ctx */
+/** @param {string} action @param {Request} request @param {{db: any, bot: (body: any) => Promise<void>, limit: (name: string, subject?: string) => Promise<void>, after: (p: Promise<any>) => void, dispatch: () => Promise<any>, loadImage: (path: string) => Promise<Uint8Array|null>}} ctx */
 export async function tradeRoute(action, request, ctx) {
   const { db } = ctx;
   const url = new URL(request.url);
@@ -34,6 +38,7 @@ export async function tradeRoute(action, request, ctx) {
   const body = await readJson(request, 30_000);
 
   if (action === 'register') {
+    await ctx.bot(body);
     await ctx.limit('register');
     const password = String(body.password ?? '');
     if (password.length < 12 || password.length > 100) throw new ApiError(400, 'weak_password');
@@ -44,6 +49,7 @@ export async function tradeRoute(action, request, ctx) {
     return json({ ok: true });
   }
   if (action === 'forgot') {
+    await ctx.bot(body);
     await ctx.limit('forgot');
     await ctx.limit('forgot-email', text(body.email, 200));
     const r = await db.auth('recover', { body: { email: text(body.email, 200) } });
@@ -61,17 +67,30 @@ export async function tradeRoute(action, request, ctx) {
     return json({ ok: true });
   }
   if (action === 'login') {
+    await ctx.bot(body);
     await ctx.limit('login');
     await ctx.limit('login-email', String(body.email ?? ''));
     const r = await db.auth('token?grant_type=password', { body: { email: String(body.email ?? ''), password: String(body.password ?? '') } });
     if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
     if (!r.ok || !r.data?.access_token) throw new ApiError(401, 'wrong_email_or_password');
-    return json({ ok: true }, 200, { 'Set-Cookie': setCookie(r.data.access_token, Math.min(r.data.expires_in ?? 600, 3600)) });
+    return withCookies(json({ ok: true }), [setCookie(r.data.access_token, Math.min(r.data.expires_in ?? 600, 3600)),
+      ...(r.data.refresh_token ? [refreshCookie(r.data.refresh_token, 30 * 86400)] : [])]);
+  }
+  if (action === 'refresh') {
+    // Swaps the long-lived refresh cookie for a new access token. Supabase rotates the refresh token on every use.
+    await ctx.limit('refresh');
+    const old = cookie(request, TRADE_REFRESH);
+    if (!old) throw new ApiError(401, 'sign_in_required');
+    const r = await db.auth('token?grant_type=refresh_token', { body: { refresh_token: old } });
+    if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
+    if (!r.ok || !r.data?.access_token) return withCookies(json({ error: 'sign_in_required' }, 401), [setCookie('', 0), refreshCookie('', 0)]);
+    return withCookies(json({ ok: true }), [setCookie(r.data.access_token, Math.min(r.data.expires_in ?? 600, 3600)),
+      ...(r.data.refresh_token ? [refreshCookie(r.data.refresh_token, 30 * 86400)] : [])]);
   }
   if (action === 'logout') {
     const token = cookie(request, TRADE_SESSION);
     if (token) await db.auth('logout?scope=local', { token }).catch(() => {});
-    return json({ ok: true }, 200, { 'Set-Cookie': setCookie('', 0) });
+    return withCookies(json({ ok: true }), [setCookie('', 0), refreshCookie('', 0)]);
   }
   const token = session();
   let result;

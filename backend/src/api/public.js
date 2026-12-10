@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const page = (/** @type {string} */ body) => new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Email preferences</title><body style="font:16px system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem">${body}</body></html>`,
   { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" } });
 
-/** @param {string} action @param {Request} request @param {{db: any, env: any, limit: (name: string, subject?: string) => Promise<void>, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
+/** @param {string} action @param {Request} request @param {{db: any, env: any, bot: (body: any) => Promise<void>, limit: (name: string, subject?: string) => Promise<void>, after: (p: Promise<any>) => void, dispatch: () => Promise<any>}} ctx */
 export async function publicRoute(action, request, ctx) {
   if (action === 'unsubscribe') {
     const token = new URL(request.url).searchParams.get('token') ?? '';
@@ -23,11 +23,13 @@ export async function publicRoute(action, request, ctx) {
     await ctx.db.asServer('unsubscribe', { p_token: token });
     return page('<h1>Done</h1><p>You will not receive further marketing emails from Splendid Beauty. Messages about your orders are still sent.</p>');
   }
+  if (action === 'config' && request.method === 'GET') return json({ turnstile_site_key: String(ctx.env.TURNSTILE_SECRET_KEY ? ctx.env.TURNSTILE_SITE_KEY ?? '' : '') });
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);
   if (action === 'case-photo') return casePhoto(request, ctx);
   const body = await readJson(request, 30_000);
   if (body.website_url) return json({ ok: true }); // a hidden field only automated spam fills in
+  await ctx.bot(body);
 
   if (action === 'enquiry') {
     await ctx.limit('enquiry');

@@ -1,4 +1,5 @@
 // Customer forms and the trade account. Prices and decisions come from the server; this only shows and sends.
+import { botCheck, botToken, NEEDS_BOT } from '/portal/bot.js';
 const view = document.getElementById('view'), msg = document.getElementById('msg');
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -15,11 +16,13 @@ const WORDS = { bad_email: 'Please check the email address.', bad_request: 'Plea
   not_found: 'We could not match that order number and email address.', weak_password: 'Use at least 12 characters for the password.', wrong_email_or_password: 'Wrong email or password.',
   already_applied: 'You have already applied.', bad_items: 'Enter a quantity for at least one item.', country_not_supported: 'Online trade pricing is not available for that country yet.',
   quotation_not_open: 'That quotation is no longer open.', quotation_expired: 'That quotation has expired.', database_not_configured: 'This test site is not connected yet.',
-  too_large: 'That file is larger than 5 MB.', not_an_image: 'Please choose a JPG, PNG or WebP photograph.', too_many_images: 'Four photographs have already been received.',
+  bot_check_failed: 'Please complete the security check and try again.', too_large: 'That file is larger than 5 MB.', not_an_image: 'Please choose a JPG, PNG or WebP photograph.', too_many_images: 'Four photographs have already been received.',
   upload_expired: 'The upload time has passed. Send the request again to add photographs.', reset_failed: 'The password could not be changed. Ask for a new reset link.' };
 const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; if (text) msg.scrollIntoView({ block: 'nearest' }); };
-async function api(path, body) {
+async function api(path, body, retried = false) {
+  if (body !== undefined && NEEDS_BOT.has(path)) body = { ...body, turnstile_token: botToken() };
   const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (res.status === 401 && path.startsWith('trade/') && path !== 'trade/login' && path !== 'trade/refresh' && !retried && (await fetch('/api/v1/trade/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).ok) return api(path, body === undefined ? undefined : { ...body }, true);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error(WORDS[data.error] ?? 'Something went wrong. Please try again.'); e.status = res.status; throw e; }
   return data;
@@ -148,4 +151,4 @@ function tradeStart() {
 }
 
 const PAGES = { enquire, service, trade: tradeStart };
-Promise.resolve(PAGES[document.body.dataset.page]()).catch((e) => say(e.message, true));
+Promise.resolve(botCheck(document.querySelector('main')).then(() => PAGES[document.body.dataset.page]())).catch((e) => say(e.message, true));

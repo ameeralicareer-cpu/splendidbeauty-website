@@ -43,10 +43,63 @@ export function jpegInfo(b) {
   return null;
 }
 
+const pipe = async (/** @type {Uint8Array} */ bytes, /** @type {any} */ stream) => new Uint8Array(await new Response(new Blob([/** @type {BlobPart} */ (bytes)]).stream().pipeThrough(stream)).arrayBuffer());
+
+/** Decodes an 8-bit, non-interlaced PNG to flattened RGB (transparency is placed on white), or null.
+ *  @param {Uint8Array} b @returns {Promise<{width: number, height: number, rgb: Uint8Array} | null>} */
+export async function decodePng(b) {
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (b.length < 33 || !sig.every((x, i) => b[i] === x)) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let width = 0, height = 0, depth = 0, type = -1, interlace = 0, i = 8;
+  /** @type {Uint8Array[]} */ const idat = [];
+  /** @type {Uint8Array|null} */ let palette = null, trns = null;
+  while (i + 12 <= b.length) {
+    const len = dv.getUint32(i), name = String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]), data = b.subarray(i + 8, i + 8 + len);
+    if (name === 'IHDR') { width = dv.getUint32(i + 8); height = dv.getUint32(i + 12); depth = b[i + 16]; type = b[i + 17]; interlace = b[i + 20]; }
+    else if (name === 'PLTE') palette = data;
+    else if (name === 'tRNS') trns = data;
+    else if (name === 'IDAT') idat.push(data);
+    else if (name === 'IEND') break;
+    i += 12 + len;
+  }
+  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[/** @type {0|2|3|4|6} */ (type)];
+  if (!channels || depth !== 8 || interlace !== 0 || !width || !height || width * height > 16_000_000 || !idat.length || (type === 3 && !palette)) return null;
+  const joined = new Uint8Array(idat.reduce((n, c) => n + c.length, 0));
+  idat.reduce((at, c) => (joined.set(c, at), at + c.length), 0);
+  const raw = await pipe(joined, new DecompressionStream('deflate'));
+  const stride = width * channels;
+  if (raw.length < (stride + 1) * height) return null;
+  const px = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y++) {
+    const f = raw[y * (stride + 1)], line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? px[y * stride + x - channels] : 0, up = y ? px[(y - 1) * stride + x] : 0, c = x >= channels && y ? px[(y - 1) * stride + x - channels] : 0;
+      let v = line[x];
+      if (f === 1) v += a; else if (f === 2) v += up; else if (f === 3) v += (a + up) >> 1;
+      else if (f === 4) { const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c; }
+      else if (f !== 0) return null;
+      px[y * stride + x] = v & 255;
+    }
+  }
+  const rgb = new Uint8Array(width * height * 3);
+  const over = (/** @type {number} */ c, /** @type {number} */ a) => Math.round((c * a + 255 * (255 - a)) / 255);
+  for (let n = 0; n < width * height; n++) {
+    let r, g, bl, al = 255;
+    if (type === 0) { r = g = bl = px[n]; if (trns && trns.length >= 2 && px[n] === trns[1]) al = 0; }
+    else if (type === 2) { r = px[n * 3]; g = px[n * 3 + 1]; bl = px[n * 3 + 2]; }
+    else if (type === 3) { const k = px[n]; r = palette?.[k * 3] ?? 0; g = palette?.[k * 3 + 1] ?? 0; bl = palette?.[k * 3 + 2] ?? 0; al = trns?.[k] ?? 255; }
+    else if (type === 4) { r = g = bl = px[n * 2]; al = px[n * 2 + 1]; }
+    else { r = px[n * 4]; g = px[n * 4 + 1]; bl = px[n * 4 + 2]; al = px[n * 4 + 3]; }
+    rgb[n * 3] = over(r, al); rgb[n * 3 + 1] = over(g, al); rgb[n * 3 + 2] = over(bl, al);
+  }
+  return { width, height, rgb };
+}
+
 export function pdfDocument() {
   /** @type {{ops: string[], images: Set<string>}[]} */
   const pages = [];
-  /** @type {{name: string, bytes: Uint8Array, info: {width: number, height: number, channels: number}}[]} */
+  /** @type {{name: string, bytes: Uint8Array, info: {width: number, height: number, channels: number}, flate?: boolean}[]} */
   const images = [];
   const page = () => pages[pages.length - 1];
   const api = {
@@ -68,6 +121,15 @@ export function pdfDocument() {
       if (!info) return null;
       const name = 'Im' + (images.length + 1);
       images.push({ name, bytes, info });
+      return name;
+    },
+    /** PNG pictures (any 8-bit colour type, with or without transparency). Null when it cannot be read.
+     *  @param {Uint8Array} bytes */
+    async png(bytes) {
+      const d = await decodePng(bytes);
+      if (!d) return null;
+      const name = 'Im' + (images.length + 1);
+      images.push({ name, bytes: await pipe(d.rgb, new CompressionStream('deflate')), info: { width: d.width, height: d.height, channels: 3 }, flate: true });
       return name;
     },
     /** Fits the picture inside a square. @param {string} name @param {number} x @param {number} y @param {number} side */
@@ -99,7 +161,7 @@ export function pdfDocument() {
       object(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
       object(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
       images.forEach((im, i) => object(firstImage + i,
-        `<< /Type /XObject /Subtype /Image /Width ${im.info.width} /Height ${im.info.height} /ColorSpace /${im.info.channels === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.bytes.length} >>`, im.bytes));
+        `<< /Type /XObject /Subtype /Image /Width ${im.info.width} /Height ${im.info.height} /ColorSpace /${im.info.channels === 1 ? 'DeviceGray' : 'DeviceRGB'} /BitsPerComponent 8 /Filter /${im.flate ? 'FlateDecode' : 'DCTDecode'} /Length ${im.bytes.length} >>`, im.bytes));
       pages.forEach((p, i) => {
         const used = images.map((im, n) => (p.images.has(im.name) ? `/${im.name} ${firstImage + n} 0 R` : '')).join(' ');
         object(firstPage + i * 2, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${used} >> >> /Contents ${firstPage + i * 2 + 1} 0 R >>`);

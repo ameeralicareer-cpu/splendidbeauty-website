@@ -342,9 +342,76 @@ test('analytics reports each currency separately, with stock, conversion and par
   assert.ok(a.partners.length >= 2);
 });
 
+const jar = (res) => Object.fromEntries(res.headers.getSetCookie().map((c) => c.split(';')[0].split('=')));
+const asCookies = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => k + '=' + v).join('; ');
+
+test('trade sessions refresh quietly; a used refresh token is dead; logout clears both cookies', async () => {
+  await api('trade/register', { body: { email: 'refresher@example.test', password: 'long-enough-password' } });
+  const login = await api('trade/login', { body: { email: 'refresher@example.test', password: 'long-enough-password' } });
+  assert.equal(login.status, 200);
+  const first = jar(login);
+  assert.ok(first['__Host-sb_trade'] && first['__Host-sb_trade_r']);
+  for (const c of login.headers.getSetCookie()) assert.match(c, /HttpOnly; Secure; SameSite=Strict/);
+  assert.equal((await api('trade/me', { cookie: asCookies({ '__Host-sb_trade_r': first['__Host-sb_trade_r'] }) })).status, 401, 'the refresh cookie alone is not a session');
+  const again = await api('trade/refresh', { method: 'POST', body: {}, cookie: asCookies({ '__Host-sb_trade_r': first['__Host-sb_trade_r'] }) });
+  assert.equal(again.status, 200, again.text);
+  const second = jar(again);
+  assert.notEqual(second['__Host-sb_trade_r'], first['__Host-sb_trade_r'], 'the refresh token rotates');
+  assert.equal((await api('trade/me', { cookie: asCookies({ '__Host-sb_trade': second['__Host-sb_trade'] }) })).status, 200);
+  const replay = await api('trade/refresh', { method: 'POST', body: {}, cookie: asCookies({ '__Host-sb_trade_r': first['__Host-sb_trade_r'] }) });
+  assert.equal(replay.status, 401, 'an old refresh token is refused');
+  assert.ok(replay.headers.getSetCookie().every((c) => /Max-Age=0/.test(c)), 'and the cookies are cleared');
+  assert.equal((await api('trade/refresh', { method: 'POST', body: {} })).status, 401);
+  assert.equal((await api('trade/refresh', { method: 'POST', body: {}, origin: 'https://evil.test', cookie: asCookies(second) })).status, 403);
+  const out = await api('trade/logout', { body: {}, cookie: asCookies(second) });
+  assert.ok(out.headers.getSetCookie().length === 2 && out.headers.getSetCookie().every((c) => /Max-Age=0/.test(c)));
+});
+
+test('Turnstile: off without a secret key; with one, forms and sign-in need a valid token', async () => {
+  const siteverify = [];
+  const fetcher = async (url, init) => {
+    if (String(url).startsWith('https://challenges.cloudflare.com/turnstile/v0/siteverify')) { siteverify.push(init.body.get('response')); return Response.json({ success: init.body.get('response') === 'good-token' }); }
+    return paypal.fetch(url, init);
+  };
+  const on = { ...testEnv, TURNSTILE_SECRET_KEY: 'test-secret', TURNSTILE_SITE_KEY: 'test-site' };
+  const call = (env, path, body, method = 'POST') => { sql(DB, 'delete from app.rate_limits'); return handle(new Request(ORIGIN + '/api/v1/' + path, { method, headers: { 'Content-Type': 'application/json', Origin: ORIGIN }, body: method === 'GET' ? undefined : JSON.stringify(body) }), env, { db, fetcher, waitUntil: () => {} }); };
+  const enquiry = { kind: 'general', name: 'A Person', email: 'person@example.test', message: 'Hello' };
+  assert.equal((await call(testEnv, 'public/enquiry', enquiry)).status, 200, 'off: nothing changes');
+  assert.deepEqual(await (await call(testEnv, 'public/config', null, 'GET')).json(), { turnstile_site_key: '' });
+  assert.deepEqual(await (await call(on, 'public/config', null, 'GET')).json(), { turnstile_site_key: 'test-site' });
+  for (const [path, body] of [['public/enquiry', enquiry], ['public/case', { kind: 'return', order_number: 'SB-1', email: 'a@example.test', reason: 'reason' }], ['public/back-in-stock', { email: 'a@example.test', sku: 'SB-TEST-001-A' }],
+    ['trade/register', { email: 'bot@example.test', password: 'long-enough-password' }], ['trade/login', { email: 'a@example.test', password: 'x' }], ['trade/forgot', { email: 'a@example.test' }], ['auth/login', { email: 'a@example.test', password: 'x' }]]) {
+    const missing = await call(on, path, body), wrong = await call(on, path, { ...body, turnstile_token: 'bad-token' });
+    assert.equal(missing.status, 403, path); assert.equal((await missing.json()).error, 'bot_check_failed');
+    assert.equal(wrong.status, 403, path);
+    assert.notEqual((await call(on, path, { ...body, turnstile_token: 'good-token' })).status, 403, path + ' passes the bot check');
+  }
+  assert.equal(sql(DB, "select count(*) from auth.users where email = 'bot@example.test'"), '1', 'only the verified sign-up was created');
+  assert.ok(siteverify.includes('good-token'));
+});
+
+test('tax: no built-in rates; only an approved owner rule is recorded on new orders', async () => {
+  const before = await retail({ email: 'tax0@example.test' });
+  assert.equal(sql(DB, `select tax_minor || '|' || coalesce(tax_label, '-') from orders where number = '${before.number}'`), '0|-', 'nothing is taxed by default');
+  assert.equal(sql(DB, 'select count(*) from tax_rules'), '0');
+  await refused(staff, 'tax.save', { p: { country: 'GB', label: 'VAT', rate_percent: '20' } }, 'not_authorised');
+  await refused(owner, 'tax.save', { p: { country: 'GB', label: 'VAT', rate_percent: '20', prices_include_tax: false } }, 'exclusive_tax_not_supported');
+  await refused(owner, 'tax.save', { p: { country: 'GB', label: 'VAT', rate_percent: 'abc' } }, 'bad_request');
+  const id = await ok(owner, 'tax.save', { p: { country: 'GB', label: 'Test tax', rate_percent: '20', registration_ref: 'TEST-REF' } });
+  assert.equal(sql(DB, `select tax_minor from orders where number = '${(await retail({ email: 'tax1@example.test' })).number}'`), '0', 'a draft rule is ignored');
+  await refused(staff, 'tax.state', { p_id: id, p_state: 'approved' }, 'not_authorised');
+  await ok(owner, 'tax.state', { p_id: id, p_state: 'approved' });
+  await refused(owner, 'tax.save', { p: { id, country: 'GB', label: 'Changed', rate_percent: '5' } }, 'tax_rule_locked');
+  const sale = await retail({ email: 'tax2@example.test' });
+  assert.equal(sql(DB, `select round(total_minor::numeric * 2000 / 12000) = tax_minor and tax_minor > 0 and tax_rate_bp = 2000 from orders where number = '${sale.number}'`), 't', 'tax part of an inclusive total');
+  assert.equal(sql(DB, `select total_minor from orders where number = '${sale.number}'`), sql(DB, `select total_minor from orders where number = '${before.number}'`), 'the price the customer pays does not change');
+  await ok(owner, 'tax.state', { p_id: id, p_state: 'retired' });
+  assert.equal(sql(DB, `select tax_minor from orders where number = '${(await retail({ email: 'tax3@example.test' })).number}'`), '0');
+});
+
 test('every new admin function refuses a signed-in customer and staff without two-step verification', async () => {
   const functions = sql(DB, `select p.proname || '|' || coalesce((select string_agg(n, ',') from unnest(p.proargnames[1:p.pronargs]) n), '')
-    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^admin_(crm|quote|trade|business|follow|enquiry|review|partner|referral|discount|commission|payout|case|analytics|low|mail)'`).split('\n');
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ '^admin_(crm|quote|trade|business|follow|enquiry|review|partner|referral|discount|commission|payout|case|analytics|low|mail|tax)'`).split('\n');
   assert.ok(functions.length >= 30, String(functions.length));
   const token = (id, aal) => `t.${Buffer.from(JSON.stringify({ sub: id, aal })).toString('base64url')}.x`;
   for (const t of [token(USERS['visitor@example.test'].id, 'aal2'), token(USERS['owner@example.test'].id, 'aal1')]) {

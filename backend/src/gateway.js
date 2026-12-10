@@ -10,7 +10,7 @@ const PUBLIC = new Set(['not_authorised', 'not_found', 'unknown_user', 'unknown_
   'trade_account_required', 'already_applied', 'too_many_applications', 'quotation_locked', 'quotation_incomplete', 'quotation_expired',
   'quotation_not_open', 'quotation_not_approved', 'wrong_stage_order', 'advance_not_received', 'balance_not_received', 'tracking_required',
   'payment_exceeds_total', 'commission_required', 'territory_taken', 'nothing_to_pay', 'reference_required', 'inspection_required',
-  'bad_refund_amount', 'cannot_review_own_business', 'sign_in_required']);
+  'bad_refund_amount', 'exclusive_tax_not_supported', 'tax_rule_locked', 'cannot_review_own_business', 'sign_in_required']);
 
 /** @param {string} message @param {number} [status] */
 export function dbError(message, status) {

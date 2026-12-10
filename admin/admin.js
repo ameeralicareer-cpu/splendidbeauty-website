@@ -1,6 +1,7 @@
 // Admin screens. All permission checks happen on the server; this only shows and sends data.
 // Data is always inserted as text, never as HTML.
 import businessScreens from './business.js';
+import { botCheck, botToken } from '/portal/bot.js';
 const view = document.getElementById('view'), msg = document.getElementById('msg'), tabs = document.getElementById('tabs'), signout = document.getElementById('signout');
 let me = null, look = null;
 
@@ -66,11 +67,13 @@ const can = (...roles) => me.roles.some((r) => roles.includes(r));
 function showLogin() {
   tabs.hidden = true; signout.hidden = true;
   const email = input({ type: 'email', autocomplete: 'username', required: true }), password = input({ type: 'password', autocomplete: 'current-password', required: true });
+  const botBox = h('div');
+  botCheck(botBox);
   draw(h('section', {}, h('h1', {}, 'Sign in'), h('form', { onsubmit: act(async () => {
-    const r = await request('auth/login', { email: email.value, password: password.value });
+    const r = await request('auth/login', { email: email.value, password: password.value, turnstile_token: botToken() });
     password.value = '';
     if (r.next === 'enroll') await showEnrol(); else showCode(r.factor_id);
-  }) }, field('Email', email), field('Password', password), h('div', { class: 'row' }, h('button', {}, 'Continue')))));
+  }) }, field('Email', email), field('Password', password), botBox, h('div', { class: 'row' }, h('button', {}, 'Continue')))));
 }
 function codeForm(factorId, extra) {
   const code = input({ inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, required: true });

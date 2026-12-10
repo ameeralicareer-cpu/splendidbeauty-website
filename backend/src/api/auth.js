@@ -16,8 +16,8 @@ export function sessionToken(request) {
 }
 const verified = (/** @type {any} */ user) => (user?.factors ?? []).filter((/** @type {any} */ f) => f.factor_type === 'totp' && f.status === 'verified');
 
-/** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit */
-export async function authRoute(action, request, db, limit) {
+/** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit @param {(body: any) => Promise<void>} [bot] */
+export async function authRoute(action, request, db, limit, bot = async (/** @type {any} */ _b) => {}) {
   if (action === 'me' && request.method === 'GET') {
     const token = sessionToken(request);
     return json(await db.asUser('admin_me', {}, token));
@@ -27,6 +27,7 @@ export async function authRoute(action, request, db, limit) {
   const body = await readJson(request, 5000);
 
   if (action === 'login') {
+    await bot(body);
     await limit('login');
     await limit('login-email', String(body.email ?? ''));
     const r = await db.auth('token?grant_type=password', { body: { email: String(body.email ?? ''), password: String(body.password ?? '') } });
