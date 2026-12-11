@@ -20,13 +20,13 @@ export const PREVIEW_BLOCKED_API = /^\/+api\/+(create-order|capture-order|paypal
 // Allow-list: anything not named here (PayPal, form relays, analytics, ad pixels) is refused by the browser.
 export const PREVIEW_CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: https://splendidbeauty.co.uk https://raw.githubusercontent.com",
   "media-src 'self' https://splendidbeauty.co.uk https://raw.githubusercontent.com",
   "connect-src 'self'",
-  "frame-src 'self'",
+  "frame-src https://challenges.cloudflare.com",
   "form-action 'self'",
   "object-src 'none'",
   "base-uri 'self'"

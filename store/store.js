@@ -97,6 +97,7 @@
         $('sbsStock').textContent = v ? STATUS[v.availability] : '';
         $('sbsAdd').disabled = !can;
         $('sbsNotify').hidden = !(v && v.availability === 'out_of_stock');
+        if (!$('sbsNotify').hidden && typeof botSetup === 'function') botSetup();
       }
       // Quantity offers appear only once the owner has approved them; the server still decides the price at checkout.
       api('storefront/discounts').then(function (d) {
@@ -105,9 +106,27 @@
         $('sbsDeal').textContent = 'Quantity offers: ' + rules.map(function (r) { return (r.max_qty ? r.min_qty + ' to ' + r.max_qty : r.min_qty + ' or more') + ' pieces save ' + r.percent + '%'; }).join('; ') + '. The better of this and a promotion code applies.';
         $('sbsDeal').hidden = false;
       }).catch(function () {});
+      // Bot check for the notify form (Cloudflare Turnstile). The token is single use, so the widget is reset after each send.
+      var botWidget = null, botToken = '';
+      function botSetup() {
+        if (botWidget) return;
+        botWidget = -1;
+        api('public/config').then(function (c) {
+          if (!c.turnstile_site_key) return;
+          var s = document.createElement('script');
+          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async = true;
+          s.onload = function () {
+            var box = document.createElement('div'); $('sbsNotify').insertBefore(box, $('sbsNotify').querySelector('button'));
+            botWidget = window.turnstile.render(box, { sitekey: c.turnstile_site_key, callback: function (t) { botToken = t; }, 'expired-callback': function () { botToken = ''; } });
+          };
+          document.head.appendChild(s);
+        }).catch(function () {});
+      }
       $('sbsNotify').addEventListener('submit', function (e) {
         e.preventDefault();
-        api('public/back-in-stock', { email: $('sbsNotifyEmail').value, sku: current().sku }).then(function () { $('sbsMsg').textContent = 'We will email you when it is back in stock.'; })
+        var tok = botToken; botToken = '';
+        if (botWidget && botWidget !== -1 && window.turnstile) window.turnstile.reset(botWidget);
+        api('public/back-in-stock', { email: $('sbsNotifyEmail').value, sku: current().sku, turnstile_token: tok }).then(function () { $('sbsMsg').textContent = 'We will email you when it is back in stock.'; })
           .catch(function (err) { $('sbsMsg').textContent = say(err); });
       });
       $('sbsVariant').addEventListener('change', update);
