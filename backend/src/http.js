@@ -1,6 +1,6 @@
 export class ApiError extends Error {
-  /** @param {number} status @param {string} code */
-  constructor(status, code) { super(code); this.status = status; this.code = code; }
+  /** @param {number} status @param {string} code @param {string} [detail] */
+  constructor(status, code, detail = '') { super(code); this.status = status; this.code = code; this.detail = detail; }
 }
 
 /** @param {any} body @param {number} [status] @param {Record<string,string>} [headers] */

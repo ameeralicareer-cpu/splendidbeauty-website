@@ -11,6 +11,11 @@ export async function verifyTurnstile(env, fetcher, token, request) {
   const ip = request.headers.get('CF-Connecting-IP');
   if (ip) form.set('remoteip', ip);
   let result = null;
-  try { result = await (await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })).json(); } catch { /* treated as a failed check */ }
-  if (result?.success !== true) throw new ApiError(403, 'bot_check_failed');
+  let reason = 'siteverify_unreachable';
+  try { result = await (await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form })).json(); reason = ''; } catch { /* treated as a failed check */ }
+  if (result?.success !== true) {
+    // Only Cloudflare's public error codes are passed on (e.g. invalid-input-secret); the router shows them outside production only.
+    const codes = Array.isArray(result?.['error-codes']) ? result['error-codes'].filter((c) => /^[a-z-]{3,60}$/.test(c)).join(',') : '';
+    throw new ApiError(403, 'bot_check_failed', codes || reason);
+  }
 }

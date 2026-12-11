@@ -63,7 +63,7 @@ export async function handle(request, env, deps = {}) {
     }
     throw new ApiError(404, 'not_found');
   } catch (e) {
-    if (e instanceof ApiError) return json({ error: e.code }, e.status);
+    if (e instanceof ApiError) return json(e.detail && env.APP_ENV !== 'production' ? { error: e.code, reason: e.detail } : { error: e.code }, e.status); // reason: staging only, never in production
     const ref = crypto.randomUUID();
     console.error(JSON.stringify({ ref, path, error: e instanceof Error ? e.name : 'unknown' })); // no request data in logs
     return json({ error: 'server_error', ref }, 500);
