@@ -2,6 +2,7 @@
 // Each is rate limited, same-origin, and reads only the fields listed here.
 import { ApiError, json, readJson, requireSameOrigin } from '../http.js';
 import { casePhoto, uploadPermission } from './case-photo.js';
+import { oemFile, oemUploadPermission } from './oem-file.js';
 
 const KINDS = ['general', 'wholesale', 'quote', 'oem', 'sample', 'academy', 'distributor', 'rep', 'ambassador', 'affiliate'];
 const DETAILS = ['instrument', 'steel', 'size', 'finish', 'branding', 'packaging', 'quantity', 'timeline', 'territory', 'social', 'students'];
@@ -27,6 +28,7 @@ export async function publicRoute(action, request, ctx) {
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);
   if (action === 'case-photo') return casePhoto(request, ctx);
+  if (action === 'oem-file') return oemFile(request, ctx);
   const body = await readJson(request, 30_000);
   if (body.website_url) return json({ ok: true }); // a hidden field only automated spam fills in
   await ctx.bot(body);
@@ -53,6 +55,15 @@ export async function publicRoute(action, request, ctx) {
     const saved = await ctx.db.asServer('open_case', { p: fields(body, { order_number: 20, email: 200, kind: 10, reason: 4000 }) });
     ctx.after(ctx.dispatch());
     return json({ ...saved, upload: await uploadPermission(ctx.db, ctx.env, saved.number) });
+  }
+  if (action === 'configurator') {
+    await ctx.limit('configurator');
+    const base = fields(body, { name: 200, company: 200, email: 200, phone: 40, country: 2, website: 300, model_ref: 120, steel: 80, size: 40, finish: 120, logo_note: 1000, packaging: 300, quantity: 8, notes: 4000 });
+    if (!/^\d{1,7}$/.test(base.quantity)) throw new ApiError(400, 'bad_request');
+    await ctx.limit('enquiry-email', base.email);
+    const saved = await ctx.db.asServer('configurator_submit', { p: { ...base, quantity: Number(base.quantity) } });
+    ctx.after(ctx.dispatch());
+    return json({ ...saved, upload: await oemUploadPermission(ctx.db, ctx.env, saved.number) });
   }
   throw new ApiError(404, 'not_found');
 }

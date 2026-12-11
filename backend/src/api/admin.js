@@ -47,6 +47,16 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'shipping.get': ['admin_shipping_get', []], 'shipping.save': ['admin_shipping_save', ['p']], 'ship.quote': ['admin_ship_quote', ['p_country', 'p_lines', 'p_method']],
   'costs.summary': ['admin_cost_map_summary', []], 'costs.confirm': ['admin_cost_map_confirm', ['p_line_key', 'p_confirmed', 'p_note']], 'costs.class': ['admin_cost_line_class_set', ['p_line_key', 'p_class']],
   'orders.margin': ['admin_order_margin', ['p_order']],
+  'content.list': ['admin_content_list', ['p_locale']], 'content.save': ['admin_content_save', ['p']], 'content.publish': ['admin_content_publish', ['p_id', 'p_publish']],
+  'locales.list': ['admin_locale_list', []], 'locales.set': ['admin_locale_set', ['p_code', 'p_enabled']],
+  'agreements.list': ['admin_agreement_list', ['p_business']], 'agreements.save': ['admin_agreement_save', ['p']], 'agreements.advance': ['admin_agreement_advance', ['p_id', 'p_state', 'p_note']],
+  'prices.history': ['admin_price_history', ['p_variant', 'p_country', 'p_tier']], 'prices.rollback': ['admin_price_rollback', ['p_price', 'p_reason']],
+  'shipments.create': ['admin_shipment_create', ['p_order', 'p_items', 'p_carrier', 'p_tracking', 'p_note']], 'shipments.list': ['admin_shipments_for_order', ['p_order']], 'tracking.add': ['admin_tracking_add', ['p_shipment', 'p_status', 'p_note']],
+  'replacements.list': ['admin_replacement_list', ['p_case']], 'replacements.request': ['admin_replacement_request', ['p_case', 'p_sku', 'p_qty', 'p_note']],
+  'replacements.advance': ['admin_replacement_advance', ['p_id', 'p_state', 'p_location', 'p_carrier', 'p_tracking']],
+  'evidence.list': ['admin_evidence_list', ['p_product_code']], 'evidence.save': ['admin_evidence_save', ['p']], 'evidence.verify': ['admin_evidence_verify', ['p_id', 'p_verified']],
+  'configurator.list': ['admin_configurator_list', ['p_state']], 'configurator.advance': ['admin_configurator_advance', ['p_id', 'p_state', 'p_note']],
+  'ops.exceptions': ['admin_ops_exceptions', []], 'ops.reconciliation': ['admin_reconciliation', ['p_days']],
   'stock.confirmzero': ['admin_confirm_zero_stock', ['p_variant', 'p_location']],
   'tax.list': ['admin_tax_list', []], 'tax.save': ['admin_tax_save', ['p']], 'tax.state': ['admin_tax_state', ['p_id', 'p_state']],
   'partners.list': ['admin_partner_list', []], 'partners.save': ['admin_partner_save', ['p']], 'partners.refer': ['admin_referral_set', ['p_account', 'p_partner']],
@@ -59,8 +69,18 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'mail.list': ['admin_mail_list', []], 'mail.retry': ['admin_mail_retry', ['p_id']]
 });
 
+/** Sensitive actions: the second factor must have been completed in the last 15 minutes (the database checks again for the newest ones). */
+export const SENSITIVE = new Set(['prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
+  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set']);
+/** @param {string} token */
+export function freshSignIn(token) {
+  const amr = /** @type {any[]} */ (claims(token).amr ?? []);
+  const last = Math.max(0, ...amr.map((e) => Number(e?.timestamp) || 0));
+  return last >= Date.now() / 1000 - 900;
+}
+
 /** Actions that queue an email; it is sent straight away rather than waiting for the sweep. */
-export const SENDS = new Set(['orders.fulfil', 'notifications.retry', 'trade.review', 'quotes.send', 'work.advance', 'cases.advance', 'mail.retry']);
+export const SENDS = new Set(['orders.fulfil', 'notifications.retry', 'trade.review', 'quotes.send', 'work.advance', 'cases.advance', 'mail.retry', 'shipments.create']);
 
 const CSV_COLUMNS = /** @type {Record<string,string[]>} */ ({
   catalogue: ['product_code', 'title', 'series', 'category', 'sku', 'option_label', 'steel_review_note', 'status'],
@@ -88,6 +108,13 @@ export async function adminRoute(action, request, db, limit, loadImage) {
     if (!photo) throw new ApiError(404, 'not_found');
     return new Response(await db.download('case-evidence', photo.path), { headers: { 'Content-Type': photo.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
   }
+  if (action === 'configurator.file' && request.method === 'GET') {
+    const id = url.searchParams.get('id') ?? '';
+    if (!UUID.test(id)) throw new ApiError(400, 'bad_request');
+    const file = await db.asUser('admin_configurator_file', { p_id: id }, token);
+    if (!file) throw new ApiError(404, 'not_found');
+    return new Response(await db.download('oem-attachments', file.path), { headers: { 'Content-Type': file.type, 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
+  }
   if (action === 'quotation.pdf' && request.method === 'GET') {
     const id = url.searchParams.get('id') ?? '';
     if (!UUID.test(id)) throw new ApiError(400, 'bad_request');
@@ -113,6 +140,7 @@ export async function adminRoute(action, request, db, limit, loadImage) {
   const entry = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   if (!entry) throw new ApiError(404, 'not_found');
   const [fn, names] = entry;
+  if (SENSITIVE.has(action) && !freshSignIn(token)) throw new ApiError(401, 'recent_sign_in_required');
   if (Object.keys(body).some((k) => !names.includes(k))) throw new ApiError(400, 'unexpected_field');
   return json({ data: await db.asUser(fn, body, token) });
 }

@@ -60,7 +60,7 @@ export function localGateway(db) {
     });
   });
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const token = (sub, aal) => `test.${b64({ sub, aal })}.unsigned`;
+  const token = (sub, aal) => `test.${b64({ sub, aal, amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }] })}.unsigned`;
   const claimsOf = (t) => JSON.parse(Buffer.from(t.split('.')[1], 'base64url'));
   const factors = new Map(); // user id -> factor
 

@@ -44,6 +44,16 @@ export async function storefrontRoute(/** @type {string} */ action, request, db)
     return json({ ...where, items: await db.asVisitor('storefront_prices', { p_country: where.country, p_skus: skus }) }, 200, headers);
   }
   if (action === 'discounts') return json({ ...where, rules: await db.asVisitor('storefront_qty_discounts', { p_country: where.country }) }, 200, headers);
+  if (action === 'content') {
+    const u = new URL(request.url), key = u.searchParams.get('key') ?? '', lang = u.searchParams.get('locale') ?? 'en';
+    if (!/^[a-z0-9][a-z0-9/_-]{1,80}$/.test(key) || !/^[a-z]{2}(-[A-Z]{2})?$/.test(lang)) throw new ApiError(400, 'bad_request');
+    return json({ page: await db.asVisitor('storefront_content', { p_key: key, p_locale: lang }) }, 200, { 'Cache-Control': 'public, max-age=300' });
+  }
+  if (action === 'evidence') {
+    const code = (new URL(request.url).searchParams.get('code') ?? '').toUpperCase();
+    if (!/^SB-[A-Z0-9-]{2,30}$/.test(code)) throw new ApiError(400, 'bad_request');
+    return json({ items: await db.asVisitor('storefront_product_evidence', { p_product_code: code }) }, 200, { 'Cache-Control': 'public, max-age=300' });
+  }
   throw new ApiError(404, 'not_found');
 }
 

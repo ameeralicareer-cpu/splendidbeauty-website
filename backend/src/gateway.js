@@ -5,7 +5,7 @@ import { ApiError } from './http.js';
 const PUBLIC = new Set(['not_authorised', 'not_found', 'unknown_user', 'unknown_market', 'currency_required', 'steel_confirmation_required',
   'bad_media_path', 'too_many_images', 'bad_request', 'bad_email', 'bad_address', 'bad_items', 'bad_quantity', 'bad_idempotency_key',
   'idempotency_conflict', 'duplicate_sku', 'country_not_supported', 'unknown_item', 'option_mismatch', 'not_for_sale_in_country',
-  'insufficient_stock', 'bad_discount_code', 'discount_not_combinable', 'below_margin_threshold', 'no_draft_rule', 'order_not_paid', 'cannot_cancel', 'order_not_open', 'unknown_order', 'capture_not_recorded',
+  'insufficient_stock', 'bad_discount_code', 'discount_not_combinable', 'below_margin_threshold', 'no_draft_rule', 'recent_sign_in_required', 'reason_required', 'translation_not_reviewed', 'locale_not_enabled', 'agreement_locked', 'bad_transition', 'draft_exists', 'too_many_shipped', 'too_many_files', 'order_not_paid', 'cannot_cancel', 'order_not_open', 'unknown_order', 'capture_not_recorded',
   'capture_belongs_to_another_order', 'no_draft_price', 'sales are recorded by checkout only',
   'trade_account_required', 'already_applied', 'too_many_applications', 'quotation_locked', 'quotation_incomplete', 'quotation_expired',
   'quotation_not_open', 'quotation_not_approved', 'wrong_stage_order', 'advance_not_received', 'balance_not_received', 'tracking_required',

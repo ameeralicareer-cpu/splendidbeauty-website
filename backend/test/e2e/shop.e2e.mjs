@@ -14,7 +14,7 @@ mkdirSync(shots, { recursive: true });
 const DB = 'sb_shop';
 freshDatabase(DB); seedUsers(DB);
 const server = await start(DB);
-const owner = `test.${Buffer.from(JSON.stringify({ sub: USERS['owner@example.test'].id, aal: 'aal2' })).toString('base64url')}.unsigned`;
+const owner = `test.${Buffer.from(JSON.stringify({ sub: USERS['owner@example.test'].id, aal: 'aal2', amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }] })).toString('base64url')}.unsigned`;
 const csv = parseCsv(readFileSync(new URL('../../catalogue/import-catalogue.csv', import.meta.url), 'utf8'));
 assert.equal((await server.db.asUser('admin_import', { p_kind: 'catalogue', p_rows: csv, p_apply: true }, owner)).applied, true);
 // Synthetic test state: publish, price two countries and put stock on a test shelf.

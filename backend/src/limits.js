@@ -7,7 +7,7 @@ import { serverSecret } from './server-secret.js';
 export const LIMITS = /** @type {Record<string, [number, number]>} */ ({
   login: [10, 600], 'login-email': [20, 900], mfa: [10, 600],
   order: [10, 600], 'order-email': [6, 3600], capture: [30, 600], track: [20, 600], webhook: [120, 60], upload: [60, 600],
-  enquiry: [5, 3600], 'enquiry-email': [5, 86400], case: [8, 3600], 'case-photo': [20, 3600], refresh: [60, 600], forgot: [5, 3600], 'forgot-email': [3, 3600], reset: [10, 3600], notify: [10, 3600], register: [5, 3600], unsubscribe: [20, 600]
+  enquiry: [5, 3600], 'enquiry-email': [5, 86400], case: [8, 3600], 'case-photo': [20, 3600], configurator: [5, 3600], 'oem-file': [20, 3600], refresh: [60, 600], forgot: [5, 3600], 'forgot-email': [3, 3600], reset: [10, 3600], notify: [10, 3600], register: [5, 3600], unsubscribe: [20, 600]
 });
 
 /** @param {{db: any, env: Record<string,string|undefined>, request: Request}} ctx @param {string} name @param {string} [subject] */
