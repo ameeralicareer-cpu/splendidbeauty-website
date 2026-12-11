@@ -241,3 +241,10 @@ Commit `30c15056416fd033c27bf2262bddf7d2722ca80b`; applied to staging; 58 databa
 - `_headers`: security headers on every response; the Content-Security-Policy is REPORT-ONLY. Enforce only after checkout pages are tested with it.
 - Bot check: non-production responses include Cloudflare's public error code (`reason`) when a Turnstile check fails.
 - Tests: typecheck, unit (11), database (73), browser E2E (admin, shop, business) pass locally against simulated Auth/email/PayPal. Real-staging checks are listed in the private Project docs.
+
+## Turnstile verification on staging (11 Dec 2026)
+- Preview environment holds `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (secret never shown or committed). `/api/v1/health` reports `bot_protection: configured`.
+- Tested on the preview with real Cloudflare tokens: missing token rejected (403); invalid token rejected (`invalid-input-response`); valid token accepted (enquiry form saved, number SBE-1002, a test row for turnstile-test@example.test); reused token rejected (`timeout-or-duplicate`); token older than 5 minutes rejected (`timeout-or-duplicate`).
+- An earlier wrong secret showed `invalid-input-secret`; that code now only appears if the secret is misconfigured, so it is the first thing to check if forms start failing.
+- Non-production responses include Cloudflare's public error code as `reason`; production responses never do.
+- The widget script is allowed on /admin and /portal pages only; the preview storefront CSP does not load it (storefront form pages are part of the later frontend phase).
