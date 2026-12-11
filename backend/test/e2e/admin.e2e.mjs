@@ -131,11 +131,15 @@ try {
   assert.equal((await post('checkout/capture', { paypal_order_id: created.paypal_order_id })).status, 'paid');
   await tab('Orders');
   await press('Open');
-  await page.getByRole('heading', { name: 'Dispatch' }).waitFor();
+  await page.getByRole('heading', { name: 'Dispatch part or all of this order' }).waitFor();
+  await page.getByRole('heading', { name: 'Profit on this order (private)' }).waitFor();
+  await press('Calculate profit');
+  await page.getByText(/Cannot be worked out yet|profit/).first().waitFor();
+  await page.locator('form.card input[type=number]').first().fill('1');
   await page.getByLabel('Carrier').fill('Test carrier');
   await page.getByLabel('Tracking number').fill('TEST123');
-  await press('Mark dispatched');
-  await message('Marked as dispatched');
+  await press('Record shipment');
+  await message('Shipment recorded');
   assert.equal(sql(DB, 'select status from orders'), 'fulfilled');
   assert.equal(sql(DB, `select status from notification_outbox where kind = 'customer_dispatch'`), 'sent');
   await page.screenshot({ path: shots + '/5-order.png', fullPage: true });

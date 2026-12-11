@@ -1,0 +1,128 @@
+// Operations screens: content and translations, distributor agreements, price history, warranty replacements,
+// product evidence, OEM configurator requests, and operational alerts.
+// Everything is inserted as text. Every rule (roles, fresh sign-in, locked states) is enforced again on the server.
+export default function operationsScreens(ui) {
+  const { h, call, act, field, input, select, button, table, draw, money, parseMoney, can } = ui;
+  const words = (s) => String(s ?? '').replace(/_/g, ' ');
+  const tag = (s) => h('span', { class: 'tag' }, words(s));
+  const area = (props = {}) => h('textarea', { rows: 4, ...props });
+  const section = (title, ...kids) => h('section', {}, h('h2', {}, title), ...kids);
+  const empty = (text) => h('p', { class: 'muted' }, text);
+  const opts = (list) => list.map((v) => [v, words(v)]);
+  const when = (t) => (t ? String(t).slice(0, 16).replace('T', ' ') : '—');
+  const FRESH = 'This needs a recent second-factor sign-in. If asked, sign out, sign in again and retry.';
+
+  /* ---------- content and translations ---------- */
+  async function content(locale = '') {
+    const [pages, locales] = await Promise.all([call('content.list', { p_locale: locale || null }), call('locales.list')]);
+    const key = input({ required: true, placeholder: 'e.g. about/our-story' }), loc = select(locales.map((l) => [l.code, `${l.code}${l.enabled ? '' : ' (off)'}`]), 'en'),
+      title = input({ required: true }), body = area(), st = select(opts(['original', 'machine_draft', 'needs_review', 'reviewed']));
+    const pick = select([['', 'All languages'], ...locales.map((l) => [l.code, l.code])], locale);
+    pick.addEventListener('change', act(() => content(pick.value)));
+    draw(h('h1', {}, 'Content and translations'),
+      h('p', { class: 'muted' }, 'Pages stay private until you publish them. A translation made by machine or still waiting for review cannot be published; mark it "reviewed" after a person has checked it. Customers see English if a page is not published in their language.'),
+      section('Languages', table(['Code', 'Name', 'Shown to customers'], locales.map((l) => [l.code, l.label, can('owner') ? button(l.enabled ? 'Turn off' : 'Turn on', act(async () => { await call('locales.set', { p_code: l.code, p_enabled: !l.enabled }); await content(locale); }, 'Saved.'), true) : (l.enabled ? 'yes' : 'no')]))),
+      field('Show', pick),
+      section('Pages', pages.length ? table(['Page', 'Language', 'Title', 'Translation', 'Live', ''], pages.map((p) => [p.key, p.locale, p.title, tag(p.translation_status), p.live ? (p.live_differs ? tag('live, edited since') : tag('live')) : 'no',
+        h('span', { class: 'row' }, button('Edit', act(async () => { key.value = p.key; loc.value = p.locale; title.value = p.title; body.value = p.body; st.value = p.translation_status; scrollTo(0, document.body.scrollHeight); }), true),
+          can('owner') && button(p.live ? (p.live_differs ? 'Publish changes' : 'Unpublish') : 'Publish', act(async () => { await call('content.publish', { p_id: p.id, p_publish: !p.live || p.live_differs }); await content(locale); }, 'Saved.', `${!p.live || p.live_differs ? 'Publish' : 'Unpublish'} this page?`), true))])) : empty('No pages yet.')),
+      section('Write or edit a page', h('form', { onsubmit: act(async () => { await call('content.save', { p: { key: key.value, locale: loc.value, title: title.value, body: body.value, translation_status: st.value } }); await content(locale); }, 'Saved as a private draft.') },
+        field('Page key', key), field('Language', loc), field('Title', title), field('Text', body), field('Translation status', st), h('div', { class: 'row' }, h('button', {}, 'Save draft')))));
+  }
+
+  /* ---------- distributor agreements ---------- */
+  async function agreements() {
+    const list = await call('agreements.list', {});
+    const biz = input({ required: true, placeholder: 'trade account id (from the customer page)' }), kind = select(opts(['non_exclusive', 'exclusive'])), terr = input({ required: true, placeholder: 'e.g. GB or North West England' }),
+      commit = input({ placeholder: 'yearly purchase commitment, e.g. 20000.00' }), cur = input({ maxlength: 3, value: 'GBP' }), from = input({ type: 'date' }), to = input({ type: 'date' }), ref = input({ placeholder: 'contract reference' }), perf = area({ rows: 2, placeholder: 'How performance is judged (needed for exclusive deals)' });
+    const NEXT = { draft: ['proposed'], proposed: ['approved', 'draft'], approved: ['active'], active: ['ended', 'terminated'] };
+    const note = input({ placeholder: 'note (10+ characters for owner approval of exclusive)' });
+    draw(h('h1', {}, 'Distributor agreements'),
+      h('p', { class: 'muted' }, 'Exclusive deals need a yearly commitment and a performance note. Only the owner can approve, activate, end or terminate. Every change is kept in the history. Nothing here changes any price.'),
+      section('Agreements', list.length ? list.map((a) => h('div', { class: 'card' },
+        h('p', {}, `${a.business} · ${words(a.kind)} · ${a.territory} · `, tag(a.state)),
+        h('p', { class: 'muted' }, `Commitment ${a.annual_commitment_minor === null ? 'none' : money(a.annual_commitment_minor, a.currency ?? 'GBP', 2)} · ${a.starts_on ?? '?'} to ${a.ends_on ?? '?'} · ref ${a.contract_ref ?? '—'}`),
+        a.performance_note && h('p', { class: 'muted' }, a.performance_note),
+        h('details', {}, h('summary', {}, `History (${a.history.length})`), h('ul', {}, a.history.map((e) => h('li', {}, `${when(e.at)} · ${words(e.event)}${e.note ? ' · ' + e.note : ''}`)))),
+        (NEXT[a.state] ?? []).length > 0 && can('owner') && h('div', { class: 'row' }, (NEXT[a.state]).map((s) => button(words(s), act(async () => { await call('agreements.advance', { p_id: a.id, p_state: s, p_note: note.value || null }); await agreements(); }, 'Saved. ' , `Move this agreement to "${words(s)}"?`), s === 'ended' || s === 'terminated' || s === 'draft'))))) : empty('No agreements yet.'),
+        can('owner') && h('p', { class: 'muted' }, FRESH), can('owner') && field('Note for the next change', note)),
+      section('New agreement', h('form', { onsubmit: act(async () => { await call('agreements.save', { p: { business_id: biz.value, kind: kind.value, territory: terr.value, annual_commitment_minor: commit.value ? parseMoney(commit.value, 2) : '', currency: cur.value, starts_on: from.value, ends_on: to.value, contract_ref: ref.value, performance_note: perf.value } }); await agreements(); }, 'Saved as draft.') },
+        field('Trade account id', biz), field('Type', kind), field('Territory', terr), field('Yearly commitment', commit), field('Currency', cur), field('Starts', from), field('Ends', to), field('Contract reference', ref), field('Performance note', perf), h('div', { class: 'row' }, h('button', {}, 'Save draft')))));
+  }
+
+  /* ---------- price history ---------- */
+  async function priceHistory() {
+    const sku = input({ required: true, placeholder: 'SKU' }), country = input({ maxlength: 2, value: 'GB' }), out = h('div', {}), why = input({ placeholder: 'reason (10+ characters)' });
+    const show = async () => {
+      const found = await call('prices.list', { p_country: country.value.toUpperCase(), p_search: sku.value, p_limit: 5, p_offset: 0 });
+      const v = found.items.find((i) => i.sku.toLowerCase() === sku.value.trim().toLowerCase()) ?? found.items[0];
+      if (!v) return out.replaceChildren(empty('No such SKU.'));
+      const hist = await call('prices.history', { p_variant: v.variant_id, p_country: country.value.toUpperCase(), p_tier: null });
+      out.replaceChildren(h('h2', {}, `${v.sku} · ${country.value.toUpperCase()}`), hist.length ? table(['Created', 'Tier', 'From qty', 'Price', 'Change', 'State', ''], hist.map((p) => [when(p.created_at), p.tier, String(p.min_qty), money(p.amount_minor, p.currency, 2),
+        p.change_minor === null ? '—' : `${p.change_minor > 0 ? '+' : ''}${money(p.change_minor, p.currency, 2)} (${p.change_percent ?? '—'}%)`, tag(p.state),
+        can('owner') && p.state !== 'draft' && button('Restore as draft', act(async () => { await call('prices.rollback', { p_price: p.id, p_reason: why.value }); await show(); }, 'A new DRAFT was created. Approve it in Pricing when ready.', 'Create a new draft with this older price? Nothing goes live until you approve it.'), true)])) : empty('No prices recorded.'));
+    };
+    draw(h('h1', {}, 'Price history'), h('p', { class: 'muted' }, 'Compare every price a product has had. Restoring never changes the live price: it only creates a draft, which you approve separately. ' + FRESH),
+      h('form', { class: 'row', onsubmit: act(show) }, field('SKU', sku), field('Country', country), field('Reason for restoring', why), h('button', {}, 'Show history')), out);
+  }
+
+  /* ---------- warranty replacements ---------- */
+  async function replacements() {
+    const list = await call('replacements.list', {});
+    const num = input({ required: true, placeholder: 'case id (from Returns)' }), sku = input({ required: true }), qty = input({ type: 'number', min: 1, value: 1 }), note = input();
+    const loc = input({ placeholder: 'stock location id' }), carrier = input(), track = input();
+    draw(h('h1', {}, 'Warranty replacements'), h('p', { class: 'muted' }, 'A replacement is requested from a warranty case, approved by the owner, then dispatched. Dispatch takes one item out of stock and keeps a record. ' + FRESH),
+      section('Replacements', list.length ? table(['Case', 'SKU', 'Qty', 'State', 'Tracking', ''], list.map((r) => [r.case, r.sku, String(r.quantity), tag(r.state), [r.carrier, r.tracking_number].filter(Boolean).join(' ') || '—',
+        h('span', { class: 'row' }, r.state === 'requested' && can('owner') && button('Approve', act(async () => { await call('replacements.advance', { p_id: r.id, p_state: 'approved' }); await replacements(); }, 'Approved.', 'Approve this replacement?'), true),
+          r.state === 'approved' && button('Dispatch', act(async () => { await call('replacements.advance', { p_id: r.id, p_state: 'dispatched', p_location: loc.value || null, p_carrier: carrier.value, p_tracking: track.value }); await replacements(); }, 'Dispatched and stock reduced.', 'Dispatch this replacement and reduce stock?'), true),
+          ['requested', 'approved'].includes(r.state) && button('Cancel', act(async () => { await call('replacements.advance', { p_id: r.id, p_state: 'cancelled' }); await replacements(); }, 'Cancelled.'), true))])) : empty('None yet.'),
+        h('div', { class: 'row' }, field('Stock location id (to dispatch)', loc), field('Carrier', carrier), field('Tracking', track))),
+      section('Request a replacement', h('form', { onsubmit: act(async () => { await call('replacements.request', { p_case: num.value, p_sku: sku.value, p_qty: Number(qty.value), p_note: note.value }); await replacements(); }, 'Requested.') },
+        field('Warranty case id', num), field('SKU', sku), field('Quantity', qty), field('Note', note), h('div', { class: 'row' }, h('button', {}, 'Request')))));
+  }
+
+  /* ---------- product evidence ---------- */
+  async function evidence(code = '') {
+    const list = await call('evidence.list', { p_product_code: code || null });
+    const q = input({ value: code, placeholder: 'product code, e.g. SB-DS-001' });
+    const pc = input({ required: true }), kind = select(opts(['specification', 'packaging', 'quality_check', 'certificate', 'test_report'])), title = input({ required: true }), detail = area(), source = input({ placeholder: 'where this comes from (supplier document, lab, photo)' });
+    draw(h('h1', {}, 'Product evidence'), h('p', { class: 'muted' }, 'Record specifications, packaging details, quality checks and certificates. Customers only ever see an item after the owner has verified it, and editing an item removes its verification.'),
+      h('form', { class: 'row', onsubmit: act(() => evidence(q.value.trim().toUpperCase())) }, field('Filter by product', q), h('button', {}, 'Show')),
+      section('Records', list.length ? table(['Product', 'Type', 'Title', 'Verified', ''], list.map((e) => [e.product_code, words(e.kind), h('span', {}, e.title, h('br'), h('span', { class: 'muted' }, e.detail.slice(0, 120))), e.verified ? tag('verified') : 'no',
+        h('span', { class: 'row' }, button('Edit', act(async () => { pc.value = e.product_code; kind.value = e.kind; title.value = e.title; detail.value = e.detail; source.value = e.source ?? ''; window.__evId = e.id; scrollTo(0, document.body.scrollHeight); }), true),
+          can('owner') && button(e.verified ? 'Withdraw' : 'Verify', act(async () => { await call('evidence.verify', { p_id: e.id, p_verified: !e.verified }); await evidence(code); }, 'Saved.', e.verified ? 'Stop showing this to customers?' : 'Confirm this is accurate and show it to customers?'), true))])) : empty('Nothing recorded yet.')),
+      section('Add or change a record', h('form', { onsubmit: act(async () => { await call('evidence.save', { p: { id: window.__evId || '', product_code: pc.value, kind: kind.value, title: title.value, detail: detail.value, source: source.value } }); window.__evId = ''; await evidence(code); }, 'Saved. It stays hidden until verified.') },
+        field('Product code', pc), field('Type', kind), field('Title', title), field('Detail', detail), field('Source', source), h('div', { class: 'row' }, h('button', {}, 'Save')))));
+  }
+
+  /* ---------- OEM configurator requests ---------- */
+  async function oem(state = '') {
+    const list = await call('configurator.list', { p_state: state || null });
+    const pick = select([['', 'All'], ...opts(['new', 'feasibility', 'quote_prepared', 'declined', 'closed'])], state);
+    pick.addEventListener('change', act(() => oem(pick.value)));
+    const note = input({ placeholder: 'feasibility note' });
+    draw(h('h1', {}, 'OEM and custom requests'), field('Show', pick), h('p', { class: 'muted' }, 'Requests sent from the configurator, with their attachments. Nothing here is a quotation or a promise of price or lead time.'),
+      list.length ? list.map((r) => h('div', { class: 'card' }, h('p', {}, `${r.number} · ${r.who} (${r.email}) · `, tag(r.state)),
+        h('p', { class: 'muted' }, Object.entries(r).filter(([k, v]) => v && !['id', 'number', 'who', 'email', 'state', 'files', 'created_at', 'feasibility_note'].includes(k) && typeof v !== 'object').map(([k, v]) => `${words(k)}: ${v}`).join(' · ')),
+        r.feasibility_note && h('p', {}, 'Note: ' + r.feasibility_note),
+        (r.files ?? []).length > 0 && h('p', {}, 'Files: ', (r.files).map((f, i) => h('a', { href: `/api/v1/admin/configurator.file?id=${f.id}`, target: '_blank', rel: 'noopener' }, `${i + 1} (${f.type.split('/')[1]}) `))),
+        h('div', { class: 'row' }, ['feasibility', 'quote_prepared', 'declined', 'closed'].filter((s) => s !== r.state).map((s) => button(words(s), act(async () => { await call('configurator.advance', { p_id: r.id, p_state: s, p_note: note.value || null }); await oem(state); }, 'Saved.'), true))))) : empty('No requests.'),
+      field('Note for the next change', note));
+  }
+
+  /* ---------- operational alerts ---------- */
+  const ALERTS = { orders_in_payment_review: 'Orders in payment review', unpaid_older_than_2h: 'Unpaid orders older than 2 hours', paid_without_customer_email: 'Paid orders with no customer email queued', notifications_dead: 'Notifications that failed for good', notifications_stuck: 'Notifications stuck waiting', mail_dead: 'Emails that failed for good', mail_stuck: 'Emails stuck waiting', paid_unshipped_older_than_3_days: 'Paid orders not dispatched after 3 days', refunds_or_reversals_last_7_days: 'Refunds or reversals in the last 7 days', replacements_awaiting_approval: 'Replacements waiting for approval', configurator_new: 'New OEM requests' };
+  async function alerts(days = 30) {
+    const [x, rec] = await Promise.all([call('ops.exceptions'), call('ops.reconciliation', { p_days: days })]);
+    const d = input({ type: 'number', min: 1, max: 365, value: days });
+    draw(h('h1', {}, 'Alerts and reconciliation'), h('p', { class: 'muted' }, 'Anything above zero needs a look. This page is read-only.'),
+      section('Needs attention', table(['Check', 'Count'], Object.entries(ALERTS).map(([k, label]) => [label, x[k] > 0 ? h('strong', {}, String(x[k])) : '0']))),
+      section('Payment reconciliation', h('p', { class: 'muted' }, 'Paid orders where the money received does not equal the order total.'),
+        h('form', { class: 'row', onsubmit: act(() => alerts(Number(d.value))) }, field('Days to look back', d), h('button', {}, 'Check')),
+        rec.length ? table(['Order', 'Status', 'Total', 'Received', 'Refunded'], rec.map((r) => [r.order, tag(r.status), money(r.total_minor, r.currency, 2), money(r.captured_minor, r.currency, 2), money(r.refunded_minor, r.currency, 2)])) : empty('Every paid order matches its payments.')));
+  }
+
+  const CONTENT_ROLES = ['owner', 'admin'];
+  return [['Content', content, CONTENT_ROLES], ['Agreements', agreements, ['owner', 'admin']], ['Price history', priceHistory, ['owner', 'admin']], ['Replacements', replacements, ['owner', 'admin', 'staff_orders']],
+    ['Evidence', evidence, CONTENT_ROLES], ['OEM requests', oem, ['owner', 'admin', 'staff_orders']], ['Alerts', alerts, ['owner', 'admin']]];
+}

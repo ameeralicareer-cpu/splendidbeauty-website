@@ -1,6 +1,7 @@
 // Admin screens. All permission checks happen on the server; this only shows and sends data.
 // Data is always inserted as text, never as HTML.
 import businessScreens from './business.js';
+import operationsScreens from './operations.js';
 import { botCheck, botToken } from '/portal/bot.js';
 const view = document.getElementById('view'), msg = document.getElementById('msg'), tabs = document.getElementById('tabs'), signout = document.getElementById('signout');
 let me = null, look = null;
@@ -240,7 +241,13 @@ async function orders(status = '', offset = 0) {
   draw(h('h1', {}, 'Orders'), field('Status', choose), h('section', {}, r.total === 0 ? h('p', { class: 'muted' }, 'No orders yet.') : table(['Order', 'Customer', 'Total', 'Status', ''], r.items.map((o) => [o.number, `${o.full_name} (${o.country})`, money(o.total_minor, o.currency, o.currency_exponent), h('span', { class: 'tag' }, o.status.replace(/_/g, ' ')), button('Open', act(() => order(o.id)), true)])), pager(r.total, 25, offset, (n) => orders(status, n))));
 }
 async function order(id) {
-  const d = await call('orders.get', { p_id: id }), o = d.order, reload = () => order(id);
+  const [d, ships] = await Promise.all([call('orders.get', { p_id: id }), call('shipments.list', { p_order: id }).catch(() => [])]);
+  const o = d.order, reload = () => order(id);
+  const profit = h('div', {});
+  const sentQty = {}; for (const sh of ships) for (const it of sh.items ?? []) sentQty[it.sku] = (sentQty[it.sku] ?? 0) + it.quantity;
+  const boxes = d.items.map((i) => [i, input({ type: 'number', min: 0, max: i.quantity - (sentQty[i.sku] ?? 0), value: 0 })]);
+  const sCarrier = input(), sTrack = input(), sNote = input(), evStatus = select([['label_created', 'Label created'], ['in_transit', 'In transit'], ['out_for_delivery', 'Out for delivery'], ['delivered', 'Delivered'], ['delivery_problem', 'Delivery problem'], ['returned_to_sender', 'Returned to sender']], 'in_transit');
+  const FL = { loss: 'LOSS', no_cost_data: 'no cost data', no_fx_rate: 'no exchange rate', no_fee_config: 'no payment fee set', fee_unconfirmed: 'fee unconfirmed', shipping_rate_missing: 'no shipping rate', shipping_unconfirmed: 'shipping rate unconfirmed', mapping_provisional: 'cost mapping provisional', shipping_class_unset: 'no shipping class', parcel_capacity_unset: 'parcel capacity not set', mixed_classes_separate_parcels: 'mixed products: separate parcels' };
   const m = (n) => money(n, o.currency, o.currency_exponent);
   const carrier = input(), tracking = input(), reason = input();
   draw(button('← All orders', act(() => orders()), true), h('h1', {}, `${o.number} · ${o.status.replace(/_/g, ' ')}`),
@@ -249,7 +256,21 @@ async function order(id) {
     h('section', {}, h('h2', {}, 'Items'), table(['SKU', 'Item', 'Qty', 'Line'], d.items.map((i) => [i.sku, `${i.title} (${i.option_label})${i.preorder ? ' · pre-order' : ''}`, String(i.quantity), m(i.line_minor)])), h('p', {}, `Subtotal ${m(o.subtotal_minor)} · discount ${m(o.discount_minor)} · total ${m(o.total_minor)}`)),
     h('section', {}, h('h2', {}, 'Payments'), d.transactions.length ? table(['Reference', 'Type', 'Amount'], d.transactions.map((t) => [t.transaction_id, t.kind, money(t.amount_minor, t.currency, o.currency_exponent)])) : h('p', { class: 'muted' }, 'No payment received.')),
     h('section', {}, h('h2', {}, 'Messages'), d.notifications.length ? d.notifications.map((n) => h('div', { class: 'row' }, h('span', {}, `${n.kind.replace(/_/g, ' ')} · ${n.status} · attempts ${n.attempts}${n.last_error ? ' · ' + n.last_error : ''}${n.log.length ? ' · ' + (n.log.at(-1).detail ?? '') : ''}`), n.status === 'dead' && button('Retry', act(async () => { await call('notifications.retry', { p_id: n.id }); await reload(); }), true))) : h('p', { class: 'muted' }, 'None.')),
-    o.status === 'paid' && h('form', { class: 'card', onsubmit: act(async () => { await call('orders.fulfil', { p_order: id, p_carrier: carrier.value, p_tracking: tracking.value }); await reload(); }, 'Marked as dispatched.', 'Mark this order as dispatched?') }, h('h2', {}, 'Dispatch'), h('div', { class: 'row' }, field('Carrier', carrier), field('Tracking number', tracking), h('button', {}, 'Mark dispatched'))),
+    can('owner') && h('section', {}, h('h2', {}, 'Profit on this order (private)'), profit, button('Calculate profit', act(async () => {
+      const r = await call('orders.margin', { p_order: id });
+      profit.replaceChildren(r.assessable ? h('p', {}, `Revenue ${m(r.revenue_minor)} − cost ${m(r.cost_minor)} − delivery ${m(r.shipping_minor)} − payment fee ${m(r.fee_minor)} = profit ${m(r.profit_minor)} (${r.margin_percent}%)`) : h('p', {}, 'Cannot be worked out yet.'),
+        h('p', { class: 'muted' }, (r.flags ?? []).map((f) => FL[f] ?? f).join(', ')));
+    }), true)),
+    ships.length > 0 && h('section', {}, h('h2', {}, 'Shipments'), ships.map((sh) => h('div', { class: 'card' }, h('p', {}, `${[sh.carrier, sh.tracking_number].filter(Boolean).join(' · ') || 'No tracking'} · ${String(sh.shipped_at).slice(0, 16).replace('T', ' ')}`),
+      h('p', { class: 'muted' }, (sh.items ?? []).map((i) => `${i.quantity} × ${i.sku}`).join(', ')),
+      (sh.events ?? []).length > 0 && h('ul', {}, sh.events.map((e) => h('li', {}, `${String(e.at).slice(0, 16).replace('T', ' ')} · ${e.status.replace(/_/g, ' ')}${e.note ? ' · ' + e.note : ''}`))),
+      h('div', { class: 'row' }, evStatus, button('Add tracking update', act(async () => { await call('tracking.add', { p_shipment: sh.id, p_status: evStatus.value, p_note: null }); await reload(); }, 'Added.'), true))))),
+    ['paid', 'fulfilled'].includes(o.status) && boxes.some(([i, b]) => Number(b.max) > 0) && h('form', { class: 'card', onsubmit: act(async () => {
+      const items = boxes.filter(([, b]) => Number(b.value) > 0).map(([i, b]) => ({ order_item_id: i.id, quantity: Number(b.value) }));
+      await call('shipments.create', { p_order: id, p_items: items, p_carrier: sCarrier.value, p_tracking: sTrack.value, p_note: sNote.value }); await reload();
+    }, 'Shipment recorded.', 'Record this shipment? The customer gets a dispatch email.') }, h('h2', {}, 'Dispatch part or all of this order'),
+      boxes.filter(([, b]) => Number(b.max) > 0).map(([i, b]) => h('div', { class: 'row' }, h('span', {}, `${i.sku} (${Number(b.max)} not yet sent)`), b)),
+      h('div', { class: 'row' }, field('Carrier', sCarrier), field('Tracking number', sTrack), field('Note', sNote), h('button', {}, 'Record shipment'))),
     can('owner') && ['pending_payment', 'payment_review'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => { await call('orders.cancel', { p_order: id, p_reason: reason.value }); await reload(); }, 'Order cancelled. Any refund must be made in PayPal.', 'Cancel this order?') }, h('h2', {}, 'Cancel'), h('div', { class: 'row' }, field('Reason', reason), h('button', {}, 'Cancel order'))));
 }
 
@@ -282,7 +303,7 @@ async function start() {
   me = await request('auth/me');
   if (!me.mfa) { me = null; return showLogin(); }
   const screens = [['Overview', overview], ['Products', products], ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
-    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
+    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can }), ...operationsScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
   tabs.replaceChildren(...screens.filter(([, , roles]) => !roles || can(...roles)).map(([name, fn]) => {
     const b = h('button', { type: 'button' }, name);
     b.addEventListener('click', act(async () => { for (const x of tabs.children) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); await fn(); }));
