@@ -248,3 +248,9 @@ Commit `30c15056416fd033c27bf2262bddf7d2722ca80b`; applied to staging; 58 databa
 - An earlier wrong secret showed `invalid-input-secret`; that code now only appears if the secret is misconfigured, so it is the first thing to check if forms start failing.
 - Non-production responses include Cloudflare's public error code as `reason`; production responses never do.
 - The widget script is allowed on /admin and /portal pages only; the preview storefront CSP does not load it (storefront form pages are part of the later frontend phase).
+
+## Storefront policy and bot check (12 Dec 2026)
+- Preview storefront Content-Security-Policy now allows the exact host `https://challenges.cloudflare.com` for scripts and frames, nothing broader. Preview 04 is unchanged.
+- Checked on a real preview product page: the Turnstile widget loads with no policy violations.
+- The back-in-stock form (store/store.js) renders the widget when the form is shown and sends `turnstile_token`; the token is single use and the widget is reset after each send. Local browser tests pass. It cannot be seen on staging until prices are published.
+- Compliance status is kept in the private Project docs (audit update of 12 Dec).
