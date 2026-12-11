@@ -43,6 +43,7 @@ export async function storefrontRoute(/** @type {string} */ action, request, db)
     const skus = (new URL(request.url).searchParams.get('sku') ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 50);
     return json({ ...where, items: await db.asVisitor('storefront_prices', { p_country: where.country, p_skus: skus }) }, 200, headers);
   }
+  if (action === 'discounts') return json({ ...where, rules: await db.asVisitor('storefront_qty_discounts', { p_country: where.country }) }, 200, headers);
   throw new ApiError(404, 'not_found');
 }
 

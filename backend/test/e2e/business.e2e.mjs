@@ -136,7 +136,7 @@ try {
   await a.page.screenshot({ path: shots + '/b5-order.png' });
   step('production starts only after the 50% advance is recorded');
 
-  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules']]) {
+  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping']]) {
     await a.tab(name);
     await a.heading(title);
     await a.narrow(name);

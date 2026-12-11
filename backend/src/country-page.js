@@ -15,7 +15,7 @@ export const countryPath = (country, productUrl) => {
   return country === 'GB' ? path : '/' + country.toLowerCase() + path;
 };
 const AVAIL = /** @type {Record<string,string>} */ ({ in_stock: 'InStock', preorder: 'PreOrder', out_of_stock: 'OutOfStock' });
-const STATUS = /** @type {Record<string,string>} */ ({ in_stock: 'In stock', preorder: 'Pre-order', out_of_stock: 'Out of stock', enquire: 'Price on enquiry' });
+const STATUS = /** @type {Record<string,string>} */ ({ in_stock: 'In stock', preorder: 'Pre-order', out_of_stock: 'Out of stock', unconfirmed: 'Stock being confirmed: not yet available to order', enquire: 'Price on enquiry' });
 
 /** @param {string} html @param {{country: string, product: any, selected: string|null}} o */
 export function renderCountryPage(html, { country, product, selected }) {

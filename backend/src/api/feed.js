@@ -4,7 +4,7 @@ import { escapeHtml as x } from '../money.js';
 import { toDecimal } from '../paypal.js';
 import { countryPath } from '../country-page.js';
 
-const AVAILABILITY = /** @type {Record<string,string>} */ ({ in_stock: 'in_stock', preorder: 'preorder', out_of_stock: 'out_of_stock' });
+const AVAILABILITY = /** @type {Record<string,string>} */ ({ in_stock: 'in_stock', preorder: 'preorder', out_of_stock: 'out_of_stock', unconfirmed: 'out_of_stock' });
 
 /** @param {Request} request @param {any} db */
 export async function merchantFeed(request, db) {

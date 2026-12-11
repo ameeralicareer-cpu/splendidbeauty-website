@@ -204,7 +204,7 @@ export default function businessScreens(ui) {
   }
 
   /* ---------- pricing, discounts and margins (owner sees costs; nothing here is public) ---------- */
-  const FLAGS = { loss: 'LOSS', low_margin: 'below target margin', no_cost_mapping: 'no cost line', no_cost_data: 'no cost data', no_fx_rate: 'no exchange rate', no_delivery_cost: 'no delivery cost', no_fee_config: 'no fee set', fee_unconfirmed: 'fee unconfirmed', delivery_basis_unconfirmed: 'delivery basis not set (worst case used)', delivery_unconfirmed: 'delivery cost unconfirmed', mapping_provisional: 'mapping provisional' };
+  const FLAGS = { loss: 'LOSS', low_margin: 'below target margin', no_cost_mapping: 'no cost line', no_cost_data: 'no cost data', no_fx_rate: 'no exchange rate', no_delivery_cost: 'no delivery cost', no_fee_config: 'no fee set', fee_unconfirmed: 'fee unconfirmed', delivery_basis_unconfirmed: 'delivery basis not set (worst case used)', delivery_unconfirmed: 'delivery cost unconfirmed', shipping_rate_missing: 'no shipping rate for this quantity', shipping_unconfirmed: 'shipping rate unconfirmed', shipping_class_unset: 'no shipping class', parcel_capacity_unset: 'parcel capacity not set', mixed_classes_separate_parcels: 'mixed products: separate parcels', no_shipping_method: 'no shipping method', mapping_provisional: 'mapping provisional' };
   async function pricing(country = '', onlyIssues = true) {
     const owner = can('owner');
     const [rules, cfg, report] = await Promise.all([call('qtyrules.list', { p_check: owner }), owner ? call('pricing.config') : null,
@@ -245,5 +245,39 @@ export default function businessScreens(ui) {
     }
     draw(...parts);
   }
-  return [['Customers', customers, SELL], ['Quotations', quotes, SELL], ['Wholesale', works, SELL], ['Partners', partners, ['owner', 'admin']], ['Returns', cases, SELL], ['Reports', reports, ['owner', 'admin']], ['Tax', tax, ['owner', 'admin']], ['Pricing', pricing, ['owner', 'admin']]];
+
+  /* ---------- shipping rules and cost mapping (owner only; all private) ---------- */
+  async function shipping() {
+    if (!can('owner')) return draw(h('h1', {}, 'Shipping'), empty('Only the owner can see shipping costs.'));
+    const [cfg, lines] = await Promise.all([call('shipping.get'), call('costs.summary')]);
+    const again = () => shipping();
+    const ck = input({ placeholder: 'key, e.g. single_scissors' }), cl = input({ placeholder: 'label' }), cc = input({ type: 'number', min: 1, placeholder: 'pieces per parcel' });
+    const mc = input({ maxlength: 2, placeholder: 'GB' }), mk = input({ placeholder: 'key, e.g. standard' }), ml = input({ placeholder: 'label' }), md = input({ type: 'checkbox' });
+    const rc = input({ maxlength: 2, placeholder: 'GB' }), rm = input({ placeholder: 'method key' }), rk = input({ placeholder: 'class key (empty = any)' }), rb = select([['per_parcel', 'per parcel'], ['per_order', 'whole order'], ['per_item', 'per item']]),
+      rmin = input({ type: 'number', min: 1, placeholder: 'from qty' }), rmax = input({ type: 'number', placeholder: 'to qty (optional)' }), rcap = input({ type: 'number', min: 1, placeholder: 'pieces per parcel (optional)' }),
+      rpar = input({ type: 'number', min: 1, placeholder: 'most parcels this rate covers' }), ra = input({ placeholder: 'cost in minor units, e.g. pence' }), rok = input({ type: 'checkbox' });
+    const qc = input({ maxlength: 2, placeholder: 'GB' }), qm = input({ placeholder: 'method (optional)' }), ql = h('textarea', { rows: 4, placeholder: 'one per line: SKU, quantity' });
+    const out = h('div', {});
+    const ck2 = input({ placeholder: 'cost line key' }), cs2 = input({ placeholder: 'shipping class key' });
+    draw(h('h1', {}, 'Shipping and cost mapping'),
+      section('How it works', h('p', { class: 'muted' }, 'Delivery is a cost per parcel. Each product group (class) has a parcel capacity. A basket is split by class and each class is packed into its own parcels. A quantity that no rule covers is shown as "no rate", never guessed. Customer shipping stays free; this only feeds your profit checks.')),
+      section('Parcel classes', cfg.classes.length ? table(['Key', 'Label', 'Pieces per parcel'], cfg.classes.map((c) => [c.key, c.label, c.parcel_capacity ? String(c.parcel_capacity) : 'not set'])) : empty('No classes yet.'),
+        h('form', { onsubmit: act(async () => { await call('shipping.save', { p: { classes: [{ key: ck.value, label: cl.value, parcel_capacity: cc.value }] } }); await again(); }, 'Saved.') }, field('Key', ck), field('Label', cl), field('Pieces per parcel', cc), h('div', { class: 'row' }, h('button', {}, 'Save class')))),
+      section('Shipping methods per country', cfg.methods.length ? table(['Country', 'Key', 'Label', 'Default', 'Active'], cfg.methods.map((x) => [x.country, x.method_key, x.label, x.is_default ? 'yes' : '', x.active ? 'yes' : 'no'])) : empty('No methods yet.'),
+        h('form', { onsubmit: act(async () => { await call('shipping.save', { p: { methods: [{ country: mc.value, method_key: mk.value, label: ml.value, is_default: md.checked }] } }); await again(); }, 'Saved.') }, field('Country', mc), field('Key', mk), field('Label', ml), h('label', {}, md, ' default for this country'), h('div', { class: 'row' }, h('button', {}, 'Save method')))),
+      section('Rates', cfg.rates.length ? table(['Country', 'Method', 'Class', 'Basis', 'Qty', 'Pieces per parcel', 'Most parcels', 'Cost', 'Confirmed', ''], cfg.rates.map((r) => [r.country, r.method_key, r.class_key ?? 'any', words(r.basis), `${r.min_qty}${r.max_qty ? '–' + r.max_qty : '+'}`, r.parcel_capacity ? String(r.parcel_capacity) : 'class', r.max_parcels ? String(r.max_parcels) : 'no limit', String(r.amount_minor), r.confirmed ? 'yes' : 'no',
+        button('Delete', act(async () => { await call('shipping.save', { p: { rates: [{ id: r.id, delete: true }] } }); await again(); }, 'Deleted.', 'Delete this rate?'), true)])) : empty('No rates yet. Without rates, margins fall back to the single delivery cost in Pricing.'),
+        h('form', { onsubmit: act(async () => { await call('shipping.save', { p: { rates: [{ country: rc.value, method_key: rm.value, class_key: rk.value, basis: rb.value, min_qty: rmin.value, max_qty: rmax.value, parcel_capacity: rcap.value, max_parcels: rpar.value, amount_minor: ra.value, confirmed: rok.checked }] } }); await again(); }, 'Saved.') },
+          field('Country', rc), field('Method', rm), field('Class', rk), field('Charged', rb), field('From qty', rmin), field('To qty', rmax), field('Pieces per parcel', rcap), field('Most parcels', rpar), field('Cost', ra), h('label', {}, rok, ' confirmed with the courier'), h('div', { class: 'row' }, h('button', {}, 'Add rate')))),
+      section('Try a basket', h('form', { onsubmit: act(async () => {
+        const items = ql.value.split('\n').map((x) => x.trim()).filter(Boolean).map((x) => { const [sku, qty] = x.split(/[,\s]+/); return { sku, qty: Number(qty) }; });
+        const r = await call('ship.quote', { p_country: qc.value.toUpperCase(), p_lines: items, p_method: qm.value || null });
+        out.replaceChildren(h('p', {}, r.assessable ? `Shipping cost: ${r.total_minor} minor units in ${r.parcels ?? '—'} parcel(s)` : 'Cannot be priced yet.'), h('p', { class: 'muted' }, (r.flags ?? []).map((f) => FLAGS[f] ?? f).join(', ') + (r.unmapped_skus?.length ? ' · not mapped: ' + r.unmapped_skus.join(', ') : '')));
+      }) }, field('Country', qc), field('Method', qm), field('Items', ql), h('div', { class: 'row' }, h('button', {}, 'Calculate'))), out),
+      section('Cost mapping: which cost line each product uses', h('p', { class: 'muted' }, 'Check each line against the product photos and specification, then confirm it. A line stays provisional until you confirm it, and margins say so.'),
+        lines.length ? table(['Cost line', 'Variants', 'Confirmed', 'Shipping class', 'Examples', 'Notes', ''], lines.map((l) => [l.line_key, String(l.variants), `${l.confirmed} of ${l.variants}`, l.shipping_classes.join(', ') || 'not set', l.sample_skus.join(', '), l.notes.join('; '),
+          h('span', {}, button(l.confirmed === l.variants ? 'Un-confirm' : 'Confirm', act(async () => { await call('costs.confirm', { p_line_key: l.line_key, p_confirmed: l.confirmed !== l.variants }); await again(); }, 'Saved.', `${l.confirmed === l.variants ? 'Mark' : 'Confirm'} every product on "${l.line_key}" as ${l.confirmed === l.variants ? 'provisional' : 'checked'}?`), true))])) : empty('No cost mapping yet.'),
+        h('form', { onsubmit: act(async () => { await call('costs.class', { p_line_key: ck2.value, p_class: cs2.value }); await again(); }, 'Saved.') }, field('Cost line', ck2), field('Shipping class (empty clears)', cs2), h('div', { class: 'row' }, h('button', {}, 'Set class for every product on this line')))));
+  }
+  return [['Customers', customers, SELL], ['Quotations', quotes, SELL], ['Wholesale', works, SELL], ['Partners', partners, ['owner', 'admin']], ['Returns', cases, SELL], ['Reports', reports, ['owner', 'admin']], ['Tax', tax, ['owner', 'admin']], ['Pricing', pricing, ['owner', 'admin']], ['Shipping', shipping, ['owner']]];
 }

@@ -8,7 +8,7 @@
   // A partner's referral link (?ref=CODE). It records who referred a sale and never changes a price.
   var REF = 'sb_stage_ref', ref = (new URLSearchParams(location.search).get('ref') || '').toUpperCase();
   var NAMES = { GB: 'United Kingdom', US: 'United States', DE: 'Germany', FR: 'France', IT: 'Italy', CA: 'Canada', AU: 'Australia' };
-  var STATUS = { in_stock: 'In stock', preorder: 'Pre-order (about 20 working days)', out_of_stock: 'Out of stock', enquire: 'Price on enquiry' };
+  var STATUS = { in_stock: 'In stock', preorder: 'Pre-order (about 20 working days)', out_of_stock: 'Out of stock', unconfirmed: 'Stock being confirmed: not available to order yet', enquire: 'Price on enquiry' };
   var ERRORS = {
     insufficient_stock: 'There is not enough stock for that quantity.', not_for_sale_in_country: 'One item cannot be ordered online in this country.',
     country_not_supported: 'We do not take online orders for that country yet.', bad_discount_code: 'That promotion code is not valid.',
@@ -87,7 +87,7 @@
         + '<label for="sbsVariant">Steel</label><select id="sbsVariant">' + variants.map(function (v) {
           return '<option value="' + esc(v.sku) + '"' + (v.sku === wanted ? ' selected' : '') + '>' + esc(v.option_label) + ' - ' + esc(money(v.price)) + '</option>';
         }).join('') + '</select><label for="sbsQty">Quantity</label><select id="sbsQty">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select>'
-        + '<p class="sbs-msg" id="sbsStock"></p><button type="button" id="sbsAdd">Add to bag</button><p class="sbs-msg" id="sbsMsg" aria-live="polite"></p>'
+        + '<p class="sbs-msg" id="sbsStock"></p><p class="sbs-msg" id="sbsDeal" hidden></p><button type="button" id="sbsAdd">Add to bag</button><p class="sbs-msg" id="sbsMsg" aria-live="polite"></p>'
         + '<form id="sbsNotify" hidden><label for="sbsNotifyEmail">Email me when it is back</label><input id="sbsNotifyEmail" type="email" required autocomplete="email"><button type="submit">Notify me</button></form>'
         + '<p class="sbs-test">Test shop: no real money is taken and nothing is dispatched.</p>';
       cta.parentNode.insertBefore(box, cta);
@@ -98,6 +98,13 @@
         $('sbsAdd').disabled = !can;
         $('sbsNotify').hidden = !(v && v.availability === 'out_of_stock');
       }
+      // Quantity offers appear only once the owner has approved them; the server still decides the price at checkout.
+      api('storefront/discounts').then(function (d) {
+        var rules = (d.rules || []).filter(function (r) { return !r.product_code || r.product_code === product.code; });
+        if (!rules.length) return;
+        $('sbsDeal').textContent = 'Quantity offers: ' + rules.map(function (r) { return (r.max_qty ? r.min_qty + ' to ' + r.max_qty : r.min_qty + ' or more') + ' pieces save ' + r.percent + '%'; }).join('; ') + '. The better of this and a promotion code applies.';
+        $('sbsDeal').hidden = false;
+      }).catch(function () {});
       $('sbsNotify').addEventListener('submit', function (e) {
         e.preventDefault();
         api('public/back-in-stock', { email: $('sbsNotifyEmail').value, sku: current().sku }).then(function () { $('sbsMsg').textContent = 'We will email you when it is back in stock.'; })
