@@ -223,3 +223,12 @@ Commit `30c15056416fd033c27bf2262bddf7d2722ca80b`; applied to staging; 58 databa
 - All imported prices and both discount rules remain draft. Nothing was approved or published; original prices unchanged.
 - Not yet verified: the admin Pricing screen in the real dashboard (owner sign-in needed), authentication emails through an isolated mail provider, Turnstile enforcement (secret key still to be added to Cloudflare Preview variables), backup restore drill, phone layout.
 - Next development action: verify Pricing screen after owner sign-in; run trade registration, confirmation and password reset on staging once the staging mail sender is configured; then partner/commission/refund and OEM verification on staging.
+
+## 11 December 2026 - parcel shipping rules, cost-mapping confirmation, storefront offers, backup drill (migration 0019)
+- Branch luxury-redesign-preview. main untouched. Migration 0019 applied to the staging project only.
+- New: shipping classes with parcel capacity, shipping methods per country, rates (per parcel, whole order, per item; confirmed flag; most-parcels limit), a basket cost function for mixed products, owner Shipping screen (rules, basket tester, cost-line confirmation and class assignment), admin order profit function, per-parcel margin checks. A quantity that no rule covers is reported as "no shipping rate", never guessed. Customer shipping stays free.
+- Storefront: approved quantity offers appear on product pages; unconfirmed stock says "Stock being confirmed" and is never listed as in stock in the merchant feed.
+- Backups: tools/backup.sh (encrypted, outside the repository) and tools/restore-drill.sh (local drill passed: 59 tables, 52 policies). Real staging backups need the owner's database secret.
+- Tests: typecheck clean; 11 unit tests; 64 database/API/security tests; admin, shop and business browser suites pass locally.
+- Real staging: 0019 applied; owner-confirmed postage structure entered; trade/retail rows recalculated (private doc has the numbers).
+- Known gaps and next steps are in the private compliance audit (Project doc).
