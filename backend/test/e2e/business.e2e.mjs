@@ -136,7 +136,7 @@ try {
   await a.page.screenshot({ path: shots + '/b5-order.png' });
   step('production starts only after the 50% advance is recorded');
 
-  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping'], ['Content', 'Content and translations'], ['Agreements', 'Distributor agreements'], ['Price history', 'Price history'], ['Replacements', 'Warranty replacements'], ['Evidence', 'Product evidence'], ['OEM requests', 'OEM and custom requests'], ['Alerts', 'Alerts and reconciliation']]) {
+  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping'], ['Content', 'Content and translations'], ['Agreements', 'Distributor agreements'], ['Price history', 'Price history'], ['Replacements', 'Warranty replacements'], ['Evidence', 'Product evidence'], ['OEM requests', 'OEM and custom requests'], ['Alerts', 'Alerts and reconciliation'], ['Setup', 'Setup and configuration']]) {
     await a.tab(name);
     await a.heading(title);
     await a.narrow(name);

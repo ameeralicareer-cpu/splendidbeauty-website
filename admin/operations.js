@@ -122,7 +122,44 @@ export default function operationsScreens(ui) {
         rec.length ? table(['Order', 'Status', 'Total', 'Received', 'Refunded'], rec.map((r) => [r.order, tag(r.status), money(r.total_minor, r.currency, 2), money(r.captured_minor, r.currency, 2), money(r.refunded_minor, r.currency, 2)])) : empty('Every paid order matches its payments.')));
   }
 
+
+  /* ---------- setup guide (owner) ---------- */
+  async function setup() {
+    const r = await fetch('/api/v1/admin/setup.status', { credentials: 'same-origin' });
+    const st = r.ok ? await r.json() : null;
+    const yn = (v) => (v ? '✓ set' : '✗ not set');
+    const steps = (title, status, list) => h('div', { class: 'card' }, h('h3', {}, title), h('p', {}, status), h('ol', {}, list.map((t) => h('li', {}, t))));
+    draw(h('h1', {}, 'Setup and configuration'),
+      h('p', { class: 'muted' }, 'These checks show only whether a setting exists, never its value. Secrets are always pasted by you into the provider\'s own screen, never into chat or into this dashboard.'),
+      st ? table(['Setting', 'State'], [['Environment', st.environment], ['Notification mode', st.notify_mode + (st.notify_mode === 'sink' ? ' (no real email leaves the system)' : '')], ['Database connection', yn(st.database)], ['Bot check (Turnstile)', yn(st.turnstile)],
+        ['Owner email sender (Resend key and sender)', yn(st.owner_email)], ['PayPal mode', st.paypal.env], ['PayPal app keys', yn(st.paypal.client)], ['PayPal webhook id', yn(st.paypal.webhook)]]) : empty('Could not load the status.'),
+      steps('1. Sign-in emails (Supabase SMTP with Resend)', 'This is set inside Supabase, so it cannot be checked from here. Test by using "Forgot password" with a test address.', [
+        'Resend: API Keys → Create API key → permission "Sending access" → name it "staging only". Copy it once.',
+        'Resend: Domains → confirm the sending domain shows Verified.',
+        'Supabase (staging project) → Authentication → Emails → SMTP Settings → turn on Custom SMTP.',
+        'Sender email: an address on the verified domain. Host smtp.resend.com, port 465, username resend, password = the key you copied. Save.',
+        'Never reuse the production key. Delete the staging key in Resend when testing ends.']),
+      steps('2. Bot check (Turnstile)', st ? yn(st.turnstile) : '', [
+        'Cloudflare → Turnstile → open the staging widget → copy Site key and Secret key.',
+        'Cloudflare → Workers & Pages → splendidbeauty-website → Settings → Variables and Secrets → Preview.',
+        'TURNSTILE_SITE_KEY as plain text; TURNSTILE_SECRET_KEY as Secret. Redeploy the preview.']),
+      steps('3. PayPal sandbox', st ? `Mode: ${st.paypal.env}. Keys: ${yn(st.paypal.client)}. Webhook: ${yn(st.paypal.webhook)}` : '', [
+        'developer.paypal.com → Apps & Credentials → Sandbox → Create App (name "Splendid Beauty staging").',
+        'Copy the Client ID and Secret. In Cloudflare Preview variables set PAYPAL_ENV = sandbox, PAYPAL_CLIENT_ID (text), PAYPAL_CLIENT_SECRET (Secret).',
+        'In the same sandbox app add a webhook to https://luxury-redesign-preview.splendidbeauty-website.pages.dev/api/v1/payments/paypal/webhook, tick the payment capture and refund events, then copy the Webhook ID into PAYPAL_WEBHOOK_ID (text).',
+        'Use only sandbox buyer accounts from the PayPal developer dashboard. No real money moves. Redeploy the preview and tell Claude.',
+        'Apple Pay and Google Pay stay unverified until tested on eligible devices.']),
+      steps('4. Encrypted backups (free, on your computer)', 'Runs on your own computer; this dashboard cannot see it.', [
+        'Supabase → Project Settings → Database → Connection string → URI (session pooler). Treat it as a password.',
+        'In a terminal on your computer, inside a clone of the repository: export SB_DB_URL=\'the connection string\' and export BACKUP_PASSPHRASE=\'a long phrase\' (keep the phrase in your password manager; without it the backup cannot be opened).',
+        'Run: bash backend/tools/backup.sh /path/outside/the/repository. It refuses to write inside the repository.',
+        'Restore practice: bash backend/tools/restore-drill.sh (uses a throw-away local database).',
+        'Repeat weekly. Never commit or email a backup.']),
+      steps('5. Admin sign-in and second factor', 'You are signed in with a second factor now, so this part works.', [
+        'Sensitive actions (publish prices, approve agreements, change roles, restore a price) ask for a second-factor sign-in within the last 15 minutes. If you see "recent sign-in required", sign out, sign in with the authenticator code, and repeat the action.']));
+  }
+
   const CONTENT_ROLES = ['owner', 'admin'];
   return [['Content', content, CONTENT_ROLES], ['Agreements', agreements, ['owner', 'admin']], ['Price history', priceHistory, ['owner', 'admin']], ['Replacements', replacements, ['owner', 'admin', 'staff_orders']],
-    ['Evidence', evidence, CONTENT_ROLES], ['OEM requests', oem, ['owner', 'admin', 'staff_orders']], ['Alerts', alerts, ['owner', 'admin']]];
+    ['Evidence', evidence, CONTENT_ROLES], ['OEM requests', oem, ['owner', 'admin', 'staff_orders']], ['Alerts', alerts, ['owner', 'admin']], ['Setup', setup, ['owner']]];
 }

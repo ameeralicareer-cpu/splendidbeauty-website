@@ -90,7 +90,7 @@ const CSV_COLUMNS = /** @type {Record<string,string[]>} */ ({
 
 /** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit
  *  @param {(path: string) => Promise<Uint8Array|null>} [loadImage] */
-export async function adminRoute(action, request, db, limit, loadImage) {
+export async function adminRoute(action, request, db, limit, loadImage, /** @type {Record<string, any>} */ env = {}) {
   const token = sessionToken(request);
   if (claims(token).aal !== 'aal2') throw new ApiError(401, 'two_factor_required');
   const url = new URL(request.url);
@@ -107,6 +107,18 @@ export async function adminRoute(action, request, db, limit, loadImage) {
     const photo = await db.asUser('admin_case_photo', { p_id: id }, token); // staff with 2FA only
     if (!photo) throw new ApiError(404, 'not_found');
     return new Response(await db.download('case-evidence', photo.path), { headers: { 'Content-Type': photo.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
+  }
+  if (action === 'setup.status' && request.method === 'GET') {
+    await db.asUser('admin_ops_exceptions', {}, token); // staff only; the database refuses anyone else
+    const set = (/** @type {string} */ k) => typeof env[k] === 'string' && env[k].trim() !== '';
+    // Only yes/no answers. Values are never returned.
+    return json({
+      environment: env.APP_ENV ?? 'unknown', notify_mode: env.NOTIFY_MODE ?? 'unset',
+      database: set('SUPABASE_URL') && set('SUPABASE_SECRET_KEY') && set('SUPABASE_PUBLISHABLE_KEY'),
+      turnstile: set('TURNSTILE_SITE_KEY') && set('TURNSTILE_SECRET_KEY'),
+      owner_email: set('RESEND_API_KEY') && set('NOTIFY_FROM'),
+      paypal: { env: env.PAYPAL_ENV ?? 'unset', client: set('PAYPAL_CLIENT_ID') && set('PAYPAL_CLIENT_SECRET'), webhook: set('PAYPAL_WEBHOOK_ID') },
+    }, 200, { 'Cache-Control': 'no-store' });
   }
   if (action === 'configurator.file' && request.method === 'GET') {
     const id = url.searchParams.get('id') ?? '';

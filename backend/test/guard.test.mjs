@@ -25,7 +25,11 @@ test('preview hosts cannot reach payment or order-message endpoints', async () =
 test('preview pages get a policy with no PayPal, form relay or analytics origin', async () => {
   const { res } = await call(PREVIEW + '/products/sb-sc-001');
   const csp = res.headers.get('Content-Security-Policy');
-  assert.match(csp, /script-src 'self' 'unsafe-inline';/);
+  // The bot check host is the only outside origin, named exactly (no wildcard), for scripts and frames only.
+  assert.match(csp, /script-src 'self' 'unsafe-inline' https:\/\/challenges\.cloudflare\.com;/);
+  assert.match(csp, /frame-src https:\/\/challenges\.cloudflare\.com;/);
+  assert.equal((csp.match(/challenges\.cloudflare\.com/g) ?? []).length, 2);
+  assert.doesNotMatch(csp, /\*/);
   assert.match(csp, /connect-src 'self';/);
   assert.match(csp, /form-action 'self';/);
   assert.doesNotMatch(csp, /paypal|web3forms|google-analytics|googletagmanager|facebook/);
