@@ -150,11 +150,19 @@ export default function operationsScreens(ui) {
         'Use only sandbox buyer accounts from the PayPal developer dashboard. No real money moves. Redeploy the preview and tell Claude.',
         'Apple Pay and Google Pay stay unverified until tested on eligible devices.']),
       steps('4. Encrypted backups (free, on your computer)', 'Runs on your own computer; this dashboard cannot see it.', [
-        'Supabase → Project Settings → Database → Connection string → URI (session pooler). Treat it as a password.',
-        'In a terminal on your computer, inside a clone of the repository: export SB_DB_URL=\'the connection string\' and export BACKUP_PASSPHRASE=\'a long phrase\' (keep the phrase in your password manager; without it the backup cannot be opened).',
-        'Run: bash backend/tools/backup.sh /path/outside/the/repository. It refuses to write inside the repository.',
-        'Restore practice: bash backend/tools/restore-drill.sh (uses a throw-away local database).',
-        'Repeat weekly. Never commit or email a backup.']),
+        'Supabase → Project Settings → Database → SSL Configuration → Download certificate. Keep the file outside the repository.',
+        'Windows PowerShell, in a clone of the repository: cd backend\\tools, then .\\backup-windows.ps1 -SslRootCert "path to the downloaded .crt". It asks for the database password and a backup passphrase in hidden prompts; nothing is typed in chat or on the command line.',
+        'Without the certificate the backup refuses to run: the server identity must be verified. If the connection fails, do not switch verification off; send Claude the error text.',
+        'Check the result with .\\backup-windows.ps1 -Verify "backup file", then practise a restore with .\\restore-test-windows.ps1 (throw-away local database only, never the staging or live database).',
+        'Keep the passphrase in your password manager; without it the backup cannot be opened. Never commit, email or upload a backup.']),
+      steps('4b. Real test emails (allowlist mode)', st ? `Mode now: ${st.notify_mode}` : '', [
+        'Resend: use the separate staging key and a verified sender address.',
+        'Cloudflare → Workers & Pages → splendidbeauty-website → Settings → Variables and Secrets → Preview: RESEND_API_KEY (Secret), NOTIFY_FROM (text, a sender on the verified domain), NOTIFY_MODE = allowlist, NOTIFY_ALLOWLIST = your one authorised test address (text, exact address, up to five, comma separated, no wildcards).',
+        'Redeploy the preview. Any other recipient is recorded but never sent. Set NOTIFY_MODE back to sink when testing ends.']),
+      steps('4c. Staging test pages and the second trade account', 'Staging only. Bot check is completed by you.', [
+        'Second trade account: open /portal/trade in a different browser profile (or a private window), use Create login with a new plus-tagged address of your test mailbox, set your own password and confirm the email link. Then tell Claude.',
+        'Back in stock: /portal/notify. Warranty and returns: /portal/service. OEM request with attachment: /portal/oem.',
+        'ZZ test products stay in draft; Claude publishes them only during a test and hides them again.']),
       steps('5. Admin sign-in and second factor', 'You are signed in with a second factor now, so this part works.', [
         'Sensitive actions (publish prices, approve agreements, change roles, restore a price) ask for a second-factor sign-in within the last 15 minutes. If you see "recent sign-in required", sign out, sign in with the authenticator code, and repeat the action.']));
   }
