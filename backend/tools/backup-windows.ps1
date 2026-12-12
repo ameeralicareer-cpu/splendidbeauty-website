@@ -4,7 +4,7 @@
 # The database password, the passphrase and (optionally) the storage key are typed at hidden prompts. Nothing secret is read from
 # arguments or files, and no unencrypted copy of the data is ever written to disk. Backups go OUTSIDE the repository.
 # The file format is the same as backup-interactive.sh (OpenSSL AES-256-CBC, PBKDF2 SHA-256, 200000 rounds), so either tool can open it.
-param([string]$Verify = '', [string]$SslRootCert = '', [string]$BackupDir = (Join-Path $env:USERPROFILE 'splendid-backups'), [int]$Keep = 14)
+param([string]$Verify = '', [string]$SslRootCert = '', [switch]$AllowUnverifiedTls, [string]$BackupDir = (Join-Path $env:USERPROFILE 'splendid-backups'), [int]$Keep = 14)
 $ErrorActionPreference = 'Stop'
 $Ref = 'utjykzrxngazwftpqvby'                          # staging project reference (not a secret)
 $HostName = 'aws-1-eu-west-2.pooler.supabase.com'      # Session pooler (IPv4)
@@ -79,7 +79,9 @@ $out = Join-Path $BackupDir "sb-staging-$stamp.sql.enc"; $part = "$out.partial"
 # ---- database: pg_dump -> encrypt, nothing unencrypted on disk ----
 $psi = New-Object Diagnostics.ProcessStartInfo
 $psi.FileName = $pgdump; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-$psi.EnvironmentVariables['PGPASSWORD'] = $dbPass; if ($SslRootCert) { $psi.EnvironmentVariables['PGSSLMODE'] = 'verify-full'; $psi.EnvironmentVariables['PGSSLROOTCERT'] = $SslRootCert } else { $psi.EnvironmentVariables['PGSSLMODE'] = 'require' }  # always encrypted; -SslRootCert <Supabase CA file> also verifies the server
+$psi.EnvironmentVariables['PGPASSWORD'] = $dbPass; if (-not $SslRootCert -and -not $AllowUnverifiedTls) { throw 'Certificate-verified TLS is required. Download the Supabase SSL certificate (Project Settings > Database > SSL Configuration > Download certificate) and run again with -SslRootCert <path to the .crt file>.' }
+if ($SslRootCert -and -not (Test-Path $SslRootCert)) { throw "Certificate file not found: $SslRootCert" }
+if ($SslRootCert) { $psi.EnvironmentVariables['PGSSLMODE'] = 'verify-full'; $psi.EnvironmentVariables['PGSSLROOTCERT'] = $SslRootCert } else { $psi.EnvironmentVariables['PGSSLMODE'] = 'require' }  # always encrypted; -SslRootCert <Supabase CA file> also verifies the server
 $psi.Arguments = "--host=$HostName --port=$Port --username=$User --dbname=$Db --no-owner --no-privileges --schema=public --schema=app --format=plain"
 $p = [Diagnostics.Process]::Start($psi)
 $errTask = $p.StandardError.ReadToEndAsync()

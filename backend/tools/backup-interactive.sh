@@ -9,7 +9,8 @@ set -euo pipefail
 REF=utjykzrxngazwftpqvby                      # staging project reference (not a secret)
 HOST=aws-1-eu-west-2.pooler.supabase.com       # Session pooler (IPv4), shown in Supabase > Connect > Direct > Session pooler
 SSL="sslmode=require"   # always encrypted in transit; set SB_SSLROOTCERT=/path/to/supabase-ca.crt (Supabase > Database settings > SSL certificate) to also verify the server (verify-full)
-[ -n "${SB_SSLROOTCERT:-}" ] && SSL="sslmode=verify-full sslrootcert=$SB_SSLROOTCERT"
+if [ -n "${SB_SSLROOTCERT:-}" ]; then [ -f "$SB_SSLROOTCERT" ] || { echo "Certificate file not found: $SB_SSLROOTCERT" >&2; exit 1; }; SSL="sslmode=verify-full sslrootcert=$SB_SSLROOTCERT"
+elif [ "${SB_ALLOW_UNVERIFIED_TLS:-}" != 1 ]; then echo "Certificate-verified TLS is required. Download the Supabase SSL certificate (Project Settings > Database > SSL Configuration) and set SB_SSLROOTCERT=<file>." >&2; exit 1; fi
 PORT=5432; USERNAME="postgres.$REF"; DB=postgres
 DIR=${BACKUP_DIR:-$HOME/splendid-backups}
 KEEP=${BACKUP_KEEP:-14}                        # how many newest backups to keep

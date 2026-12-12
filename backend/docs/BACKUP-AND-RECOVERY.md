@@ -44,3 +44,11 @@ Never restore over the staging or production database as a test.
 
 ## Evidence
 `tools/restore-drill.sh` (synthetic rows) passes; `tools/restore-test.sh` passed against an encrypted dump of the full migrated schema (72 tables, 52 policies, 0 tables without RLS).
+
+## Certificate-verified TLS (required)
+Both backup scripts now refuse to connect unless a Supabase SSL certificate file is supplied, so the database server's identity is checked (verify-full), not only encrypted.
+1. In Supabase: Project Settings > Database > SSL Configuration > Download certificate (a `.crt` file). Keep it outside the repository.
+2. Windows: `.\backup-windows.ps1 -SslRootCert "$HOME\Downloads\prod-ca-2021.crt"` (use your file's actual name).
+3. Bash: `SB_SSLROOTCERT=/path/to/file.crt bash backend/tools/backup-interactive.sh`.
+An unverified connection needs the explicit `-AllowUnverifiedTls` / `SB_ALLOW_UNVERIFIED_TLS=1` override and is not used for the real staging backup.
+Status: gate tested locally (bash refuses without the certificate); a verified connection to Supabase has not yet been made.
