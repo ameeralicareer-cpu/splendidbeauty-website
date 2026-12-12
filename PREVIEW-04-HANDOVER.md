@@ -286,3 +286,9 @@ Real staging, authorised test mailbox, Resend custom SMTP in Supabase:
 - Backup scripts: a backup is kept only after it decrypts and ends with the pg_dump completion marker; failed runs leave nothing and never trigger pruning; the storage key is read from a private header file, not process arguments; optional certificate-verified TLS (`SB_SSLROOTCERT` / `-SslRootCert`). Bash path tested locally against a throwaway database (success, wrong passphrase, failed connection). PowerShell scripts are still NOT tested on Windows.
 - Backup scripts now require certificate-verified TLS (see BACKUP-AND-RECOVERY.md). Not yet exercised against Supabase.
 - Owner Setup screen updated: backup guide now uses the certificate-verified Windows script; new guides for real test emails (allowlist mode variables in Cloudflare Preview), the second trade test account (`/portal/trade`, separate browser profile) and the staging test pages. Local end-to-end tests pass. Not yet verified on real staging: PayPal sandbox, two-account isolation, branded email in a real inbox, Windows backup.
+
+## 13 Dec 2026: PayPal sandbox configuration (staging)
+- PayPal sandbox variables set in Cloudflare Preview only (client id, client secret, webhook id, merchant id; environment `sandbox`). Preview redeployed; the admin Setup status reports the keys and webhook as set.
+- Real sandbox order created from staging checkout, so the connection to PayPal sandbox works. Server-side price kept (browser-sent price ignored), stock reserved, repeated key returned the same order, over-quantity refused, capture before approval refused with nothing charged.
+- Not yet verified: buyer approval and capture, webhook delivery, duplicate capture, refund and reversal, commissions, profit, shipments and tracking. Waiting for the owner to approve a sandbox payment with a sandbox buyer account.
+- The two unpaid test orders were cancelled (stock released). The ZZ test product is back in draft.
