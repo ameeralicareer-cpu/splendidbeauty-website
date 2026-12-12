@@ -145,6 +145,11 @@ function newPassword(token) {
 }
 function tradeStart() {
   const link = new URLSearchParams(location.hash.slice(1));
+  if (link.get('error_code')) {
+    // An expired, invalid or already used email link: say so plainly and offer the way forward (the code is in the page address, never sent anywhere).
+    history.replaceState(null, '', location.pathname);
+    return Promise.resolve(trade()).then(() => say('That email link is invalid, has expired or was already used. Use "Forgot password" to get a new one.', true));
+  }
   if (link.get('type') !== 'recovery' || !link.get('access_token')) return trade();
   history.replaceState(null, '', location.pathname);
   return newPassword(link.get('access_token'));

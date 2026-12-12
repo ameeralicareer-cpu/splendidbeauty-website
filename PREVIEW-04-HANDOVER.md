@@ -265,3 +265,9 @@ Real staging, authorised test mailbox, Resend custom SMTP in Supabase:
 - Business emails (for example approval notices) are not sent: NOTIFY_MODE is `sink`. Real business email delivery is untested until the owner approves a mode change.
 - Note for testers: the admin screens use `window.confirm`; browser automation must stub it.
 - Not yet verified: partner commission, warranty and OEM uploads, shipments, PayPal sandbox, backup restore, back-in-stock submission.
+
+## Admin walkthrough, link handling and backup tooling (12 Dec 2026, real staging)
+- All 25 admin screens (Overview, Products, Prices, Stock, Orders, Customers, Quotations, Wholesale, Partners, Returns, Reports, Tax, Pricing, Shipping, Content, Agreements, Price history, Replacements, Evidence, OEM requests, Alerts, Setup, Import / export, Activity, Team) loaded against the real staging database for a signed-in owner with no errors. Setup shows live yes/no status (staging, sink mode, database and bot check set; app email sender, PayPal keys and webhook not set).
+- Control observed: an admin cannot review a trade account registered under their own email (`cannot_review_own_business`). Not bypassed.
+- Reused password-reset link on real staging: refused (`otp_expired`). The portal now shows a clear message for invalid, expired or reused links (test added, passes).
+- Backup: `backend/tools/backup-interactive.sh`, `restore-test.sh`, `docs/BACKUP-AND-RECOVERY.md`. Restore test verified against an encrypted dump of the migrated schema in a disposable database. A real staging backup has NOT been taken yet (needs the owner's database password on the owner's computer).

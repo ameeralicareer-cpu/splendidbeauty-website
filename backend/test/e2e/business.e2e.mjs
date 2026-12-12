@@ -162,6 +162,11 @@ try {
   const expected = problems.indexOf('customer: Failed to load resource: the server responded with a status of 400 (Bad Request)');
   assert.ok(expected >= 0); problems.splice(expected, 1);
   step('password reset page handles an expired link');
+  await p.goto('about:blank');
+  await p.goto(server.url + '/portal/trade#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+  await c.message('invalid, has expired or was already used');
+  assert.doesNotMatch(p.url(), /error_code/, 'the error leaves the address bar');
+  step('expired or reused email link shows a clear message');
 
   const v = await person('visitor');
   await v.page.route('**/api/v1/storefront/context', (r) => r.fulfill({ json: { country: 'US', source: 'detected' } }));
