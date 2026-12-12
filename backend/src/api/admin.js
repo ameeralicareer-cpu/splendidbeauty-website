@@ -113,7 +113,7 @@ export async function adminRoute(action, request, db, limit, loadImage, /** @typ
     const set = (/** @type {string} */ k) => typeof env[k] === 'string' && env[k].trim() !== '';
     // Only yes/no answers. Values are never returned.
     return json({
-      environment: env.APP_ENV ?? 'unknown', notify_mode: env.NOTIFY_MODE ?? 'unset',
+      environment: env.APP_ENV ?? 'unknown', notify_mode: env.NOTIFY_MODE ?? 'unset', notify_allowlist: String(env.NOTIFY_ALLOWLIST ?? '').split(',').filter((x) => x.trim()).length,
       database: set('SUPABASE_URL') && set('SUPABASE_SECRET_KEY') && set('SUPABASE_PUBLISHABLE_KEY'),
       turnstile: set('TURNSTILE_SITE_KEY') && set('TURNSTILE_SECRET_KEY'),
       owner_email: set('RESEND_API_KEY') && set('NOTIFY_FROM'),

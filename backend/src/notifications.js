@@ -55,10 +55,19 @@ export function renderMessage(n, env) {
 
 const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 
+/** Exact, lower-case addresses only (no wildcards, no domains), at most five. @param {Record<string,string|undefined>} env */
+export function testAllowlist(env) {
+  const list = String(env.NOTIFY_ALLOWLIST ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => /^[^\s@*]+@[^\s@*]+\.[^\s@*]+$/.test(x));
+  return new Set(list.slice(0, 5));
+}
+
 /** @param {{asServer: (fn: string, args: any) => Promise<any>}} db @param {Record<string,string|undefined>} env @param {typeof fetch} [fetcher]
  *  @param {number} [limit] @param {(path: string) => Promise<Uint8Array|null>} [loadImage] */
 export async function dispatchOutbox(db, env, fetcher = fetch, limit = 10, loadImage = undefined) {
-  const send = env.NOTIFY_MODE === 'send' && env.APP_ENV === 'production';
+  const production = env.APP_ENV === 'production';
+  // Production sends when NOTIFY_MODE=send. Outside production nothing leaves the system unless NOTIFY_MODE=allowlist, and then only to exact addresses in NOTIFY_ALLOWLIST.
+  const allow = production ? null : testAllowlist(env);
+  const send = production ? env.NOTIFY_MODE === 'send' : env.NOTIFY_MODE === 'allowlist' && allow !== null && allow.size > 0;
   const batch = await db.asServer('claim_notifications', { p_limit: limit });
   const mail = await db.asServer('claim_mail', { p_limit: limit });
   const result = { claimed: batch.length + mail.length, sent: 0, failed: 0 };
@@ -74,8 +83,10 @@ export async function dispatchOutbox(db, env, fetcher = fetch, limit = 10, loadI
     let ok = false, detail = '';
     try {
       const message = await item.build();
+      if (message && allow !== null && send) { message.to = message.to.filter((/** @type {string} */ a) => allow.has(String(a).trim().toLowerCase())); }
       if (!message) detail = 'unknown message type';
       else if (!send) { ok = true; detail = 'test mode: recorded, not sent'; }
+      else if (allow !== null && message.to.length === 0) { ok = true; detail = 'recipient not on the test allowlist: recorded, not sent'; }
       else if (!env.RESEND_API_KEY || !env.NOTIFY_FROM || !message.to.length) detail = 'email settings missing';
       else {
         const res = await fetcher('https://api.resend.com/emails', { method: 'POST',

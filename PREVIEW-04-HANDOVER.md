@@ -271,3 +271,10 @@ Real staging, authorised test mailbox, Resend custom SMTP in Supabase:
 - Control observed: an admin cannot review a trade account registered under their own email (`cannot_review_own_business`). Not bypassed.
 - Reused password-reset link on real staging: refused (`otp_expired`). The portal now shows a clear message for invalid, expired or reused links (test added, passes).
 - Backup: `backend/tools/backup-interactive.sh`, `restore-test.sh`, `docs/BACKUP-AND-RECOVERY.md`. Restore test verified against an encrypted dump of the migrated schema in a disposable database. A real staging backup has NOT been taken yet (needs the owner's database password on the owner's computer).
+
+## Real-staging business workflow tests and the test-recipient allowlist (12 Dec 2026, evening)
+- Run against real staging through a signed-in owner session using isolated `ZZ` records (a test product with a test price, test partner and discount code, test content page, agreement, quotation, sample). No genuine product, price, stock or customer record was changed.
+- Verified on staging: test price and market gate, invalid price/stock refused, price history and audited rollback (rollback creates a draft; reason required), content publishing (machine translation refused), agreement state machine and locking, partner commission rule, private wholesale price visible only to its account, quotation with PDF, CRM note validation, re-authentication refusal on a sensitive action.
+- Not verifiable without PayPal sandbox: paid orders, commissions, refunds, profit, shipments. Bot-protected public forms (back-in-stock, warranty, OEM) need the real widget in a page; no scripted token use.
+- New: `NOTIFY_MODE=allowlist` with `NOTIFY_ALLOWLIST` (exact addresses, at most five) sends real email only to listed addresses outside production, everything else is recorded. Default stays `sink`; production still needs `send`. Unit tests added; the Setup screen shows the mode.
+- The full per-workflow table lives in the private Project audit (not in this repository).

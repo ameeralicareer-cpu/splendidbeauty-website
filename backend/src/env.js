@@ -14,6 +14,7 @@ export const ENV_VARS = [
   { name: 'PAYPAL_WEBHOOK_ID', required: false, secret: true, note: '' },
   { name: 'PAYPAL_MERCHANT_ID', required: false, secret: false, note: 'money must arrive at this account' },
   { name: 'NOTIFY_MODE', required: false, secret: false, note: 'sink (record only) or send' },
+  { name: 'NOTIFY_ALLOWLIST', required: false, secret: false, note: 'test only: exact addresses that may receive real email when NOTIFY_MODE=allowlist (at most five)' },
   { name: 'NOTIFY_EMAILS', required: false, secret: false, note: 'owner addresses, comma separated' },
   { name: 'NOTIFY_FROM', required: false, secret: false, note: 'verified sender' },
   { name: 'RESEND_API_KEY', required: false, secret: true, note: 'only needed when NOTIFY_MODE=send' },
@@ -41,6 +42,8 @@ export function checkEnv(env) {
   if (!production && v('PAYPAL_CLIENT_SECRET') && paypal !== 'sandbox') errors.push('set PAYPAL_ENV=sandbox before adding PayPal keys');
 
   if (!production && v('NOTIFY_MODE') === 'send') errors.push('external messages are not allowed outside production');
+  if (!production && v('NOTIFY_MODE') === 'allowlist' && !v('NOTIFY_ALLOWLIST')) errors.push('NOTIFY_MODE=allowlist needs NOTIFY_ALLOWLIST (exact test addresses)');
+  if (production && v('NOTIFY_MODE') === 'allowlist') errors.push('allowlist mode is for testing only');
 
   const url = v('SUPABASE_URL').replace(/\/+$/, '').toLowerCase();
   const prodUrl = v('PRODUCTION_SUPABASE_URL').replace(/\/+$/, '').toLowerCase();
