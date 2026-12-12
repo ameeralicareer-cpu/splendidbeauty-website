@@ -278,3 +278,9 @@ Real staging, authorised test mailbox, Resend custom SMTP in Supabase:
 - Not verifiable without PayPal sandbox: paid orders, commissions, refunds, profit, shipments. Bot-protected public forms (back-in-stock, warranty, OEM) need the real widget in a page; no scripted token use.
 - New: `NOTIFY_MODE=allowlist` with `NOTIFY_ALLOWLIST` (exact addresses, at most five) sends real email only to listed addresses outside production, everything else is recorded. Default stays `sink`; production still needs `send`. Unit tests added; the Setup screen shows the mode.
 - The full per-workflow table lives in the private Project audit (not in this repository).
+
+## 12 Dec 2026 (late): test pages, branded email, backup hardening
+- ZZ test product set back to draft and the ZZ discount deactivated on staging (public storefront shows none); re-publish only during authorised test sessions. GB market remains switched on for tests and must be restored at the end.
+- New staging test pages `/portal/notify` (back-in-stock) and `/portal/oem` (OEM request with file attachment). Both use the Turnstile check in `portal/bot.js` (`public/configurator` added to the checked set). Local end-to-end tests pass with the test bypass; real human verification on staging is still to be done by the owner.
+- Transactional emails now also carry a branded HTML part (customer text escaped, plain text still sent). Unit-tested; not yet viewed in a real inbox.
+- Backup scripts: a backup is kept only after it decrypts and ends with the pg_dump completion marker; failed runs leave nothing and never trigger pruning; the storage key is read from a private header file, not process arguments; optional certificate-verified TLS (`SB_SSLROOTCERT` / `-SslRootCert`). Bash path tested locally against a throwaway database (success, wrong passphrase, failed connection). PowerShell scripts are still NOT tested on Windows.

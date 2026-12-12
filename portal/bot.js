@@ -20,4 +20,4 @@ export function botToken() {
   if (widget !== null && window.turnstile) window.turnstile.reset(widget);
   return t;
 }
-export const NEEDS_BOT = new Set(['public/enquiry', 'public/case', 'public/back-in-stock', 'trade/register', 'trade/login', 'trade/forgot', 'auth/login']);
+export const NEEDS_BOT = new Set(['public/enquiry', 'public/case', 'public/back-in-stock', 'public/configurator', 'trade/register', 'trade/login', 'trade/forgot', 'auth/login']);

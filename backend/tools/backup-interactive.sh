@@ -8,6 +8,8 @@
 set -euo pipefail
 REF=utjykzrxngazwftpqvby                      # staging project reference (not a secret)
 HOST=aws-1-eu-west-2.pooler.supabase.com       # Session pooler (IPv4), shown in Supabase > Connect > Direct > Session pooler
+SSL="sslmode=require"   # always encrypted in transit; set SB_SSLROOTCERT=/path/to/supabase-ca.crt (Supabase > Database settings > SSL certificate) to also verify the server (verify-full)
+[ -n "${SB_SSLROOTCERT:-}" ] && SSL="sslmode=verify-full sslrootcert=$SB_SSLROOTCERT"
 PORT=5432; USERNAME="postgres.$REF"; DB=postgres
 DIR=${BACKUP_DIR:-$HOME/splendid-backups}
 KEEP=${BACKUP_KEEP:-14}                        # how many newest backups to keep
@@ -29,25 +31,28 @@ PGPASSWORD=$(ask "Staging database password (hidden)"); export PGPASSWORD
 BACKUP_PASSPHRASE=$(ask "New backup passphrase (hidden, keep it in your password manager)"); P2=$(ask "Repeat the passphrase")
 [ "$BACKUP_PASSPHRASE" = "$P2" ] || { echo "Passphrases differ." >&2; exit 1; }; export BACKUP_PASSPHRASE
 [ "${#BACKUP_PASSPHRASE}" -ge 16 ] || { echo "Use at least 16 characters." >&2; exit 1; }
-STAMP=$(date -u +%Y%m%dT%H%M%SZ); OUT="$DIR/sb-staging-$STAMP.sql.enc"
+STAMP=$(date -u +%Y%m%dT%H%M%SZ); OUT="$DIR/sb-staging-$STAMP.sql.enc"; PART="$OUT.partial"; trap 'rm -f "$PART"' EXIT   # a failed run leaves nothing that could count as a backup
 DUMP=(--no-owner --no-privileges --schema=public --schema=app --format=plain)
 if command -v pg_dump >/dev/null 2>&1; then
-  pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME sslmode=require" "${DUMP[@]}" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$OUT"
+  pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME $SSL" "${DUMP[@]}" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$PART"
 elif command -v docker >/dev/null 2>&1; then
-  docker run --rm -e PGPASSWORD postgres:17 pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME sslmode=require" "${DUMP[@]}" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$OUT"
+  docker run --rm -e PGPASSWORD postgres:17 pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME $SSL" "${DUMP[@]}" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$PART"
 else echo "Install PostgreSQL client tools (pg_dump) or Docker, then run again." >&2; exit 1; fi
-chmod 600 "$OUT"; (cd "$DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+# The file counts as a backup only if it decrypts and ends with the pg_dump completion marker.
+dec "$PART" | tail -n 5 | grep -q "PostgreSQL database dump complete" || { echo "Backup incomplete: kept nothing, older backups untouched." >&2; exit 1; }
+mv "$PART" "$OUT"; chmod 600 "$OUT"; (cd "$DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 echo "Database backup written: $OUT"
 
 # Auth users (logins) live in Supabase's auth schema and are not in the file above; they are recreated by Supabase or exported by the dashboard if you ever need them.
 read -r -p "Also copy private files (warranty photos, OEM attachments)? Needs the staging secret key [y/N] " yn
 if [ "${yn:-N}" = "y" ]; then
   need curl "Install curl."; need tar "Install tar."
-  KEY=$(ask "Staging secret key (hidden)"); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-  for B in $(curl -fsS -H "apikey: $KEY" -H "Authorization: Bearer $KEY" "https://$REF.supabase.co/storage/v1/bucket" | tr ',' '\n' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p'); do
+  KEY=$(ask "Staging secret key (hidden)"); T=$(mktemp -d); trap 'rm -rf "$T"; rm -f "$PART"' EXIT
+  HDR="$T/.h"; umask 077; printf 'apikey: %s\nAuthorization: Bearer %s\n' "$KEY" "$KEY" > "$HDR"   # headers come from a private file, so the key never appears in the process list
+  for B in $(curl -fsS -H "@$HDR" "https://$REF.supabase.co/storage/v1/bucket" | tr ',' '\n' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p'); do
     mkdir -p "$T/$B"
     # list one level of folders recursively
-    walk() { local p="$1"; curl -fsS -X POST -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d "{\"prefix\":\"$p\",\"limit\":1000}" "https://$REF.supabase.co/storage/v1/object/list/$B" | tr '{' '\n' | grep '"name"' | while read -r l; do n=$(echo "$l" | sed -n 's/.*"name":"\([^"]*\)".*/\1/p'); if echo "$l" | grep -q '"id":null'; then walk "$p$n/"; else mkdir -p "$T/$B/$(dirname "$p$n")"; curl -fsS -H "apikey: $KEY" -H "Authorization: Bearer $KEY" "https://$REF.supabase.co/storage/v1/object/$B/$p$n" -o "$T/$B/$p$n"; fi; done; }
+    walk() { local p="$1"; curl -fsS -X POST -H "@$HDR" -H 'Content-Type: application/json' -d "{\"prefix\":\"$p\",\"limit\":1000}" "https://$REF.supabase.co/storage/v1/object/list/$B" | tr '{' '\n' | grep '"name"' | while read -r l; do n=$(echo "$l" | sed -n 's/.*"name":"\([^"]*\)".*/\1/p'); if echo "$l" | grep -q '"id":null'; then walk "$p$n/"; else mkdir -p "$T/$B/$(dirname "$p$n")"; curl -fsS -H "@$HDR" "https://$REF.supabase.co/storage/v1/object/$B/$p$n" -o "$T/$B/$p$n"; fi; done; }
     walk ""
   done
   tar -C "$T" -cf - . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$DIR/sb-staging-files-$STAMP.tar.enc"

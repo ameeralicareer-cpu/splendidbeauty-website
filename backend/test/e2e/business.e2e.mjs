@@ -168,6 +168,21 @@ try {
   assert.doesNotMatch(p.url(), /error_code/, 'the error leaves the address bar');
   step('expired or reused email link shows a clear message');
 
+  await p.goto(server.url + '/portal/notify');
+  await p.getByLabel('Item code (SKU)').fill('SB-TEST-001-A');
+  await p.getByLabel('Email').fill('waiting@example.test');
+  await c.press('Tell me when it is back');
+  await p.getByRole('heading', { name: 'Thank you' }).waitFor();
+  step('back-in-stock test page submits');
+  await p.goto(server.url + '/portal/oem');
+  await p.getByLabel('Your name').fill('OEM Buyer'); await p.getByLabel('Email').fill('oem@example.test'); await p.getByLabel('Quantity').fill('200');
+  await p.getByLabel('Steel').fill('Test steel'); await c.press('Send request');
+  await p.getByRole('heading', { name: 'Request received' }).waitFor();
+  await p.getByLabel('File').setInputFiles({ name: 'drawing.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+  await c.press('Send file');
+  await p.getByText('drawing.pdf received').waitFor();
+  step('OEM test page submits a request and attaches a file');
+
   const v = await person('visitor');
   await v.page.route('**/api/v1/storefront/context', (r) => r.fulfill({ json: { country: 'US', source: 'detected' } }));
   sql(DB, `insert into stock_locations (code, name, country) values ('UK1', 'Test shelf', 'GB'); insert into inventory_balances (variant_id, location_id, on_hand) select v.id, l.id, 5 from variants v, stock_locations l`);

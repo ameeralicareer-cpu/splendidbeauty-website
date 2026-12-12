@@ -53,6 +53,17 @@ export function renderMessage(n, env) {
   return { to: owners, subject: heading, text: [heading, '', ...summary, `Email: ${o.email}`, o.phone ? `Phone: ${o.phone}` : ''].join('\n') };
 }
 
+const esc = (/** @type {string} */ t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Branded HTML version of a plain-text message. The text part is always sent too. Customer text is escaped; web addresses become links.
+ *  @param {string} subject @param {string} text */
+export function brandHtml(subject, text) {
+  const body = esc(text).split(/\n{2,}/).map((para) => `<p style="margin:0 0 14px;line-height:1.55">${para.replace(/\n/g, '<br>').replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" style="color:#8a6a1f">$1</a>')}</p>`).join('');
+  return `<!doctype html><html lang="en-GB"><body style="margin:0;background:#f6f4ef;font-family:Helvetica,Arial,sans-serif;color:#1c1c1f"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">`
+    + `<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;border-radius:6px;overflow:hidden"><tr><td style="background:#0f0f12;color:#d9b45a;padding:18px 24px;font-size:18px;letter-spacing:2px">SPLENDID BEAUTY</td></tr>`
+    + `<tr><td style="padding:24px"><h1 style="font-size:20px;margin:0 0 16px">${esc(subject)}</h1>${body}</td></tr>`
+    + `<tr><td style="padding:16px 24px;background:#f6f4ef;font-size:12px;color:#666">Splendid Beauty, professional hairdressing instruments. Reply to this email if you need help.</td></tr></table></td></tr></table></body></html>`;
+}
+
 const base64 = (/** @type {Uint8Array} */ b) => { let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 
 /** Exact, lower-case addresses only (no wildcards, no domains), at most five. @param {Record<string,string|undefined>} env */
@@ -89,6 +100,7 @@ export async function dispatchOutbox(db, env, fetcher = fetch, limit = 10, loadI
       else if (allow !== null && message.to.length === 0) { ok = true; detail = 'recipient not on the test allowlist: recorded, not sent'; }
       else if (!env.RESEND_API_KEY || !env.NOTIFY_FROM || !message.to.length) detail = 'email settings missing';
       else {
+        if (!message.html) message.html = brandHtml(message.subject, message.text);
         const res = await fetcher('https://api.resend.com/emails', { method: 'POST',
           headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY.trim(), 'Content-Type': 'application/json', 'Idempotency-Key': item.key },
           body: JSON.stringify({ from: env.NOTIFY_FROM, ...message }) });

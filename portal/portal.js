@@ -17,7 +17,7 @@ const WORDS = { bad_email: 'Please check the email address.', bad_request: 'Plea
   already_applied: 'You have already applied.', bad_items: 'Enter a quantity for at least one item.', country_not_supported: 'Online trade pricing is not available for that country yet.',
   quotation_not_open: 'That quotation is no longer open.', quotation_expired: 'That quotation has expired.', database_not_configured: 'This test site is not connected yet.',
   bot_check_failed: 'Please complete the security check and try again.', too_large: 'That file is larger than 5 MB.', not_an_image: 'Please choose a JPG, PNG or WebP photograph.', too_many_images: 'Four photographs have already been received.',
-  upload_expired: 'The upload time has passed. Send the request again to add photographs.', reset_failed: 'The password could not be changed. Ask for a new reset link.' };
+  unsupported_file: 'Please choose a PDF, JPG, PNG or WebP file.', upload_expired: 'The upload time has passed. Send the request again to add photographs.', reset_failed: 'The password could not be changed. Ask for a new reset link.' };
 const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; if (text) msg.scrollIntoView({ block: 'nearest' }); };
 async function api(path, body, retried = false) {
   if (body !== undefined && NEEDS_BOT.has(path)) body = { ...body, turnstile_token: botToken() };
@@ -85,6 +85,36 @@ function service() {
       const r = await api('public/case', { kind: kind.value, order_number: order.value, email: email.value, reason: reason.value });
       draw(h('div', { class: 'card' }, h('h2', {}, 'Request received'), h('p', {}, `Reference ${r.number}. ${r.within_window ? 'We will email the next step.' : 'This is outside the 30-day period; we will review it and reply.'}`)), r.upload && photoForm(r));
     }) }, field('Request type', kind), field('Order number', order), field('Email used on the order', email), field('What happened?', reason), h('button', {}, 'Send request')));
+}
+
+/* ---------- back-in-stock and OEM request (staging test pages; the public product page form is a later frontend step) ---------- */
+function notify() {
+  const email = input({ type: 'email', required: true, autocomplete: 'email' }), sku = input({ required: true, placeholder: 'SB-XXX-000-A', maxlength: 50 });
+  draw(h('p', {}, 'Tell us the item and your email and we will write once when it is back in stock.'),
+    h('form', { class: 'card', onsubmit: submit(async () => {
+      await api('public/back-in-stock', { email: email.value, sku: sku.value.trim() });
+      draw(h('div', { class: 'card' }, h('h2', {}, 'Thank you'), h('p', {}, 'If this item is out of stock we will email you once when it returns.')));
+    }) }, field('Item code (SKU)', sku), field('Email', email), h('button', {}, 'Tell me when it is back')));
+}
+function oemFiles({ number, upload }) {
+  const file = input({ type: 'file', accept: 'application/pdf,image/jpeg,image/png,image/webp', required: true }), list = h('ul');
+  return h('form', { class: 'card', onsubmit: submit(async () => {
+    const chosen = file.files[0];
+    const res = await fetch(`/api/v1/public/oem-file?request=${number}&expires=${upload.expires}`, { method: 'POST', headers: { 'X-Upload-Token': upload.token }, body: chosen });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(WORDS[data.error] ?? 'The file could not be sent. Please try again.');
+    list.append(h('li', {}, `${chosen.name} received`)); file.value = '';
+  }) }, h('h2', {}, 'Add drawings or logos (optional)'), h('p', { class: 'muted' }, 'Up to six PDF, JPG, PNG or WebP files, 8 MB each.'), field('File', file), h('button', {}, 'Send file'), list);
+}
+function oem() {
+  const f = Object.fromEntries(['name', 'company', 'email', 'phone', 'country', 'website', 'model_ref', 'steel', 'size', 'finish', 'logo_note', 'packaging', 'quantity'].map((k) => [k, input({ required: ['name', 'email', 'quantity'].includes(k), ...(k === 'country' ? { maxlength: 2, value: 'GB' } : {}), ...(k === 'quantity' ? { type: 'number', min: 1, inputmode: 'numeric' } : {}), ...(k === 'email' ? { type: 'email' } : {}) })]));
+  const notes = h('textarea', { rows: 4 });
+  draw(h('p', {}, 'Private label and OEM: tell us the model, steel, size, finish, logo and packaging you want. Samples are prepared within 2 to 3 weeks and bulk manufacturing takes 4 to 6 weeks.'),
+    h('form', { class: 'card', onsubmit: submit(async () => {
+      const r = await api('public/configurator', { ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])), notes: notes.value });
+      draw(h('div', { class: 'card' }, h('h2', {}, 'Request received'), h('p', {}, `Your reference is ${r.number}. We will reply by email.`)), r.upload ? oemFiles(r) : null);
+    }) }, field('Your name', f.name), field('Company', f.company), field('Email', f.email), field('Phone', f.phone), field('Country code', f.country), field('Website or social page', f.website),
+      field('Model or reference', f.model_ref), field('Steel', f.steel), field('Size', f.size), field('Finish', f.finish), field('Logo and engraving', f.logo_note), field('Packaging', f.packaging), field('Quantity', f.quantity), field('Notes', notes), h('button', {}, 'Send request')));
 }
 
 /* ---------- trade account ---------- */
@@ -155,5 +185,5 @@ function tradeStart() {
   return newPassword(link.get('access_token'));
 }
 
-const PAGES = { enquire, service, trade: tradeStart };
+const PAGES = { enquire, service, notify, oem, trade: tradeStart };
 Promise.resolve(botCheck(document.querySelector('main')).then(() => PAGES[document.body.dataset.page]())).catch((e) => say(e.message, true));

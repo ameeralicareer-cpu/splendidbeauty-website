@@ -34,3 +34,13 @@ test('environment check: allowlist needs a list and is never production', () => 
   assert.ok(!checkEnv({ ...base, NOTIFY_MODE: 'allowlist', NOTIFY_ALLOWLIST: 'a@example.test' }).errors.some((e) => /ALLOWLIST/.test(e)));
   assert.ok(checkEnv({ ...base, APP_ENV: 'production', NOTIFY_MODE: 'allowlist' }).errors.some((e) => /testing only/.test(e)));
 });
+
+test('branded email: escaped customer text, linked https addresses, plain text still sent', async () => {
+  const { brandHtml } = await import('../src/notifications.js');
+  const h = brandHtml('Your order <b>1</b>', 'Hello <script>alert(1)</script>\n\nSee https://example.test/track?x=1&y=2');
+  assert.ok(!h.includes('<script>') && h.includes('&lt;script&gt;'));
+  assert.ok(h.includes('SPLENDID BEAUTY') && h.includes('href="https://example.test/track?x=1&amp;y=2"'));
+  const sent = []; const fetcher = async (_u, init) => { sent.push(JSON.parse(init.body)); return Response.json({ id: 'x' }); };
+  await dispatchOutbox(fakeDb([row('allowed@example.test')]), { APP_ENV: 'staging', NOTIFY_MODE: 'allowlist', NOTIFY_ALLOWLIST: 'allowed@example.test', RESEND_API_KEY: 'k', NOTIFY_FROM: 's@example.test' }, fetcher);
+  assert.ok(sent[0].html.includes('SPLENDID BEAUTY') && sent[0].text.length > 10);
+});

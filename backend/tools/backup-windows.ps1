@@ -4,7 +4,7 @@
 # The database password, the passphrase and (optionally) the storage key are typed at hidden prompts. Nothing secret is read from
 # arguments or files, and no unencrypted copy of the data is ever written to disk. Backups go OUTSIDE the repository.
 # The file format is the same as backup-interactive.sh (OpenSSL AES-256-CBC, PBKDF2 SHA-256, 200000 rounds), so either tool can open it.
-param([string]$Verify = '', [string]$BackupDir = (Join-Path $env:USERPROFILE 'splendid-backups'), [int]$Keep = 14)
+param([string]$Verify = '', [string]$SslRootCert = '', [string]$BackupDir = (Join-Path $env:USERPROFILE 'splendid-backups'), [int]$Keep = 14)
 $ErrorActionPreference = 'Stop'
 $Ref = 'utjykzrxngazwftpqvby'                          # staging project reference (not a secret)
 $HostName = 'aws-1-eu-west-2.pooler.supabase.com'      # Session pooler (IPv4)
@@ -74,18 +74,23 @@ $pass = Read-Secret 'NEW backup passphrase, 16+ characters, save it in your pass
 if ((Read-Secret 'Repeat the passphrase') -ne $pass) { throw 'The passphrases differ.' }
 if ($pass.Length -lt 16) { throw 'Use at least 16 characters.' }
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
-$out = Join-Path $BackupDir "sb-staging-$stamp.sql.enc"
+$out = Join-Path $BackupDir "sb-staging-$stamp.sql.enc"; $part = "$out.partial"
 
 # ---- database: pg_dump -> encrypt, nothing unencrypted on disk ----
 $psi = New-Object Diagnostics.ProcessStartInfo
 $psi.FileName = $pgdump; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-$psi.EnvironmentVariables['PGPASSWORD'] = $dbPass; $psi.EnvironmentVariables['PGSSLMODE'] = 'require'
+$psi.EnvironmentVariables['PGPASSWORD'] = $dbPass; if ($SslRootCert) { $psi.EnvironmentVariables['PGSSLMODE'] = 'verify-full'; $psi.EnvironmentVariables['PGSSLROOTCERT'] = $SslRootCert } else { $psi.EnvironmentVariables['PGSSLMODE'] = 'require' }  # always encrypted; -SslRootCert <Supabase CA file> also verifies the server
 $psi.Arguments = "--host=$HostName --port=$Port --username=$User --dbname=$Db --no-owner --no-privileges --schema=public --schema=app --format=plain"
 $p = [Diagnostics.Process]::Start($psi)
 $errTask = $p.StandardError.ReadToEndAsync()
-Encrypt-Stream $p.StandardOutput.BaseStream $out $pass
+try { Encrypt-Stream $p.StandardOutput.BaseStream $part $pass } catch { Remove-Item $part -ErrorAction SilentlyContinue; throw }
 $p.WaitForExit()
-if ($p.ExitCode -ne 0) { Remove-Item $out -ErrorAction SilentlyContinue; throw ("pg_dump failed: " + $errTask.Result.Trim()) }
+if ($p.ExitCode -ne 0) { Remove-Item $part -ErrorAction SilentlyContinue; throw ("pg_dump failed: " + $errTask.Result.Trim() + ' Nothing was kept; older backups are untouched.') }
+# The file counts as a backup only if it decrypts and ends with the pg_dump completion marker.
+$s = Open-Decrypted $part $pass; $r = New-Object IO.StreamReader($s); $tail = New-Object System.Collections.Generic.Queue[string]
+while (($l = $r.ReadLine()) -ne $null) { $tail.Enqueue($l); if ($tail.Count -gt 6) { [void]$tail.Dequeue() } }; $r.Dispose()
+if (-not (($tail -join "`n") -like '*PostgreSQL database dump complete*')) { Remove-Item $part -ErrorAction SilentlyContinue; throw 'Backup incomplete: nothing was kept; older backups are untouched.' }
+Move-Item $part $out
 $dbPass = $null
 Write-Hash $out
 Write-Host "Database backup written: $out ($([math]::Round((Get-Item $out).Length / 1KB)) KB)" -ForegroundColor Green
