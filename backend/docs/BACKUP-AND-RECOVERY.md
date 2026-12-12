@@ -13,6 +13,14 @@ No secret is stored in this repository. Backups are encrypted files kept outside
 
 Supabase Free keeps no automatic backups ("No backups" in the dashboard). Daily backups and point-in-time recovery are paid features and are not enabled without approval.
 
+## Windows (the owner's computer)
+One-time: install the free PostgreSQL tools: `winget install --id PostgreSQL.PostgreSQL.17 -e` (keep "Command Line Tools"; the local server password you choose there is unrelated to Supabase).
+Then, in PowerShell inside the cloned repository:
+1. `powershell -ExecutionPolicy Bypass -File backend\tools\backup-windows.ps1` (hidden prompts for the database password, a new passphrase, and optionally the storage key; output goes to `%USERPROFILE%\splendid-backups`).
+2. `powershell -ExecutionPolicy Bypass -File backend\tools\backup-windows.ps1 -Verify <file>` checks checksum and passphrase.
+3. `powershell -ExecutionPolicy Bypass -File backend\tools\restore-test-windows.ps1 -File <file>` restores into a disposable local database and prints tables, policies, tables without row security and row totals.
+The Windows scripts are written to match the OpenSSL file format (the key derivation was checked against OpenSSL), but they have not yet been run on a real Windows computer by me; treat the first run as the test and send me the printed result (never the passphrase).
+
 ## Take a backup (about 2 minutes, weekly, and before any migration)
 1. Supabase > staging project > Connect > Direct > Connection method **Session pooler**. The script already knows the host (`aws-1-eu-west-2.pooler.supabase.com`), port 5432 and user (`postgres.<project ref>`). You only need the database password (Project Settings > Database; if forgotten, "Reset database password" changes it, which needs an approval first).
 2. In a terminal on your own computer (macOS, Linux, WSL or Git Bash), inside a clone of the repository: `bash backend/tools/backup-interactive.sh`
