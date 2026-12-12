@@ -254,3 +254,14 @@ Commit `30c15056416fd033c27bf2262bddf7d2722ca80b`; applied to staging; 58 databa
 - Checked on a real preview product page: the Turnstile widget loads with no policy violations.
 - The back-in-stock form (store/store.js) renders the widget when the form is shown and sends `turnstile_token`; the token is single use and the widget is reset after each send. Local browser tests pass. It cannot be seen on staging until prices are published.
 - Compliance status is kept in the private Project docs (audit update of 12 Dec).
+
+## Staging account and email verification (12 Dec 2026)
+
+Real staging, authorised test mailbox, Resend custom SMTP in Supabase:
+- Registration confirmation email delivered; the confirm link returned to /portal/trade with a session.
+- Trade application submitted; it appeared in the admin Customers screen as pending, then approved by an admin ("Saved.", status approved).
+- Approved account signed in and showed the trade dashboard (quotation request, orders).
+- Password reset email delivered; the reset link opened "Choose a new password"; after saving, sign-in with the new password worked.
+- Business emails (for example approval notices) are not sent: NOTIFY_MODE is `sink`. Real business email delivery is untested until the owner approves a mode change.
+- Note for testers: the admin screens use `window.confirm`; browser automation must stub it.
+- Not yet verified: partner commission, warranty and OEM uploads, shipments, PayPal sandbox, backup restore, back-in-stock submission.
