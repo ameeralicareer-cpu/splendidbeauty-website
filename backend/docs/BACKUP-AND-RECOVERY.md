@@ -82,3 +82,11 @@ The first rewrite stopped with "Install PostgreSQL first" although the owner's P
 **Permissions.** The database user used by the backup scripts must be able to read the three auth tables. If PostgreSQL answers "permission denied", the scripts stop and keep nothing; do not change permissions without asking.
 
 Status of this revision: Linux scripts (`backup-interactive.sh`, `backup.sh`, `restore-test.sh`, `restore-drill.sh`) tested locally against a throw-away database with Supabase-shaped auth tables and synthetic users. The Windows scripts were changed to the same format but are NOT yet run on Windows, and no new staging backup has been taken in the new format.
+
+
+## Verified on Windows (owner-reported, 13 Dec 2026)
+Run by the owner on Windows (PowerShell 7.7.1, PostgreSQL 17.12) with the repository at commit 74fceec; reported to Claude, not run by Claude.
+- Real staging backup taken with certificate-verified TLS: `sb-staging-20261213T013232Z.sql.enc`, 3516 KB. Checksum passed, decryption passed, 75 tables in the dump, application and authentication sections both present; auth.users 2, auth.identities 2, auth.mfa_factors 1.
+- Restore drill from that file into a disposable local database: passed (public rows 8643, total 399 seconds), temporary folder deleted at 404 seconds, nothing sent to Supabase.
+- Earlier old-format backup (`sb-staging-20261212T231840Z.sql.enc`) preserved; it is refused by the restore scripts by design.
+Still pending, separately: private storage (files) backup, a secondary encrypted backup location, and a full Supabase disaster recovery rehearsal in a throw-away project.
