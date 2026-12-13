@@ -47,6 +47,8 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'shipping.get': ['admin_shipping_get', []], 'shipping.save': ['admin_shipping_save', ['p']], 'ship.quote': ['admin_ship_quote', ['p_country', 'p_lines', 'p_method']],
   'costs.summary': ['admin_cost_map_summary', []], 'costs.confirm': ['admin_cost_map_confirm', ['p_line_key', 'p_confirmed', 'p_note']], 'costs.class': ['admin_cost_line_class_set', ['p_line_key', 'p_class']],
   'orders.margin': ['admin_order_margin', ['p_order']],
+  'expenses.save': ['admin_expense_save', ['p']], 'expenses.void': ['admin_expense_void', ['p_id', 'p_reason']], 'expenses.list': ['admin_expense_list', ['p_from', 'p_to', 'p_limit', 'p_offset']],
+  'profit.report': ['admin_profit_report', ['p_from', 'p_to']],
   'content.list': ['admin_content_list', ['p_locale']], 'content.save': ['admin_content_save', ['p']], 'content.publish': ['admin_content_publish', ['p_id', 'p_publish']],
   'locales.list': ['admin_locale_list', []], 'locales.set': ['admin_locale_set', ['p_code', 'p_enabled']],
   'agreements.list': ['admin_agreement_list', ['p_business']], 'agreements.save': ['admin_agreement_save', ['p']], 'agreements.advance': ['admin_agreement_advance', ['p_id', 'p_state', 'p_note']],
@@ -71,7 +73,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
 
 /** Sensitive actions: the second factor must have been completed in the last 15 minutes (the database checks again for the newest ones). */
 export const SENSITIVE = new Set(['prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
-  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set']);
+  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void']);
 /** @param {string} token */
 export function freshSignIn(token) {
   const amr = /** @type {any[]} */ (claims(token).amr ?? []);

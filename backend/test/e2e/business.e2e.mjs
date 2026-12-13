@@ -136,11 +136,17 @@ try {
   await a.page.screenshot({ path: shots + '/b5-order.png' });
   step('production starts only after the 50% advance is recorded');
 
-  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping'], ['Content', 'Content and translations'], ['Agreements', 'Distributor agreements'], ['Price history', 'Price history'], ['Replacements', 'Warranty replacements'], ['Evidence', 'Product evidence'], ['OEM requests', 'OEM and custom requests'], ['Alerts', 'Alerts and reconciliation'], ['Setup', 'Setup and configuration']]) {
+  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping'], ['Content', 'Content and translations'], ['Agreements', 'Distributor agreements'], ['Price history', 'Price history'], ['Replacements', 'Warranty replacements'], ['Evidence', 'Product evidence'], ['OEM requests', 'OEM and custom requests'], ['Alerts', 'Alerts and reconciliation'], ['Finance', 'Finance'], ['Setup', 'Setup and configuration']]) {
     await a.tab(name);
     await a.heading(title);
     await a.narrow(name);
   }
+  await a.tab('Finance');
+  await a.page.getByLabel('Date').fill('2026-12-05');
+  await a.page.getByLabel('Amount').fill('12.50');
+  await a.press('Save expense');
+  await a.page.getByText('12.50').first().waitFor();
+  step('an expense can be recorded and appears in the Finance screen');
   await a.page.screenshot({ path: shots + '/b6-reports.png' });
   step('partner, returns and report screens open');
 

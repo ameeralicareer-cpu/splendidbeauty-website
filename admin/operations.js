@@ -2,7 +2,7 @@
 // product evidence, OEM configurator requests, and operational alerts.
 // Everything is inserted as text. Every rule (roles, fresh sign-in, locked states) is enforced again on the server.
 export default function operationsScreens(ui) {
-  const { h, call, act, field, input, select, button, table, draw, money, parseMoney, can } = ui;
+  const { h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can } = ui;
   const words = (s) => String(s ?? '').replace(/_/g, ' ');
   const tag = (s) => h('span', { class: 'tag' }, words(s));
   const area = (props = {}) => h('textarea', { rows: 4, ...props });
@@ -167,7 +167,27 @@ export default function operationsScreens(ui) {
         'Sensitive actions (publish prices, approve agreements, change roles, restore a price) ask for a second-factor sign-in within the last 15 minutes. If you see "recent sign-in required", sign out, sign in with the authenticator code, and repeat the action.']));
   }
 
+  /* ---------- finance: expenses and profit report (owner) ---------- */
+  const CATS = ['advertising', 'software', 'shipping_supplies', 'packaging', 'samples', 'travel', 'professional_fees', 'payment_fees', 'platform_fees', 'staff', 'other'];
+  async function finance(from = '', to = '') {
+    const [rep, list] = await Promise.all([call('profit.report', { p_from: from || null, p_to: to || null }), call('expenses.list', { p_from: from || null, p_to: to || null })]);
+    const f = input({ type: 'date', value: from }), t = input({ type: 'date', value: to });
+    const date = input({ type: 'date', required: true }), cat = select(opts(CATS)), amount = input({ required: true, placeholder: 'e.g. 45.00' }), cur = input({ maxlength: 3, value: 'GBP' }), sup = input({ placeholder: 'supplier (optional)' }), note = input({ placeholder: 'note (optional)' });
+    const why = input({ placeholder: 'reason for voiding (5+ characters)' });
+    draw(h('h1', {}, 'Finance'), h('p', { class: 'muted' }, `Period ${rep.from} to ${rep.to}. Each currency is shown on its own; nothing is converted. Order profit counts only orders whose cost basis is complete, and is an estimate, not accounts.`),
+      h('form', { class: 'row', onsubmit: act(() => finance(f.value, t.value)) }, field('From', f), field('To', t), h('button', {}, 'Show')),
+      section('Profit and loss', rep.currencies.length ? rep.currencies.map((c) => h('div', { class: 'card' }, h('h3', {}, c.currency),
+        table(['Measure', 'Amount'], [['Orders paid', String(c.orders)], ['Revenue', money(c.revenue_minor, c.currency, c.exponent)], ['Refunded', money(c.refunded_minor, c.currency, c.exponent)], ['Net revenue', money(c.net_revenue_minor, c.currency, c.exponent)],
+          ['Estimated order profit (before refunds)', money(c.estimated_order_profit_minor, c.currency, c.exponent)], ['Orders without a complete cost basis', String(c.orders_without_cost_basis)],
+          ['Expenses', money(c.expenses_minor, c.currency, c.exponent)], ['Estimated profit after expenses', money(c.estimated_profit_after_expenses_minor, c.currency, c.exponent)]]),
+        !c.complete && h('p', { class: 'muted' }, 'Some orders have no complete cost basis yet, so this profit figure is incomplete.'))) : empty('No paid orders or expenses in this period.')),
+      section('Record an expense', h('form', { onsubmit: act(async () => { await call('expenses.save', { p: { incurred_on: date.value, category: cat.value, currency: cur.value, amount_minor: parseMoney(amount.value, cur.value === 'JPY' ? 0 : 2), supplier: sup.value, note: note.value } }); await finance(f.value, t.value); }) },
+        field('Date', date), field('Category', cat), field('Amount', amount), field('Currency', cur), field('Supplier', sup), field('Note', note), h('div', { class: 'row' }, h('button', {}, 'Save expense')))),
+      section('Expenses', list.length ? [field('Reason to void', why), table(['Date', 'Category', 'Supplier', 'Amount', 'Status', ''], list.map((x) => [x.incurred_on, words(x.category), x.supplier ?? '', money(x.amount_minor, x.currency, x.exponent), tag(x.status),
+        x.status === 'recorded' && button('Void', act(async () => { try { await call('expenses.void', { p_id: x.id, p_reason: why.value }); } catch (e) { say(String(e.message).includes('recent_sign_in') ? FRESH : 'Void needs a reason of 5 or more characters.', true); return; } await finance(f.value, t.value); }))]))] : empty('No expenses recorded in this period.')));
+  }
+
   const CONTENT_ROLES = ['owner', 'admin'];
   return [['Content', content, CONTENT_ROLES], ['Agreements', agreements, ['owner', 'admin']], ['Price history', priceHistory, ['owner', 'admin']], ['Replacements', replacements, ['owner', 'admin', 'staff_orders']],
-    ['Evidence', evidence, CONTENT_ROLES], ['OEM requests', oem, ['owner', 'admin', 'staff_orders']], ['Alerts', alerts, ['owner', 'admin']], ['Setup', setup, ['owner']]];
+    ['Evidence', evidence, CONTENT_ROLES], ['OEM requests', oem, ['owner', 'admin', 'staff_orders']], ['Alerts', alerts, ['owner', 'admin']], ['Finance', finance, ['owner']], ['Setup', setup, ['owner']]];
 }
