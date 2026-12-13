@@ -29,6 +29,8 @@ export function renderMail(m, env) {
     case 'trade_stage': return out(`${p.number}: ${p.title}`, [STAGES[p.stage] ?? '', p.carrier && `Carrier: ${p.carrier}`, p.tracking && `Tracking number: ${p.tracking}`, ...sign]);
     case 'case_owner': return out(`${String(p.kind).toUpperCase()} REQUEST ${p.number} for ${p.order}`, [p.within_window ? 'Within the allowed period.' : 'OUTSIDE the 30-day return period: decide manually.', '', p.reason]);
     case 'case_update': return out(`Your ${p.kind} request ${p.number}`, [CASES[p.status] ?? '', p.tracking && p.status === 'replacement_sent' && `Tracking number: ${p.tracking}`, ...sign]);
+    case 'marketing_confirm': return out('Please confirm your Splendid Beauty emails', ['You (or someone using this address) asked to receive offers and news from Splendid Beauty.', '', `To confirm, open: ${site}/api/v1/public/confirm-marketing?token=${p.confirm}`, '', 'If this was not you, ignore this email and nothing will be sent.', ...sign]);
+    case 'cart_reminder': return out('You left something in your basket', ['You asked us to remind you about your saved basket.', '', `Return to it: ${site}/cart?recover=${p.recovery}`, ...sign, ...stop]);
     case 'followup_digest': return out(`Follow-ups due: ${p.items.length}`, p.items.map((/** @type {any} */ i) => `${i.due_on}  ${i.name}: ${i.note}`));
     case 'low_stock': return out(`Low stock: ${p.items.length} item(s)`, p.items.map((/** @type {any} */ i) => `${i.sku}: ${i.available} available`));
     case 'back_in_stock': return out(`Back in stock: ${p.title}`, [`${p.title} (${p.option_label}) is available again.`, site + p.url, ...sign, ...stop]);

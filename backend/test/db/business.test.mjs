@@ -75,8 +75,8 @@ test('an enquiry becomes a customer record; cross-site, spam and floods are stop
   assert.match(sent.json.number, /^SBE-\d+$/, sent.text);
   assert.equal(sql(DB, "select kind || '|' || email || '|' || country from accounts"), 'private_label|pat@example.test|GB');
   assert.equal(sql(DB, "select details ? 'secret_field', items::text like '%unit_minor%' from enquiries"), 'f|f');
-  assert.equal(sql(DB, "select marketing from contact_preferences where email = 'pat@example.test'"), 't');
-  assert.equal(mails(), 'enquiry_owner:owner:sent,enquiry_ack:pat@example.test:sent');
+  assert.equal(sql(DB, "select marketing || ',' || state from contact_preferences where email = 'pat@example.test'"), 'false,pending', 'a tick only starts double opt-in');
+  assert.equal(mails(), 'enquiry_owner:owner:sent,enquiry_ack:pat@example.test:sent,marketing_confirm:pat@example.test:sent');
   assert.equal(paypal.calls.filter((c) => c.host === 'api.resend.com').length, 0, 'staging records email, never sends it');
 
   await api('public/enquiry', { body: { ...enquiry, name: 'Changed Name', company: 'Impostor Ltd' } });

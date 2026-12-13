@@ -50,6 +50,10 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'orders.margin': ['admin_order_margin', ['p_order']],
   'expenses.save': ['admin_expense_save', ['p']], 'expenses.void': ['admin_expense_void', ['p_id', 'p_reason']], 'expenses.list': ['admin_expense_list', ['p_from', 'p_to', 'p_limit', 'p_offset']],
   'profit.report': ['admin_profit_report', ['p_from', 'p_to', 'p_group']], 'orders.profit': ['admin_orders_profit', ['p_from', 'p_to']],
+  'marketing.settings': ['admin_marketing_settings', []], 'marketing.setting': ['admin_marketing_setting_set', ['p_key', 'p_value', 'p_checks']],
+  'campaigns.list': ['admin_campaign_list', []], 'campaigns.save': ['admin_campaign_save', ['p']], 'campaigns.spend': ['admin_campaign_spend_add', ['p_campaign', 'p_spent_on', 'p_currency', 'p_amount_minor', 'p_note']],
+  'campaigns.report': ['admin_campaign_report', ['p_from', 'p_to']], 'discounts.report': ['admin_discount_report', ['p_from', 'p_to']], 'retention.report': ['admin_retention_report', ['p_from', 'p_to']],
+  'segments.summary': ['admin_segments', ['p_country']], 'segments.list': ['admin_segment_list', ['p_segment', 'p_country', 'p_limit', 'p_offset']], 'consent.summary': ['admin_consent_summary', []],
   'refunds.list': ['admin_refund_list', ['p_order']], 'refunds.resolve': ['admin_refund_resolve', ['p_id', 'p_note']],
   'content.list': ['admin_content_list', ['p_locale']], 'content.save': ['admin_content_save', ['p']], 'content.publish': ['admin_content_publish', ['p_id', 'p_publish']],
   'locales.list': ['admin_locale_list', []], 'locales.set': ['admin_locale_set', ['p_code', 'p_enabled']],
@@ -75,7 +79,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
 
 /** Sensitive actions: the second factor must have been completed in the last 15 minutes (the database checks again for the newest ones). */
 export const SENSITIVE = new Set(['prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
-  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void', 'refunds.resolve']);
+  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void', 'marketing.setting', 'campaigns.spend', 'refunds.resolve']);
 /** @param {string} token */
 export function freshSignIn(token) {
   const amr = /** @type {any[]} */ (claims(token).amr ?? []);

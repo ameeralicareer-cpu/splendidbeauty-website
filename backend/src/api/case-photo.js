@@ -1,7 +1,7 @@
 // A customer who has just matched an order may attach up to four photographs to that request.
 // The permission is a short-lived signature for one case number, so no email travels with the file.
 import { ApiError, json } from '../http.js';
-import { hex } from '../hash.js';
+import { hex, safeEqual } from '../hash.js';
 import { serverSecret } from '../server-secret.js';
 import { sniffImage } from './media.js';
 
@@ -29,7 +29,7 @@ export async function casePhoto(request, { db, env, limit }) {
   const number = url.searchParams.get('case') ?? '', expires = Number(url.searchParams.get('expires'));
   if (!/^SBR-\d{3,10}$/.test(number) || !Number.isInteger(expires) || expires < Date.now() / 1000) throw new ApiError(401, 'upload_expired');
   const secret = await serverSecret(db, env, 'ORDER_TOKEN_SECRET');
-  if (secret.length < 32 || request.headers.get('X-Upload-Token') !== await sign(secret, number, expires)) throw new ApiError(401, 'upload_expired');
+  if (secret.length < 32 || !(await safeEqual(request.headers.get('X-Upload-Token') ?? '', await sign(secret, number, expires)))) throw new ApiError(401, 'upload_expired');
   if (Number(request.headers.get('Content-Length') ?? 0) > MAX) throw new ApiError(413, 'too_large');
   const bytes = await request.arrayBuffer();
   if (bytes.byteLength > MAX) throw new ApiError(413, 'too_large');

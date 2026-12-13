@@ -525,3 +525,15 @@ test('finance CSV exports: owner only, valid kinds and dates, safe against sprea
   assert.equal(pr.status, 200); assert.match(pr.text.split('\r\n')[0], /^currency,period,orders,revenue,refunded/);
   assert.equal((await csv('kind=orders&from=2026-01-01&to=2026-12-31')).status, 200);
 });
+
+test('review fixes: oversized bodies are refused before reading, one address cannot be signed up to many stock alerts', async () => {
+  const big = await handle(new Request(ORIGIN + '/api/v1/public/enquiry', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'Content-Length': '9999999' }, body: '{}' }), testEnv, { db, fetcher: paypal.fetch, waitUntil: () => {} });
+  assert.equal(big.status, 413);
+  sql(DB, 'delete from app.rate_limits');
+  const sku = sql(DB, `select sku from variants limit 1`);
+  let last;
+  for (let i = 0; i < 7; i++) last = await api('public/back-in-stock', { body: { email: 'victim@example.test', sku }, keepLimits: true });
+  assert.equal(last.status, 429);
+  const other = await api('public/back-in-stock', { body: { email: 'someone-else@example.test', sku }, keepLimits: true });
+  assert.notEqual(other.status, 429);
+});

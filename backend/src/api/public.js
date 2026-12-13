@@ -24,6 +24,16 @@ export async function publicRoute(action, request, ctx) {
     await ctx.db.asServer('unsubscribe', { p_token: token });
     return page('<h1>Done</h1><p>You will not receive further marketing emails from Splendid Beauty. Messages about your orders are still sent.</p>');
   }
+  if (action === 'confirm-marketing') {
+    const token = new URL(request.url).searchParams.get('token') ?? '';
+    if (!UUID.test(token)) throw new ApiError(400, 'bad_request');
+    // Same rule as unsubscribe: opening the link (mail scanners do) changes nothing; the button confirms.
+    if (request.method === 'GET') return page(`<h1>Confirm marketing emails?</h1><p>Press the button to confirm you want occasional offers and news from Splendid Beauty. You can stop at any time.</p><form method="post" action="/api/v1/public/confirm-marketing?token=${token}"><button style="font:inherit;padding:.6rem 1rem">Yes, send me offers</button></form>`);
+    if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
+    await ctx.limit('unsubscribe');
+    const ok = await ctx.db.asServer('marketing_confirm', { p_token: token });
+    return page(ok === true ? '<h1>Confirmed</h1><p>Thank you. You will now receive occasional offers and news.</p>' : '<h1>Link expired</h1><p>This confirmation link is no longer valid. Please sign up again.</p>');
+  }
   if (action === 'config' && request.method === 'GET') return json({ turnstile_site_key: String(ctx.env.TURNSTILE_SECRET_KEY ? ctx.env.TURNSTILE_SITE_KEY ?? '' : '') });
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);
@@ -47,6 +57,7 @@ export async function publicRoute(action, request, ctx) {
   }
   if (action === 'back-in-stock') {
     await ctx.limit('notify');
+    await ctx.limit('notify-email', text(body.email, 200)); // nobody can sign a stranger's address up to many alerts
     await ctx.db.asServer('request_back_in_stock', { p_email: text(body.email, 200), p_sku: text(body.sku, 50) });
     return json({ ok: true });
   }

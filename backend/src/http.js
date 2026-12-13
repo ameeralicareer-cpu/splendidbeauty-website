@@ -17,6 +17,7 @@ export function requireSameOrigin(request) {
 /** @param {Request} request @returns {Promise<Record<string, any>>} */
 export async function readJson(request, limit = 1_500_000) {
   if (!/^application\/json\b/i.test(request.headers.get('Content-Type') ?? '')) throw new ApiError(415, 'json_required');
+  if (Number(request.headers.get('Content-Length') ?? 0) > limit) throw new ApiError(413, 'too_large'); // refuse before reading the body
   const text = await request.text();
   if (text.length > limit) throw new ApiError(413, 'too_large');
   try {

@@ -332,3 +332,18 @@ Owner ran commit 74fceec on Windows (PowerShell 7.7.1, PostgreSQL 17.12): real s
 - CSV: `GET /api/v1/admin/finance.csv?kind=profit|orders|expenses&from&to&group` (owner only, formula-safe, negative amounts stay numeric). Finance screen shows grouped periods and the download links.
 - Local tests: DB 78 pass (finance test covers grouping, order-level exclusion, commissions, currency separation, owner-only), API test for CSV access/validation, unit 15 pass, E2E admin/shop/business PASSED, openapi current, secret scan clean, restore drill passed.
 - Staging: migrations 0021-0024 are NOT applied yet (only 0021 approved so far; Supabase dashboard would not load in the automated browser). Classification: implemented, untested on staging.
+
+## Security review round 1 and migration 0025 (implemented; staging application pending backup)
+
+- `admin_replacement_advance` checks the caller's role before touching any row.
+- JSON bodies are refused on a too-large Content-Length before being read (413); back-in-stock requests are limited per email; upload tokens are compared in constant time.
+- `test/db/audit-all.test.mjs` mechanically checks every `admin_*`, `account_*` and `trade_*` function for an authorisation guard, definer search paths, RLS on every table, anonymous grants and server-only functions.
+
+## Marketing infrastructure (migration 0026; implemented, staging application pending backup, no storefront wiring)
+
+- Double opt-in: a ticked box only creates a pending request and one transactional confirmation email; marketing is on only after the confirm button (`/api/v1/public/confirm-marketing`). Consent history is append-only; nothing is preselected.
+- Saved carts and a cart-reminder queue that does nothing while `cart_reminders_enabled` is false (default). Enabling needs the owner, a fresh sign-in and four written confirmations (consent flow, sender, privacy notice, legal review), recorded in the activity log.
+- Campaigns with first-touch UTM attribution, ad spend entered once into the expense ledger, per-currency ROAS, promo-code report, repeat-purchase cohorts, segments and consent summary (staff only).
+- Not claimed: no storefront capture of UTM or saved carts, no Google/Meta API sync, no marketing email sent from staging.
+
+Tests at this commit: typecheck clean; unit 15 pass; database suite 88 pass; admin, shop and business E2E pass; OpenAPI up to date; secret scan clean.

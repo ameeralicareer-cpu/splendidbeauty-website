@@ -60,6 +60,16 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /public/confirm-marketing:
+    post:
+      tags: [public]
+      security: []
+      description: Same-origin only; bot check and rate limit apply.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /public/enquiry:
     post:
       tags: [public]
@@ -230,6 +240,46 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /admin/campaigns.list:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_campaign_list; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/campaigns.report:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_campaign_report; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/campaigns.save:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_campaign_save; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/campaigns.spend:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_campaign_spend_add; role checks are enforced in the database. Sensitive: needs a second-factor sign-in within the last 15 minutes.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /admin/cases.advance:
     post:
       tags: [admin]
@@ -325,6 +375,16 @@ paths:
       tags: [admin]
       security: [{ staffSession: [] }]
       description: Database function admin_configurator_list; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/consent.summary:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_consent_summary; role checks are enforced in the database.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }
@@ -490,6 +550,16 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /admin/discounts.report:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_discount_report; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /admin/discounts.save:
     post:
       tags: [admin]
@@ -645,6 +715,26 @@ paths:
       tags: [admin]
       security: [{ staffSession: [] }]
       description: Database function admin_margin_report; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/marketing.setting:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_marketing_setting_set; role checks are enforced in the database. Sensitive: needs a second-factor sign-in within the last 15 minutes.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/marketing.settings:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_marketing_settings; role checks are enforced in the database.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }
@@ -1110,11 +1200,41 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /admin/retention.report:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_retention_report; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /admin/roles.set:
     post:
       tags: [admin]
       security: [{ staffSession: [] }]
       description: Database function admin_set_role; role checks are enforced in the database. Sensitive: needs a second-factor sign-in within the last 15 minutes.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/segments.list:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_segment_list; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/segments.summary:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_segments; role checks are enforced in the database.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }
