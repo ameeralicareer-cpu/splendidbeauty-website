@@ -1,7 +1,7 @@
 // Business screens: customers, quotations, trade orders, partners, returns and reports.
 // Data is always inserted as text. Every rule is enforced again on the server.
 export default function businessScreens(ui) {
-  const { h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can } = ui;
+  const { h, call, act, field, input, select, button, table, draw, money, parseMoney, exponentFor, lookups, say, can } = ui;
   const words = (s) => String(s ?? '').replace(/_/g, ' ');
   const tag = (s) => h('span', { class: 'tag' }, words(s));
   const m = (minor, currency, exponent) => (minor === null || minor === undefined ? '—' : money(minor, currency, exponent));
@@ -27,7 +27,7 @@ export default function businessScreens(ui) {
       section('Add a customer', form('Add', act(async () => customer(await call('crm.save', { p: { name: name.value, email: email.value, kind: kind.value } }))), field('Company or name', name), field('Email', email), field('Type', kind))));
   }
   async function customer(id) {
-    const d = await call('crm.get', { p_id: id }), a = d.account, reload = () => customer(id);
+    const d = (await lookups(), await call('crm.get', { p_id: id })), a = d.account, reload = () => customer(id);
     const stage = select(options(['new', 'contacted', 'qualified', 'quoted', 'negotiating', 'won', 'repeat', 'lost']), a.stage);
     const type = select(options(['note', 'call', 'email', 'meeting', 'negotiation', 'sample'])), note = area({ required: true }), due = input({ type: 'date' });
     const country = input({ value: a.country ?? 'GB', maxlength: 2 }), quoteLines = area({ placeholder: 'One per line: SKU, quantity' });
@@ -41,10 +41,10 @@ export default function businessScreens(ui) {
         can('owner', 'admin') && h('div', { class: 'row' }, ['approved', 'rejected', 'suspended'].filter((s) => s !== d.trade.status).map((s) =>
           button(words(s === 'approved' ? 'approve' : s === 'rejected' ? 'reject' : 'suspend'), act(async () => { await call('trade.review', { p_business: d.trade.id, p_status: s }); await reload(); }, 'Saved.', `Set this trade account to ${s}?`), s !== 'approved')))),
       d.trade && section('Private prices',
-        d.prices.length ? table(['SKU', 'Country', 'From qty', 'Price', 'State', ''], d.prices.map((p) => [p.sku, p.country, String(p.min_qty), m(p.amount_minor, p.currency, 2), tag(p.state),
+        d.prices.length ? table(['SKU', 'Country', 'From qty', 'Price', 'State', ''], d.prices.map((p) => [p.sku, p.country, String(p.min_qty), m(p.amount_minor, p.currency), tag(p.state),
           can('owner') && h('div', { class: 'row' }, p.state === 'draft' && button('Approve', act(async () => { await call('trade.price.state', { p_id: p.id, p_state: 'approved' }); await reload(); }, 'Approved.', 'Approve this private price?'), true),
             button('Remove', act(async () => { await call('trade.price.state', { p_id: p.id, p_state: 'retired' }); await reload(); }), true))])) : empty('No customer-specific prices.'),
-        can('owner', 'admin') && form('Add draft price', act(async () => { await call('trade.price', { p_account: id, p_sku: sku.value, p_country: pc.value, p_min_qty: Number(qty.value), p_amount: parseMoney(amount.value, 2) }); await reload(); }, 'Saved as draft.'),
+        can('owner', 'admin') && form('Add draft price', act(async () => { await call('trade.price', { p_account: id, p_sku: sku.value, p_country: pc.value, p_min_qty: Number(qty.value), p_amount: parseMoney(amount.value, exponentFor(pc.value)) }); await reload(); }, 'Saved as draft.'),
           field('SKU', sku), field('Country', pc), field('From quantity', qty), field('Unit price', amount))),
       d.enquiries.length > 0 && section('Enquiries', d.enquiries.map((e) => h('div', { class: 'card' }, h('p', {}, `${e.number} · ${words(e.kind)} · `, tag(e.status)), e.message && h('p', {}, e.message),
         Object.keys(e.details).length > 0 && h('p', { class: 'muted' }, Object.entries(e.details).map(([k, v]) => `${k}: ${v}`).join(' · ')),
@@ -56,7 +56,7 @@ export default function businessScreens(ui) {
           await quote(await call('quotes.create', { p: { account_id: id, country: country.value, lines: rows } }));
         }) }, field('Country', country), field('Items', quoteLines), h('div', { class: 'row' }, h('button', {}, 'Draft quotation')))),
       section('Orders and samples', d.orders.length ? table(['Number', 'What', 'Stage', ''], d.orders.map((o) => [o.number, o.title, tag(o.stage), button('Open', act(() => work(o.id)), true)])) : empty('None yet.'),
-        h('form', { onsubmit: act(async () => { await call('work.create', { p: { account_id: id, kind: wKind.value, title: wTitle.value, total_minor: wTotal.value ? parseMoney(wTotal.value, 2) : 0,
+        h('form', { onsubmit: act(async () => { await call('work.create', { p: { account_id: id, kind: wKind.value, title: wTitle.value, total_minor: wTotal.value ? parseMoney(wTotal.value, exponentFor(a.country ?? 'GB')) : 0,
             spec: Object.fromEntries(Object.entries(spec).map(([k, el]) => [k, el.value]).filter(([, v]) => v)) } }); await reload(); }, 'Created.') },
           field('Type', wKind), field('Title', wTitle), field('Total (private label)', wTotal), Object.entries(spec).map(([k, el]) => field(k[0].toUpperCase() + k.slice(1), el)), h('div', { class: 'row' }, h('button', {}, 'Create')))),
       section('History and follow-up',
@@ -143,7 +143,7 @@ export default function businessScreens(ui) {
         can('owner') && c.status === 'accrued' && h('div', { class: 'row' }, button('Approve', act(async () => { await call('commissions.review', { p_id: c.id, p_status: 'approved' }); await reload(); }, 'Approved.', c.return_period_open ? 'The return period is still open. Approve anyway?' : null), true), button('Void', act(async () => { await call('commissions.review', { p_id: c.id, p_status: 'void' }); await reload(); }, 'Voided.', 'Void this commission?'), true))])) : empty('None yet.')),
       section('Payouts', empty('These records do not move money. Pay by bank or PayPal, then enter the reference.'),
         can('owner') && currencies.map((cur) => button(`Create ${cur} payout`, act(async () => { await call('payouts.create', { p_partner: p.id, p_currency: cur }); await reload(); }, 'Payout approved.', 'Approve a payout of all approved commissions?'))),
-        d.payouts.map((x) => { const ref = input(); return h('div', { class: 'row' }, h('span', {}, `${m(x.amount_minor, x.currency, 2)} · ${x.status}${x.reference ? ' · ' + x.reference : ''}`), x.status === 'approved' && can('owner') && field('Reference', ref), x.status === 'approved' && can('owner') && button('Mark paid', act(async () => { await call('payouts.paid', { p_id: x.id, p_reference: ref.value }); await reload(); }, 'Recorded.', 'Record this payout as paid?'), true)); })));
+        d.payouts.map((x) => { const ref = input(); return h('div', { class: 'row' }, h('span', {}, `${m(x.amount_minor, x.currency)} · ${x.status}${x.reference ? ' · ' + x.reference : ''}`), x.status === 'approved' && can('owner') && field('Reference', ref), x.status === 'approved' && can('owner') && button('Mark paid', act(async () => { await call('payouts.paid', { p_id: x.id, p_reference: ref.value }); await reload(); }, 'Recorded.', 'Record this payout as paid?'), true)); })));
   }
 
   /* ---------- warranty and returns ---------- */

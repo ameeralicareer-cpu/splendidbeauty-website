@@ -544,3 +544,35 @@ test('review fixes: oversized bodies are refused before reading, one address can
   const other = await api('public/back-in-stock', { body: { email: 'someone-else@example.test', sku }, keepLimits: true });
   assert.notEqual(other.status, 429);
 });
+
+test('security: uploads are judged by their bytes, need a real product, and are rate limited', async () => {
+  const id = (await ok(owner, 'products.list', { p_search: 'SB-TEST-001' })).items[0].id;
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
+  const put = async (cookie, bytes, { product = id, type = 'image/jpeg', keep = false, ip } = {}) => {
+    if (!keep) sql(DB, 'delete from app.rate_limits');
+    const headers = { 'Content-Type': type, Origin: ORIGIN, ...(cookie ? { Cookie: cookie } : {}), ...(ip ? { 'CF-Connecting-IP': ip } : {}) };
+    const res = await handle(new Request(`${ORIGIN}/api/v1/admin/media.upload?product=${product}&alt=x`, { method: 'POST', headers, body: bytes }), testEnv, { db, fetcher: paypal.fetch });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+  const stored = db.files.size, products = sql(DB, 'select count(*) from products');
+  assert.equal((await put(null, jpeg)).status, 401, 'signed out');
+  assert.equal((await put(owner, Buffer.from('<html><script>alert(1)</script></html>'), { type: 'image/jpeg' })).status, 415, 'HTML labelled as a JPEG');
+  assert.equal((await put(owner, Buffer.from('GIF89a......'), { type: 'image/gif' })).status, 415, 'GIF is not accepted');
+  assert.equal((await put(owner, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), { type: 'image/svg+xml' })).status, 415, 'SVG is not accepted');
+  assert.equal((await put(owner, Buffer.alloc(0))).status >= 400, true, 'empty body');
+  assert.equal((await put(owner, jpeg, { product: 'not-a-uuid' })).status >= 400, true, 'bad product id');
+  assert.equal((await put(owner, jpeg, { product: '00000000-0000-0000-0000-000000000000' })).status >= 400, true, 'unknown product');
+  assert.equal((await put(owner, jpeg, { product: `${id}'; drop table products; --` })).status >= 400, true, 'injection in the product id');
+  assert.equal(db.files.size, stored, 'nothing refused was stored');
+  const asPng = await put(owner, png, { type: 'image/jpeg' });
+  assert.equal(asPng.status, 200, 'the bytes decide the type, not the header');
+  assert.match(asPng.json.path, /\.png$/, 'stored with the extension the bytes prove');
+  assert.equal(sql(DB, 'select count(*) from products'), products, 'the product table is intact');
+  // Uploads are limited per signed-in member of staff.
+  sql(DB, 'delete from app.rate_limits');
+  let refused = 0;
+  for (let i = 0; i < 70 && !refused; i++) if ((await put(owner, jpeg, { keep: true, ip: '203.0.113.77' })).status === 429) refused = i + 1;
+  assert.equal(refused, 61, 'the 61st upload in ten minutes is refused');
+  sql(DB, 'delete from app.rate_limits');
+});

@@ -19,7 +19,9 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; if (text) msg.scrollIntoView({ block: 'nearest' }); };
-const WORDS = { wrong_email_or_password: 'Wrong email or password.', not_a_staff_account: 'This account has no staff role.', bad_code: 'That code did not work.',
+const WORDS = { invalid_value: 'A value is missing or not valid. Check the form and try again.', bad_request: 'Something in the form is missing or not valid. Check it and try again.',
+  recent_sign_in_required: 'For safety, please sign in again with your two-step code, then repeat this.', bad_currency_exponent: 'That currency cannot be used here.',
+  preconditions_not_confirmed: 'Tick all four checks first.', unknown_market: 'That country is not set up.', wrong_email_or_password: 'Wrong email or password.', not_a_staff_account: 'This account has no staff role.', bad_code: 'That code did not work.',
   not_authorised: 'Your role does not allow this.', steel_confirmation_required: 'Tick "certificate checked" to assign a steel grade.',
   sign_in_required: 'Please sign in again.', two_factor_required: 'Please sign in again.', database_not_configured: 'The database is not connected yet. Follow the setup guide.',
   too_many_requests: 'Too many attempts. Please wait a few minutes.', upload_failed: 'The upload failed. Please try again.', not_an_image: 'That file is not a JPG, PNG or WebP picture.',
@@ -30,12 +32,14 @@ const WORDS = { wrong_email_or_password: 'Wrong email or password.', not_a_staff
   territory_taken: 'Another partner already holds that territory exclusively.', nothing_to_pay: 'There is no approved commission to pay.', reference_required: 'Enter the payment reference.',
   inspection_required: 'Add the inspection record first.', bad_refund_amount: 'The refund must be more than zero and within the order total.', unknown_item: 'That SKU was not found.', bad_items: 'Check the item lines.', bad_quantity: 'Check the quantities.', trade_account_required: 'This customer has no trade account.', country_not_supported: 'Switch that country on under Prices first.' };
 
+/** A plain-English sentence for any error code, so a raw code never reaches the screen. */
+const plain = (code) => WORDS[code] ?? (typeof code === 'string' && /^[a-z0-9]+(_[a-z0-9]+)*$/.test(code) ? code.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) + '.' : (code ?? 'Request failed'));
 async function request(path, body) {
   const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && me) { me = null; showLogin(); }
-    throw new Error(WORDS[data.error] ?? data.error ?? 'Request failed');
+    throw new Error(plain(data.error));
   }
   return data;
 }
@@ -65,6 +69,8 @@ function parseMoney(text, exponent) {
 }
 const draw = (...nodes) => view.replaceChildren(...nodes.flat().filter(Boolean));
 const lookups = async () => (look = await call('lookups'));
+// Decimal places of the currency a country sells in (ISO 4217, via the market row). Unknown market: refuse rather than guess.
+const exponentFor = (country) => { const m = (look?.markets ?? []).find((x) => x.country === String(country).toUpperCase()); if (!m) throw new Error('Unknown country for pricing.'); return isoExp(m.currency); };
 const can = (...roles) => me.roles.some((r) => roles.includes(r));
 
 /* ---------- sign in ---------- */
@@ -312,7 +318,7 @@ async function start() {
   me = await request('auth/me');
   if (!me.mfa) { me = null; return showLogin(); }
   const screens = [['Overview', overview], ['Products', products], ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
-    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, say, can }), ...operationsScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
+    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, exponentFor, lookups, say, can }), ...operationsScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, exponentFor, lookups, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
   tabs.replaceChildren(...screens.filter(([, , roles]) => !roles || can(...roles)).map(([name, fn]) => {
     const b = h('button', { type: 'button' }, name);
     b.addEventListener('click', act(async () => { for (const x of tabs.children) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); await fn(); }));

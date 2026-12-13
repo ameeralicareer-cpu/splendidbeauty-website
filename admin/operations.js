@@ -42,7 +42,7 @@ export default function operationsScreens(ui) {
       h('p', { class: 'muted' }, 'Exclusive deals need a yearly commitment and a performance note. Only the owner can approve, activate, end or terminate. Every change is kept in the history. Nothing here changes any price.'),
       section('Agreements', list.length ? list.map((a) => h('div', { class: 'card' },
         h('p', {}, `${a.business} · ${words(a.kind)} · ${a.territory} · `, tag(a.state)),
-        h('p', { class: 'muted' }, `Commitment ${a.annual_commitment_minor === null ? 'none' : money(a.annual_commitment_minor, a.currency ?? 'GBP', 2)} · ${a.starts_on ?? '?'} to ${a.ends_on ?? '?'} · ref ${a.contract_ref ?? '—'}`),
+        h('p', { class: 'muted' }, `Commitment ${a.annual_commitment_minor === null ? 'none' : money(a.annual_commitment_minor, a.currency ?? 'GBP')} · ${a.starts_on ?? '?'} to ${a.ends_on ?? '?'} · ref ${a.contract_ref ?? '—'}`),
         a.performance_note && h('p', { class: 'muted' }, a.performance_note),
         h('details', {}, h('summary', {}, `History (${a.history.length})`), h('ul', {}, a.history.map((e) => h('li', {}, `${when(e.at)} · ${words(e.event)}${e.note ? ' · ' + e.note : ''}`)))),
         (NEXT[a.state] ?? []).length > 0 && can('owner') && h('div', { class: 'row' }, (NEXT[a.state]).map((s) => button(words(s), act(async () => { await call('agreements.advance', { p_id: a.id, p_state: s, p_note: note.value || null }); await agreements(); }, 'Saved. ' , `Move this agreement to "${words(s)}"?`), s === 'ended' || s === 'terminated' || s === 'draft'))))) : empty('No agreements yet.'),
@@ -59,8 +59,8 @@ export default function operationsScreens(ui) {
       const v = found.items.find((i) => i.sku.toLowerCase() === sku.value.trim().toLowerCase()) ?? found.items[0];
       if (!v) return out.replaceChildren(empty('No such SKU.'));
       const hist = await call('prices.history', { p_variant: v.variant_id, p_country: country.value.toUpperCase(), p_tier: null });
-      out.replaceChildren(h('h2', {}, `${v.sku} · ${country.value.toUpperCase()}`), hist.length ? table(['Created', 'Tier', 'From qty', 'Price', 'Change', 'State', ''], hist.map((p) => [when(p.created_at), p.tier, String(p.min_qty), money(p.amount_minor, p.currency, 2),
-        p.change_minor === null ? '—' : `${p.change_minor > 0 ? '+' : ''}${money(p.change_minor, p.currency, 2)} (${p.change_percent ?? '—'}%)`, tag(p.state),
+      out.replaceChildren(h('h2', {}, `${v.sku} · ${country.value.toUpperCase()}`), hist.length ? table(['Created', 'Tier', 'From qty', 'Price', 'Change', 'State', ''], hist.map((p) => [when(p.created_at), p.tier, String(p.min_qty), money(p.amount_minor, p.currency),
+        p.change_minor === null ? '—' : `${p.change_minor > 0 ? '+' : ''}${money(p.change_minor, p.currency)} (${p.change_percent ?? '—'}%)`, tag(p.state),
         can('owner') && p.state !== 'draft' && button('Restore as draft', act(async () => { await call('prices.rollback', { p_price: p.id, p_reason: why.value }); await show(); }, 'A new DRAFT was created. Approve it in Pricing when ready.', 'Create a new draft with this older price? Nothing goes live until you approve it.'), true)])) : empty('No prices recorded.'));
     };
     draw(h('h1', {}, 'Price history'), h('p', { class: 'muted' }, 'Compare every price a product has had. Restoring never changes the live price: it only creates a draft, which you approve separately. ' + FRESH),
@@ -120,7 +120,7 @@ export default function operationsScreens(ui) {
       section('Needs attention', table(['Check', 'Count'], Object.entries(ALERTS).map(([k, label]) => [label, x[k] > 0 ? h('strong', {}, String(x[k])) : '0']))),
       section('Payment reconciliation', h('p', { class: 'muted' }, 'Paid orders where the money received does not equal the order total.'),
         h('form', { class: 'row', onsubmit: act(() => alerts(Number(d.value))) }, field('Days to look back', d), h('button', {}, 'Check')),
-        rec.length ? table(['Order', 'Status', 'Total', 'Received', 'Refunded'], rec.map((r) => [r.order, tag(r.status), money(r.total_minor, r.currency, 2), money(r.captured_minor, r.currency, 2), money(r.refunded_minor, r.currency, 2)])) : empty('Every paid order matches its payments.')));
+        rec.length ? table(['Order', 'Status', 'Total', 'Received', 'Refunded'], rec.map((r) => [r.order, tag(r.status), money(r.total_minor, r.currency), money(r.captured_minor, r.currency), money(r.refunded_minor, r.currency)])) : empty('Every paid order matches its payments.')));
   }
 
 

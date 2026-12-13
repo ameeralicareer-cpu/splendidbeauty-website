@@ -11,9 +11,9 @@ const ORIGIN = 'https://preview.test';
 const jpeg = readFileSync(new URL('../../../images/products/SB-DS-001-1.jpg', import.meta.url));
 let db, paypal, background = [], owner, staff, product;
 
-async function api(path, { body, method = body ? 'POST' : 'GET', cookie, origin = ORIGIN, env = testEnv, keepLimits = false } = {}) {
+async function api(path, { body, method = body ? 'POST' : 'GET', cookie, origin = ORIGIN, env = testEnv, keepLimits = false, ip } = {}) {
   if (!keepLimits) sql(DB, 'delete from app.rate_limits');
-  const h = {};
+  const h = ip ? { 'CF-Connecting-IP': ip } : {};
   if (body) h['Content-Type'] = 'application/json';
   if (method !== 'GET' && origin) h.Origin = origin;
   if (cookie) h.Cookie = cookie;
@@ -444,4 +444,68 @@ test('every new admin function refuses a signed-in customer and staff without tw
   for (const table of ['accounts', 'quotations', 'business_prices', 'commissions', 'mail_queue', 'contact_preferences', 'service_cases']) {
     assert.throws(() => sql(DB, `begin; set local role authenticated; select * from public.${table}; rollback;`), /permission denied/, table);
   }
+});
+
+test('security: trade write actions are rate limited per signed-in caller', async () => {
+  sql(DB, 'delete from app.rate_limits');
+  const bad = (cookie, ip = '203.0.113.50') => api('trade/quote', { body: { country: 'GB', items: [] }, cookie, keepLimits: true, ip });
+  let last = 0;
+  for (let i = 0; i < 30; i++) { last = (await bad(shop)).status; assert.notEqual(last, 429, 'call ' + (i + 1)); }
+  assert.equal((await bad(shop)).status, 429, 'the 31st write in an hour is refused');
+  assert.notEqual((await bad(other, '203.0.113.51')).status, 429, 'another caller is not affected');
+  assert.equal(sql(DB, `select count(*) from app.rate_limits where key like '%shop@example.test%'`), '0', 'no email is stored in the limit table');
+  sql(DB, 'delete from app.rate_limits');
+});
+
+test('security: a stale second factor cannot do sensitive things; an unsigned or tampered cookie does nothing', async () => {
+  const token = decodeURIComponent(owner.split('=')[1]);
+  const [h, body, sig] = token.split('.');
+  const claims = JSON.parse(Buffer.from(body, 'base64url'));
+  const old = (age) => `__Host-sb_admin=${[h, Buffer.from(JSON.stringify({ ...claims, amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - age }] })).toString('base64url'), sig].join('.')}`;
+  await refused(old(1200), 'tax.state', { p_id: '00000000-0000-0000-0000-000000000000', p_state: 'approved' }, 'recent_sign_in_required');
+  await refused(old(1200), 'roles.set', { p_email: 'x@example.test', p_role: 'admin', p_grant: true }, 'recent_sign_in_required');
+  await refused(old(1200), 'expenses.void', { p_id: '00000000-0000-0000-0000-000000000000', p_reason: 'stale session test' }, 'recent_sign_in_required');
+  assert.equal((await run(old(1200), 'overview')).status, 200, 'ordinary reading still works for a signed-in member of staff');
+  assert.notEqual((await run(old(60), 'tax.state', { p_id: '00000000-0000-0000-0000-000000000000', p_state: 'approved' })).json?.error, 'recent_sign_in_required', 'a fresh sign-in passes this gate');
+  // Claims with a password-only level and a made-up user do nothing.
+  const weak = `__Host-sb_admin=${[h, Buffer.from(JSON.stringify({ ...claims, aal: 'aal1', amr: [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }] })).toString('base64url'), sig].join('.')}`;
+  assert.equal((await run(weak, 'overview')).json.error, 'two_factor_required');
+  const ghost = `__Host-sb_admin=${[h, Buffer.from(JSON.stringify({ ...claims, sub: '00000000-0000-0000-0000-0000000000ff' })).toString('base64url'), sig].join('.')}`;
+  assert.ok([401, 403].includes((await run(ghost, 'overview')).status), 'an unknown user is refused');
+  assert.equal((await run('__Host-sb_admin=garbage', 'overview')).status >= 400, true);
+  assert.equal((await run('', 'overview')).status, 401);
+});
+
+test('security: CSV imports refuse malformed, oversized and abusive files and change nothing', async () => {
+  const before = sql(DB, 'select (select count(*) from products) || \'/\' || (select count(*) from market_prices) || \'/\' || (select count(*) from stock_movements)');
+  const head = 'product_code,title,series,category,sku,option_label,steel_review_note\r\n';
+  const cases = {
+    unterminated_quote: head + 'SB-X,"Open quote,Demo,Scissors,SB-X-A,Steel,\r\n',
+    wrong_header: 'a,b,c\r\n1,2,3\r\n',
+    empty: '',
+    only_header: head,
+    nul_bytes: head + 'SB-X,Ti\u0000tle,Demo,Scissors,SB-X-A,Steel,\r\n',
+    too_many_rows: head + Array.from({ length: 2001 }, (_, i) => `SB-M${i},T,S,C,SB-M${i}-A,Steel,`).join('\r\n'),
+    sku_of_another_product: head + 'SB-TEST-001,T,S,C,SB-TEST-002-ZZ,Steel,\r\n' + 'SB-OTHER,T,S,C,SB-TEST-001-A,Steel,\r\n'
+  };
+  for (const [name, csv] of Object.entries(cases)) {
+    const r = await run(owner, 'import', { kind: 'catalogue', csv, apply: true });
+    assert.ok(r.status >= 400 || (r.json?.applied ?? r.json?.data?.applied) === false, `${name}: refused (${r.status} ${r.text.slice(0, 120)})`);
+    assert.notEqual(r.status, 500, name);
+  }
+  // Wrong kinds and roles.
+  assert.ok((await run(owner, 'import', { kind: 'orders', csv: head, apply: true })).status >= 400, 'unknown kind');
+  assert.ok((await run(owner, 'import', { kind: 'catalogue', csv: 12345, apply: true })).status >= 400, 'csv must be text');
+  assert.ok((await run(owner, 'import', { kind: 'catalogue', apply: true })).status >= 400, 'csv missing');
+  const prices = 'sku,country,currency,tier,min_qty,amount\r\n';
+  for (const row of ['SB-TEST-001-A,GB,GBP,retail,1,10.999', 'SB-TEST-001-A,GB,USD,retail,1,10.99', 'SB-TEST-001-A,GB,GBP,retail,1,-5', 'SB-TEST-001-A,GB,GBP,retail,1,1e3', 'SB-TEST-001-A,ZZ,GBP,retail,1,5', 'NOPE,GB,GBP,retail,1,5', 'SB-TEST-001-A,GB,GBP,retail,1,"=1+1"']) {
+    const r = await run(owner, 'import', { kind: 'prices', csv: prices + row + '\r\n', apply: true });
+    assert.equal(r.json?.applied ?? r.json?.data?.applied, false, row + ' ' + r.text.slice(0, 150));
+  }
+  assert.equal(sql(DB, 'select (select count(*) from products) || \'/\' || (select count(*) from market_prices) || \'/\' || (select count(*) from stock_movements)'), before, 'nothing changed');
+  // Staff without the right role cannot import at all.
+  assert.equal((await run(staff, 'import', { kind: 'prices', csv: prices, apply: true })).status >= 400, true);
+  // A very large body is refused before it is read.
+  const big = await api('admin/import', { body: { kind: 'catalogue', csv: 'x'.repeat(6_000_000) }, cookie: owner });
+  assert.ok([400, 413].includes(big.status), 'oversized body ' + big.status);
 });
