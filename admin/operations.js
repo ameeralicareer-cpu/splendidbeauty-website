@@ -189,7 +189,44 @@ export default function operationsScreens(ui) {
         x.status === 'recorded' && button('Void', act(async () => { try { await call('expenses.void', { p_id: x.id, p_reason: why.value }); } catch (e) { say(String(e.message).includes('recent_sign_in') ? FRESH : 'Void needs a reason of 5 or more characters.', true); return; } await finance(f.value, t.value, grp.value); }))]))] : empty('No expenses recorded in this period.')));
   }
 
+
+  /* ---------- marketing: campaigns, attribution, segments, retention, consent (admin; spend and reminder switch are owner-only) ---------- */
+  const CHANNELS = ['google_ads', 'meta_ads', 'influencer', 'ambassador', 'email', 'organic_social', 'seo', 'wholesale', 'other'];
+  const SEGMENTS = ['never_bought', 'one_time_buyers', 'repeat_buyers', 'lapsed_90_days', 'trade_or_professional', 'marketing_confirmed', 'pending_confirmation', 'unsubscribed', 'enquirers_never_bought', 'saved_cart_no_order'];
+  async function marketing(from = '', to = '', seg = '') {
+    const range = { p_from: from || null, p_to: to || null };
+    const [camp, list, disc, ret, segs, consent, set] = await Promise.all([call('campaigns.report', range), call('campaigns.list'), call('discounts.report', range), call('retention.report', range), call('segments.summary', {}), call('consent.summary'), call('marketing.settings')]);
+    const segRows = seg ? await call('segments.list', { p_segment: seg, p_limit: 100, p_offset: 0 }) : [];
+    const f = input({ type: 'date', value: from }), t = input({ type: 'date', value: to });
+    const again = () => marketing(f.value, t.value, seg);
+    const key = input({ required: true, placeholder: 'utm_campaign value, e.g. meta-spring' }), name = input({ required: true }), chan = select(CHANNELS.map((c) => [c, words(c)]));
+    const sc = select(list.map((c) => [c.id, `${c.name} (${c.key})`])), sd = input({ type: 'date', required: true }), sa = input({ required: true, placeholder: 'e.g. 50.00' }), scur = input({ maxlength: 3, value: 'GBP' });
+    const on = set.cart_reminders_enabled === 'true';
+    const checks = ['consent_flow_verified', 'sender_configured', 'privacy_notice_updated', 'legal_review_done'].map((k) => [k, h('input', { type: 'checkbox' })]);
+    const segPick = select([['', 'Choose a segment'], ...SEGMENTS.map((x) => [x, words(x)])], seg); segPick.addEventListener('change', act(() => marketing(f.value, t.value, segPick.value)));
+    const m = (v, c, e) => (v == null ? '—' : money(v, c, e));
+    draw(h('h1', {}, 'Marketing'),
+      h('p', { class: 'muted' }, 'Per-currency figures, nothing converted. Orders are attributed to the first campaign seen at checkout. ROAS needs recorded ad spend. Marketing email is sent only to people who confirmed by email; nothing here sends email.'),
+      h('form', { class: 'row', onsubmit: act(again) }, field('From', f), field('To', t), h('button', {}, 'Show')),
+      section('Campaign results', camp.rows.length ? table(['Campaign', 'Channel', 'Currency', 'Orders', 'New customers', 'Net revenue', 'Spend', 'ROAS'], camp.rows.map((r) => [r.campaign, words(r.channel), r.currency, String(r.orders), String(r.new_customers), m(r.net_revenue_minor, r.currency, r.exponent ?? 2), m(r.spend_minor, r.currency, r.exponent ?? 2), r.roas == null ? '—' : String(r.roas)])) : empty('No attributed orders or spend in this period.')),
+      section('Campaigns', list.length ? table(['Key', 'Name', 'Channel', 'Status'], list.map((c) => [c.key, c.name, words(c.channel), tag(c.status)])) : empty('No campaigns yet.'),
+        h('form', { onsubmit: act(async () => { await call('campaigns.save', { p: { key: key.value, name: name.value, channel: chan.value } }); await again(); }) }, field('Tracking key', key), field('Name', name), field('Channel', chan), h('div', { class: 'row' }, h('button', {}, 'Add campaign')))),
+      can('owner') && list.length > 0 && section('Record ad spend', h('p', { class: 'muted' }, 'Entered once: it is also written to the expense ledger as advertising, so profit and ROAS never count it twice.'),
+        h('form', { onsubmit: act(async () => { await call('campaigns.spend', { p_campaign: sc.value, p_spent_on: sd.value, p_currency: scur.value, p_amount_minor: parseMoney(sa.value, scur.value === 'JPY' ? 0 : 2) }); await again(); }) }, field('Campaign', sc), field('Date', sd), field('Amount', sa), field('Currency', scur), h('div', { class: 'row' }, h('button', {}, 'Record spend')))),
+      section('Promotional codes', disc.length ? table(['Code', 'Currency', 'Orders', 'Customers', 'Revenue', 'Discount given', 'Refunded'], disc.map((d) => [d.code, d.currency, String(d.orders), String(d.customers), money(d.revenue_minor, d.currency, d.exponent), money(d.discount_given_minor, d.currency, d.exponent), money(d.refunded_minor, d.currency, d.exponent)])) : empty('No paid orders used a code in this period.')),
+      section('Repeat purchases', h('p', {}, `Customers ${ret.summary.customers ?? 0}, repeat ${ret.summary.repeat_customers ?? 0}${ret.summary.repeat_rate_percent == null ? '' : ` (${ret.summary.repeat_rate_percent}%)`}. A repeat is a second paid order by the same email.`),
+        ret.cohorts.length ? table(['First order month', 'Currency', 'Customers', 'Repeat within 90 days', 'Rate %', 'Avg days to 2nd order'], ret.cohorts.map((c) => [c.cohort, c.currency, String(c.customers), String(c.repeat_within_90_days), String(c.repeat_rate_percent ?? '—'), String(c.avg_days_to_second_order ?? '—')])) : empty('No first orders in this period.')),
+      section('Customer segments', table(['Segment', 'People'], Object.entries(segs.segments).filter(([, v]) => typeof v === 'number').map(([k, v]) => [words(k), String(v)])), field('Show people in', segPick),
+        seg && (segRows.length ? table(['Email', 'Name', 'Country', 'Orders', 'Type', 'Marketing confirmed'], segRows.map((r) => [r.email, r.full_name ?? '', r.country ?? '', String(r.orders), words(r.kind), r.marketing_confirmed ? 'yes' : 'no'])) : empty('Nobody in this segment.')),
+        h('p', { class: 'muted' }, 'Send promotional email only to people marked "Marketing confirmed: yes".')),
+      section('Consent', h('p', {}, Object.entries(consent.states).map(([k, v]) => `${words(k)}: ${v}`).join(' · ') || 'No records yet.'),
+        consent.recent.length ? table(['When', 'Email', 'Marketing', 'Source'], consent.recent.slice(0, 15).map((c) => [when(c.at), c.email, c.marketing ? 'on' : 'off', c.source])) : empty('No consent history yet.')),
+      section('Cart reminder emails', h('p', {}, on ? 'Switched ON.' : 'Switched OFF (default). No reminder email is queued while this is off.'),
+        can('owner') && h('form', { onsubmit: act(async () => { const c = Object.fromEntries(checks.map(([k, b]) => [k, b.checked ? 'true' : 'false'])); try { await call('marketing.setting', { p_key: 'cart_reminders_enabled', p_value: on ? 'false' : 'true', p_checks: c }); } catch (e) { say(String(e.message).includes('recent_sign_in') ? FRESH : 'Tick every check before switching on.', true); return; } await again(); }) },
+          on ? h('p', { class: 'muted' }, 'Switch off at any time.') : [h('p', { class: 'muted' }, 'Tick each only when it is really done:'), ...checks.map(([k, b]) => h('label', { class: 'row' }, b, ' ' + words(k)))], h('div', { class: 'row' }, h('button', {}, on ? 'Switch off' : 'Switch on')))));
+  }
+
   const CONTENT_ROLES = ['owner', 'admin'];
   return [['Content', content, CONTENT_ROLES], ['Agreements', agreements, ['owner', 'admin']], ['Price history', priceHistory, ['owner', 'admin']], ['Replacements', replacements, ['owner', 'admin', 'staff_orders']],
-    ['Evidence', evidence, CONTENT_ROLES], ['OEM requests', oem, ['owner', 'admin', 'staff_orders']], ['Alerts', alerts, ['owner', 'admin']], ['Finance', finance, ['owner']], ['Setup', setup, ['owner']]];
+    ['Evidence', evidence, CONTENT_ROLES], ['OEM requests', oem, ['owner', 'admin', 'staff_orders']], ['Alerts', alerts, ['owner', 'admin']], ['Finance', finance, ['owner']], ['Marketing', marketing, ['owner', 'admin']], ['Setup', setup, ['owner']]];
 }

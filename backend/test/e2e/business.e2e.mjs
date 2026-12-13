@@ -136,7 +136,7 @@ try {
   await a.page.screenshot({ path: shots + '/b5-order.png' });
   step('production starts only after the 50% advance is recorded');
 
-  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping'], ['Content', 'Content and translations'], ['Agreements', 'Distributor agreements'], ['Price history', 'Price history'], ['Replacements', 'Warranty replacements'], ['Evidence', 'Product evidence'], ['OEM requests', 'OEM and custom requests'], ['Alerts', 'Alerts and reconciliation'], ['Finance', 'Finance'], ['Setup', 'Setup and configuration']]) {
+  for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping'], ['Content', 'Content and translations'], ['Agreements', 'Distributor agreements'], ['Price history', 'Price history'], ['Replacements', 'Warranty replacements'], ['Evidence', 'Product evidence'], ['OEM requests', 'OEM and custom requests'], ['Alerts', 'Alerts and reconciliation'], ['Finance', 'Finance'], ['Marketing', 'Marketing'], ['Setup', 'Setup and configuration']]) {
     await a.tab(name);
     await a.heading(title);
     await a.narrow(name);
@@ -147,6 +147,13 @@ try {
   await a.press('Save expense');
   await a.page.getByText('12.50').first().waitFor();
   step('an expense can be recorded and appears in the Finance screen');
+  await a.tab('Marketing');
+  await a.page.getByLabel('Tracking key').fill('e2e-campaign');
+  await a.page.getByLabel('Name').fill('E2E campaign');
+  await a.press('Add campaign');
+  await a.page.getByText('e2e-campaign').first().waitFor();
+  step('a campaign can be added in the Marketing screen; reminders show as switched off');
+  await a.page.getByText('Switched OFF').waitFor();
   await a.page.screenshot({ path: shots + '/b6-reports.png' });
   step('partner, returns and report screens open');
 
