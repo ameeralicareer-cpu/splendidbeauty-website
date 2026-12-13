@@ -1,6 +1,7 @@
 // Public storefront and checkout. Prices and totals come only from the database.
 import { ApiError, json, readJson, cookie, requireSameOrigin } from '../http.js';
 import { paypalClient, toMinor } from '../paypal.js';
+import { minorUnits } from '../currency.js';
 import { hex, sha256 } from '../hash.js';
 import { serverSecret } from '../server-secret.js';
 
@@ -169,9 +170,13 @@ export async function webhookRoute(request, ctx) {
     } else if (type === 'PAYMENT.CAPTURE.REFUNDED' || type === 'PAYMENT.CAPTURE.REVERSED') {
       const up = (resource.links ?? []).find((/** @type {any} */ l) => l.rel === 'up')?.href ?? '';
       const captureId = type.endsWith('REVERSED') && !up ? resource.id : up.split('/').pop();
-      const currency = String(resource.amount?.currency_code ?? '');
-      const amount = toMinor(resource.amount?.value, 2);
-      if (!captureId || amount === null) throw new ApiError(400, 'bad_event');
+      const currency = String(resource.amount?.currency_code ?? '').toUpperCase();
+      if (!captureId) throw new ApiError(400, 'bad_event');
+      // Read the amount with the order's own exponent (never an assumed two decimals) and refuse a currency that is not the order's.
+      const known = await db.asServer('capture_currency', { p_capture_id: captureId });
+      if (!known) throw new ApiError(409, 'capture_not_recorded'); // out of order: PayPal delivers it again later
+      const amount = known.currency === currency && minorUnits(currency) === known.exponent ? toMinor(resource.amount?.value, known.exponent) : null;
+      if (amount === null) throw new ApiError(400, 'bad_event');
       result = (await db.asServer('record_reversal', { p_capture_id: captureId, p_reversal_id: type.endsWith('REVERSED') ? 'reversal-' + resource.id : resource.id,
         p_kind: type.endsWith('REVERSED') ? 'reversal' : 'refund', p_amount_minor: amount, p_currency: currency })).result;
       ctx.after(ctx.dispatch());

@@ -230,6 +230,13 @@ test('refunds are recorded once and out-of-order events are retried', async () =
   assert.equal((await api('payments/paypal/webhook', { body: refund('E9', 'CAP-UNKNOWN', '1.00'), origin: null })).status, 409);
   for (let i = 0; i < 2; i++) assert.equal((await api('payments/paypal/webhook', { body: refund('E10', 'CAP-' + paidPayPal, '10.00'), origin: null })).status, 200);
   assert.equal(orderRow(paidNumber), 'partially_refunded');
+  // A refund in another currency, or with too many decimals for the order's currency, is refused and never recorded.
+  const before = sql(DB, `select count(*) from payment_transactions where kind = 'refund'`);
+  const wrongCur = refund('E11', 'CAP-' + paidPayPal, '1.00'); wrongCur.resource.amount.currency_code = 'USD';
+  assert.equal((await api('payments/paypal/webhook', { body: wrongCur, origin: null })).status, 400);
+  assert.equal((await api('payments/paypal/webhook', { body: refund('E12', 'CAP-' + paidPayPal, '1.005'), origin: null })).status, 400);
+  assert.equal((await api('payments/paypal/webhook', { body: refund('E13', 'CAP-' + paidPayPal, '1'), origin: null })).status, 200);
+  assert.equal(sql(DB, `select count(*) from payment_transactions where kind = 'refund'`), String(Number(before) + 1));
 });
 
 test('a failed email is retried, logged and never loses the order', async () => {

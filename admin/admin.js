@@ -54,7 +54,10 @@ const input = (props = {}) => h('input', props);
 const select = (options, value) => h('select', { value }, options.map(([v, t]) => h('option', { value: v }, t)));
 const button = (text, onclick, alt) => h('button', { type: 'button', class: alt ? 'alt' : null, onclick }, text);
 const table = (head, rows) => h('div', { class: 'scroll' }, h('table', {}, h('thead', {}, h('tr', {}, head.map((t) => h('th', {}, t)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c)))))));
-const money = (minor, currency, exponent = 2) => `${currency} ${(minor / 10 ** exponent).toFixed(exponent)}`;
+// ISO 4217 minor units, the same rule as the database (migration 0027). The currency decides the decimals, never a guess.
+const ZERO_DP = ['BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW', 'PYG', 'RWF', 'UGX', 'UYI', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'], THREE_DP = ['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND'];
+const isoExp = (c) => (ZERO_DP.includes(String(c).toUpperCase()) ? 0 : THREE_DP.includes(String(c).toUpperCase()) ? 3 : 2);
+const money = (minor, currency, exponent) => { const e = currency ? isoExp(currency) : (exponent ?? 2); return `${currency} ${(minor / 10 ** e).toFixed(e)}`; };
 function parseMoney(text, exponent) {
   const m = /^(\d{1,9})(?:\.(\d{1,3}))?$/.exec(text.trim());
   if (!m || (m[2] ?? '').length > exponent) throw new Error('Enter an amount like 19.99');
@@ -309,7 +312,7 @@ async function start() {
   me = await request('auth/me');
   if (!me.mfa) { me = null; return showLogin(); }
   const screens = [['Overview', overview], ['Products', products], ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
-    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can }), ...operationsScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
+    ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, say, can }), ...operationsScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
   tabs.replaceChildren(...screens.filter(([, , roles]) => !roles || can(...roles)).map(([name, fn]) => {
     const b = h('button', { type: 'button' }, name);
     b.addEventListener('click', act(async () => { for (const x of tabs.children) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); await fn(); }));

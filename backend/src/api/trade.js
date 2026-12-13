@@ -93,6 +93,7 @@ export async function tradeRoute(action, request, ctx) {
     return withCookies(json({ ok: true }), [setCookie('', 0), refreshCookie('', 0)]);
   }
   const token = session();
+  await ctx.limit('trade-write');
   let result;
   if (action === 'apply') {
     const p = Object.fromEntries(['company', 'name', 'phone', 'country', 'website', 'message', 'kind'].map((k) => [k, text(body[k], k === 'message' ? 2000 : 200)]));
