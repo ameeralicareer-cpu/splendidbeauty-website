@@ -41,6 +41,36 @@ function Find-Pg([string]$Tool) {
   $hit = Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName "$Tool.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
   return $hit
 }
+$Mark = '-- SB-SECTION: auth-data (users, identities, mfa_factors)'
+# A backup is ONE encrypted plain-SQL stream in two sections (same as lib-backup.sh): the application schemas first, then this marker line,
+# then the sign-in records they depend on (auth.users, auth.identities, auth.mfa_factors). Sessions and tokens are left out on purpose.
+# The sign-in section holds password hashes and authenticator secrets: it exists only inside the encrypted file. Never print or log it.
+function Encrypt-Sections([scriptblock]$Feed, [string]$OutPath, [string]$Pass) {
+  $salt = New-Object byte[] 8; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($salt)
+  $aes = New-Aes (New-KeyIv $Pass $salt)
+  $out = [IO.File]::Create($OutPath)
+  try {
+    $head = [Text.Encoding]::ASCII.GetBytes('Salted__') + $salt; $out.Write($head, 0, $head.Length)
+    $cs = New-Object Security.Cryptography.CryptoStream($out, $aes.CreateEncryptor(), 'Write')
+    & $Feed $cs
+    $cs.FlushFinalBlock()
+  } finally { $out.Dispose() }
+}
+# Reads a decrypted backup stream once and reports what it holds. Returns counts only, never row contents.
+function Inspect-Backup([IO.Stream]$Stream) {
+  $r = New-Object IO.StreamReader($Stream, (New-Object Text.UTF8Encoding($false))); $res = @{ Lines = 0; Tables = 0; Complete = 0; Marker = $false; Users = $false; Auth = [ordered]@{} }
+  $tbl = $null; $n = 0
+  while (($l = $r.ReadLine()) -ne $null) {
+    $res.Lines++
+    if ($tbl) { if ($l -eq '\.') { $res.Auth[$tbl] = $n; $tbl = $null } else { $n++ }; continue }
+    if ($l -like 'CREATE TABLE *') { $res.Tables++ }
+    elseif ($l -like '-- PostgreSQL database dump complete*') { $res.Complete++ }
+    elseif ($l -ceq $script:Mark) { $res.Marker = $true }
+    elseif ($l -match '^COPY (auth\.[a-z_]+) ') { $tbl = $Matches[1]; $n = 0; if ($tbl -eq 'auth.users') { $res.Users = $true } }
+  }
+  $r.Dispose(); return $res
+}
+function Test-Backup($Info) { return ($Info.Complete -eq 2 -and $Info.Marker -and $Info.Users) }
 function Write-Hash([string]$Path) { $h = (Get-FileHash -Algorithm SHA256 $Path).Hash.ToLower(); Set-Content -Path "$Path.sha256" -Value "$h  $(Split-Path $Path -Leaf)" -Encoding ASCII }
 
 if ($Verify) {
@@ -50,10 +80,14 @@ if ($Verify) {
     if ((Get-FileHash -Algorithm SHA256 $Verify).Hash.ToLower() -ne $want) { throw 'CHECKSUM MISMATCH: the file is damaged.' } else { Write-Host 'Checksum OK.' }
   }
   $pass = Read-Secret 'Backup passphrase (hidden)'
-  $s = Open-Decrypted $Verify $pass; $r = New-Object IO.StreamReader($s); $tables = 0; $first = $true; $ok = $false
-  while (($line = $r.ReadLine()) -ne $null) { if ($first) { $first = $false; $ok = $true }; if ($line -like 'CREATE TABLE *') { $tables++ } }
-  if (-not $ok) { throw 'Empty or wrong passphrase.' }
-  Write-Host "Decrypts correctly. Tables in the dump: $tables"; return
+  $info = $null
+  try { $info = Inspect-Backup (Open-Decrypted $Verify $pass) } catch { throw 'Wrong passphrase or damaged file (decryption failed).' }
+  if ($info.Lines -lt 10) { throw 'Empty file or wrong passphrase.' }
+  Write-Host "Decrypts correctly. Tables in the dump: $($info.Tables)"
+  if (-not (Test-Backup $info)) { throw 'This file is not a complete two-section backup (an older backup without sign-in records, or an interrupted one). It cannot be restored with its foreign keys intact. Take a new backup. Older files are never changed.' }
+  Write-Host 'Complete: application section and sign-in section both present.'
+  foreach ($k in $info.Auth.Keys) { Write-Host ("  {0}: {1} rows" -f $k, $info.Auth[$k]) }
+  return
 }
 
 # ---- tools ----
@@ -77,25 +111,40 @@ $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 $out = Join-Path $BackupDir "sb-staging-$stamp.sql.enc"; $part = "$out.partial"
 
 # ---- database: pg_dump -> encrypt, nothing unencrypted on disk ----
-$psi = New-Object Diagnostics.ProcessStartInfo
-$psi.FileName = $pgdump; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-$psi.EnvironmentVariables['PGPASSWORD'] = $dbPass; if (-not $SslRootCert -and -not $AllowUnverifiedTls) { throw 'Certificate-verified TLS is required. Download the Supabase SSL certificate (Project Settings > Database > SSL Configuration > Download certificate) and run again with -SslRootCert <path to the .crt file>.' }
+if (-not $SslRootCert -and -not $AllowUnverifiedTls) { throw 'Certificate-verified TLS is required. Download the Supabase SSL certificate (Project Settings > Database > SSL Configuration > Download certificate) and run again with -SslRootCert <path to the .crt file>.' }
 if ($SslRootCert -and -not (Test-Path $SslRootCert)) { throw "Certificate file not found: $SslRootCert" }
-if ($SslRootCert) { $psi.EnvironmentVariables['PGSSLMODE'] = 'verify-full'; $psi.EnvironmentVariables['PGSSLROOTCERT'] = $SslRootCert } else { $psi.EnvironmentVariables['PGSSLMODE'] = 'require' }  # always encrypted; -SslRootCert <Supabase CA file> also verifies the server
-$psi.Arguments = "--host=$HostName --port=$Port --username=$User --dbname=$Db --no-owner --no-privileges --schema=public --schema=app --format=plain"
-$p = [Diagnostics.Process]::Start($psi)
-$errTask = $p.StandardError.ReadToEndAsync()
-try { Encrypt-Stream $p.StandardOutput.BaseStream $part $pass } catch { Remove-Item $part -ErrorAction SilentlyContinue; throw }
-$p.WaitForExit()
-if ($p.ExitCode -ne 0) { Remove-Item $part -ErrorAction SilentlyContinue; throw ("pg_dump failed: " + $errTask.Result.Trim() + ' Nothing was kept; older backups are untouched.') }
-# The file counts as a backup only if it decrypts and ends with the pg_dump completion marker.
-$s = Open-Decrypted $part $pass; $r = New-Object IO.StreamReader($s); $tail = New-Object System.Collections.Generic.Queue[string]
-while (($l = $r.ReadLine()) -ne $null) { $tail.Enqueue($l); if ($tail.Count -gt 6) { [void]$tail.Dequeue() } }; $r.Dispose()
-if (-not (($tail -join "`n") -like '*PostgreSQL database dump complete*')) { Remove-Item $part -ErrorAction SilentlyContinue; throw 'Backup incomplete: nothing was kept; older backups are untouched.' }
+$AppArgs = '--no-owner --no-privileges --schema=public --schema=app --format=plain'
+$AuthArgs = '--no-owner --no-privileges --table=auth.users --table=auth.identities --table=auth.mfa_factors --format=plain'
+# Runs one pg_dump and streams its output into the encrypted file. Throws (and the caller deletes the partial file) if pg_dump fails.
+function Dump-Section([string]$Label, [string]$Extra, $Cs) {
+  $psi = New-Object Diagnostics.ProcessStartInfo
+  $psi.FileName = $pgdump; $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true
+  $psi.EnvironmentVariables['PGPASSWORD'] = $dbPass
+  if ($SslRootCert) { $psi.EnvironmentVariables['PGSSLMODE'] = 'verify-full'; $psi.EnvironmentVariables['PGSSLROOTCERT'] = $SslRootCert } else { $psi.EnvironmentVariables['PGSSLMODE'] = 'require' }  # always encrypted; -SslRootCert also verifies the server
+  $psi.Arguments = "--host=$HostName --port=$Port --username=$User --dbname=$Db $Extra"
+  Write-Host "Dumping: $Label ..."
+  $p = [Diagnostics.Process]::Start($psi)
+  $errTask = $p.StandardError.ReadToEndAsync()
+  $p.StandardOutput.BaseStream.CopyTo($Cs)
+  $p.WaitForExit()
+  if ($p.ExitCode -ne 0) { $e = $errTask.Result.Trim(); if ($e -match 'permission denied') { $e += ' (the database user cannot read the auth tables; send this message to Claude, do not change any permissions)' }; throw "pg_dump failed for ${Label}: $e" }
+  Write-Host "  $Label done."
+}
+try {
+  Encrypt-Sections { param($cs)
+    Dump-Section 'application data (public, app)' $AppArgs $cs
+    $m = [Text.Encoding]::UTF8.GetBytes("`n$Mark`n"); $cs.Write($m, 0, $m.Length)
+    Dump-Section 'sign-in records (auth.users, identities, authenticator factors)' $AuthArgs $cs
+  } $part $pass
+} catch { Remove-Item $part -ErrorAction SilentlyContinue; throw ($_.Exception.Message + ' Nothing was kept; older backups are untouched.') }
+# The file counts as a backup only if it decrypts and both sections are complete.
+$info = Inspect-Backup (Open-Decrypted $part $pass)
+if (-not (Test-Backup $info)) { Remove-Item $part -ErrorAction SilentlyContinue; throw 'Backup incomplete: nothing was kept; older backups are untouched.' }
 Move-Item $part $out
 $dbPass = $null
 Write-Hash $out
 Write-Host "Database backup written: $out ($([math]::Round((Get-Item $out).Length / 1KB)) KB)" -ForegroundColor Green
+foreach ($k in $info.Auth.Keys) { Write-Host ("  {0}: {1} rows" -f $k, $info.Auth[$k]) }
 
 # ---- private files (optional) ----
 if ((Read-Host 'Also copy private files such as warranty photos and OEM attachments? (y/N)') -eq 'y') {

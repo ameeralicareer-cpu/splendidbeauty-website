@@ -60,3 +60,25 @@ Status: written and reviewed, NOT yet run on Windows; verify with the owner's ou
 
 ### Windows restore drill: tool detection (13 Dec 2026, second revision)
 The first rewrite stopped with "Install PostgreSQL first" although the owner's PostgreSQL 17 was installed and on PATH. The cause was not confirmed without a Windows run. The detection is now explicit: each of initdb, postgres, pg_ctl and psql is looked up on its own (PATH, PGBIN, the PostgreSQL service folder, then C:\Program Files\PostgreSQL\13 to 18), always returns a single plain path, prints `[ok]` with its path and version or `[MISSING]` with every place searched. It never suggests reinstalling. Cleanup is bounded (pg_ctl stop 30 s, process-tree kill 15 s, folder delete five tries), and PG* environment variables are removed for the run and restored afterwards so nothing can reach another server. Not yet run on Windows.
+
+
+## What a backup contains (13 Dec 2026 revision)
+**Why it changed.** The first Windows restore drill failed with a foreign-key error on `business_memberships.user_id`. Cause: the application tables point at `auth.users`, but backups only held `public` and `app`, so a real restore could never be consistent. Nothing was bypassed to hide this; the backup format was corrected instead.
+
+**Contents (one encrypted file, two sections, same format on Windows and Linux).**
+1. Application section: schemas `public` and `app` (tables, data, row-level-security policies, functions), taken first.
+2. A marker line, then the sign-in records those keys depend on: `auth.users`, `auth.identities`, `auth.mfa_factors` (this includes password hashes and authenticator secrets, so the file must stay encrypted; restore drills handle it only in a temporary folder that is deleted afterwards and never print it).
+
+**Left out on purpose:** sessions, refresh tokens and one-time tokens (everyone signs in again after a recovery); Supabase project settings (custom email settings, authentication providers, rate limits), Cloudflare variables and secrets, the PayPal and Resend dashboards (re-create from the Setup guides); private files (separate optional files backup, still not rehearsed).
+
+**Consistency.** The application section is taken first and the sign-in section moments later, so every user an application row refers to is also in the file. A user deleted in that gap would make the restore fail loudly (never silently); take the backup again.
+
+**A file counts as a backup only when** it decrypts, contains both completion markers, the marker line and `COPY auth.users`. Anything else is deleted (the `.partial` file) and older backups are never pruned on failure. Backups made before this revision (application section only, e.g. `sb-staging-20261212T231840Z.sql.enc`) are kept untouched but the restore scripts refuse them with a clear message: they cannot be restored with their foreign keys intact.
+
+**Restore order (drill).** Disposable local PostgreSQL only: compatibility shim without any users table, then the sign-in section, then the application section. Foreign keys are validated by PostgreSQL itself; the drill reports zero unvalidated keys and zero application rows pointing at a missing user. A negative test removes one user from the sign-in section and confirms the restore fails on the foreign key.
+
+**Real disaster recovery (not yet rehearsed).** New Supabase project, run the migrations, restore the application section, and load only the `COPY auth.*` blocks of the sign-in section into the project's existing auth tables (the section's `CREATE TABLE` statements are for the drill and would clash with Supabase's own tables). Then re-create Supabase email settings, Turnstile, PayPal and Resend configuration. Plan a rehearsal into a second throw-away Supabase project before relying on this.
+
+**Permissions.** The database user used by the backup scripts must be able to read the three auth tables. If PostgreSQL answers "permission denied", the scripts stop and keep nothing; do not change permissions without asking.
+
+Status of this revision: Linux scripts (`backup-interactive.sh`, `backup.sh`, `restore-test.sh`, `restore-drill.sh`) tested locally against a throw-away database with Supabase-shaped auth tables and synthetic users. The Windows scripts were changed to the same format but are NOT yet run on Windows, and no new staging backup has been taken in the new format.

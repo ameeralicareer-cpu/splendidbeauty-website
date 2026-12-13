@@ -6,6 +6,7 @@
 #   bash backend/tools/backup-interactive.sh --verify F   check a backup file: checksum, decrypt, structure
 # Backups are written OUTSIDE the repository (default ~/splendid-backups, mode 700); the script refuses a git folder.
 set -euo pipefail
+. "$(dirname "$0")/lib-backup.sh"
 REF=utjykzrxngazwftpqvby                      # staging project reference (not a secret)
 HOST=aws-1-eu-west-2.pooler.supabase.com       # Session pooler (IPv4), shown in Supabase > Connect > Direct > Session pooler
 SSL="sslmode=require"   # always encrypted in transit; set SB_SSLROOTCERT=/path/to/supabase-ca.crt (Supabase > Database settings > SSL certificate) to also verify the server (verify-full)
@@ -24,8 +25,11 @@ dec() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_PASSPH
 if [ "${1:-}" = "--verify" ]; then
   F=${2:?give the .enc file}; BACKUP_PASSPHRASE=$(ask "Backup passphrase"); export BACKUP_PASSPHRASE
   (cd "$(dirname "$F")" && sha256sum -c "$(basename "$F").sha256")
-  dec "$F" | head -c 400 | grep -q "PostgreSQL database dump" && echo "Decrypts and looks like a database dump."
-  echo "Tables in the dump: $(dec "$F" | grep -c '^CREATE TABLE')"; exit 0
+  dec "$F" > /dev/null || { echo "Wrong passphrase or damaged file." >&2; exit 1; }
+  echo "Decrypts correctly. Tables in the dump: $(dec "$F" | grep -c '^CREATE TABLE')"
+  if dec "$F" | sb_complete; then echo "Complete: application section and sign-in section both present."; dec "$F" | sb_auth_counts
+  else sb_incomplete_help; exit 1; fi
+  exit 0
 fi
 
 PGPASSWORD=$(ask "Staging database password (hidden)"); export PGPASSWORD
@@ -33,18 +37,17 @@ BACKUP_PASSPHRASE=$(ask "New backup passphrase (hidden, keep it in your password
 [ "$BACKUP_PASSPHRASE" = "$P2" ] || { echo "Passphrases differ." >&2; exit 1; }; export BACKUP_PASSPHRASE
 [ "${#BACKUP_PASSPHRASE}" -ge 16 ] || { echo "Use at least 16 characters." >&2; exit 1; }
 STAMP=$(date -u +%Y%m%dT%H%M%SZ); OUT="$DIR/sb-staging-$STAMP.sql.enc"; PART="$OUT.partial"; trap 'rm -f "$PART"' EXIT   # a failed run leaves nothing that could count as a backup
-DUMP=(--no-owner --no-privileges --schema=public --schema=app --format=plain)
 if command -v pg_dump >/dev/null 2>&1; then
-  pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME $SSL" "${DUMP[@]}" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$PART"
+  sb_dump pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME $SSL" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$PART"
 elif command -v docker >/dev/null 2>&1; then
-  docker run --rm -e PGPASSWORD postgres:17 pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME $SSL" "${DUMP[@]}" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$PART"
+  sb_dump docker run --rm -e PGPASSWORD postgres:17 pg_dump "host=$HOST port=$PORT dbname=$DB user=$USERNAME $SSL" | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_PASSPHRASE -out "$PART"
 else echo "Install PostgreSQL client tools (pg_dump) or Docker, then run again." >&2; exit 1; fi
-# The file counts as a backup only if it decrypts and ends with the pg_dump completion marker.
-dec "$PART" | tail -n 5 | grep -q "PostgreSQL database dump complete" || { echo "Backup incomplete: kept nothing, older backups untouched." >&2; exit 1; }
+# The file counts as a backup only if it decrypts and both sections are complete.
+dec "$PART" | sb_complete || { echo "Backup incomplete: kept nothing, older backups untouched." >&2; exit 1; }
 mv "$PART" "$OUT"; chmod 600 "$OUT"; (cd "$DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 echo "Database backup written: $OUT"
 
-# Auth users (logins) live in Supabase's auth schema and are not in the file above; they are recreated by Supabase or exported by the dashboard if you ever need them.
+echo "The file holds the application data and the sign-in records (users, identities, authenticator factors) that it depends on."
 read -r -p "Also copy private files (warranty photos, OEM attachments)? Needs the staging secret key [y/N] " yn
 if [ "${yn:-N}" = "y" ]; then
   need curl "Install curl."; need tar "Install tar."

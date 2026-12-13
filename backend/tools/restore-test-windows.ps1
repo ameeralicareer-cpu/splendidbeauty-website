@@ -21,7 +21,7 @@ function Find-PgTool([string]$Tool) {
   $script:ToolTrail[$Tool] = ($tried -join "`n      ")
   return $null
 }
-function Redact([string]$t) { if (-not $t) { return '' }; if ($script:Pass) { $t = $t.Replace($script:Pass, '[redacted]') }; $t = $t -replace '(?i)(password|passphrase)\s*[=:]\s*\S+', '$1=[redacted]'; $t.Replace(('Users\' + $env:USERNAME), 'Users\[user]') }
+function Redact([string]$t) { if (-not $t) { return '' }; $t = $t -replace '(?im)^(CONTEXT:\s+COPY [^,]+, line \d+).*$', '$1: [row data redacted]'; $t = $t -replace '(?im)^(DETAIL:\s+Failing row contains).*$', '$1 [row data redacted]'; $t = $t -replace '(?im)^(.*\bKey \([a-z_]+\)=\()[0-9a-f-]{36}(\).*)$', '$1[id]$2'; if ($script:Pass) { $t = $t.Replace($script:Pass, '[redacted]') }; $t = $t -replace '(?i)(password|passphrase)\s*[=:]\s*\S+', '$1=[redacted]'; $t.Replace(('Users\' + $env:USERNAME), 'Users\[user]') }
 function Show-Logs([string[]]$Paths) { foreach ($p in $Paths) { if ($p -and (Test-Path $p)) { Write-Host "---- $(Split-Path $p -Leaf) (last lines, redacted) ----" -ForegroundColor Yellow; Redact ((Get-Content $p -Tail 25 -ErrorAction SilentlyContinue) -join "`n") | Write-Host } } }
 # Kills a process tree without ever waiting more than 15 seconds.
 function Stop-Tree([int]$ProcessId) { try { $k = Start-Process -FilePath "$env:SystemRoot\System32\taskkill.exe" -ArgumentList "/PID $ProcessId /T /F" -WindowStyle Hidden -PassThru; $null = $k.Handle; if (-not $k.WaitForExit(15000)) { $k.Kill() } } catch { } }
@@ -60,7 +60,7 @@ foreach ($t in 'initdb', 'postgres', 'pg_ctl', 'psql') {
 }
 if ($missing.Count -gt 0) { throw ('These PostgreSQL programs were not found: ' + ($missing -join ', ') + '. PostgreSQL is not reinstalled by this script. Run  Get-Command ' + $missing[0] + '  and send the output, or set  $env:PGBIN = "C:\Program Files\PostgreSQL\17\bin"  and run again.') }
 $initdb = $tools['initdb']; $postgres = $tools['postgres']; $pgctl = $tools['pg_ctl']; $script:psql = $tools['psql']
-$shim = Join-Path $PSScriptRoot '..\supabase\test-support\supabase_shim.sql'
+$shim = Join-Path $PSScriptRoot '..\supabase\test-support\supabase_restore_shim.sql'
 if (-not (Test-Path $shim)) { throw 'Run this from a clone of the repository (the Supabase compatibility file is missing).' }
 Say ('PostgreSQL tools: ' + (Split-Path (Split-Path $postgres) -Parent | Split-Path -Leaf) + '  PowerShell ' + $PSVersionTable.PSVersion)
 if (Test-Path "$File.sha256") { $want = ((Get-Content "$File.sha256" -Raw).Trim() -split '\s+')[0]; if ((Get-FileHash -Algorithm SHA256 $File).Hash.ToLower() -ne $want) { throw 'CHECKSUM MISMATCH: the backup file is damaged.' }; Say 'Checksum OK.' }
@@ -80,19 +80,24 @@ try {
   if ([Text.Encoding]::ASCII.GetString($head, 0, 8) -ne 'Salted__') { $fs.Dispose(); throw 'Not an encrypted backup file.' }
   $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($script:Pass, [byte[]]$head[8..15], 200000, [System.Security.Cryptography.HashAlgorithmName]::SHA256); $kv = $kdf.GetBytes(48)
   $aes = [System.Security.Cryptography.Aes]::Create(); $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'; $aes.Key = [byte[]]$kv[0..31]; $aes.IV = [byte[]]$kv[32..47]
-  $plain = Join-Path $script:Dir 'dump.sql'; $utf8 = New-Object Text.UTF8Encoding($false)
-  $lines = 0; $complete = $false
+  $appSql = Join-Path $script:Dir 'app.sql'; $authSql = Join-Path $script:Dir 'auth.sql'; $utf8 = New-Object Text.UTF8Encoding($false)
+  $mark = '-- SB-SECTION: auth-data (users, identities, mfa_factors)'
+  $lines = 0; $complete = 0; $sawMark = $false; $sawUsers = $false
   try {
-    $cs = New-Object Security.Cryptography.CryptoStream($fs, $aes.CreateDecryptor(), 'Read'); $sr = New-Object IO.StreamReader($cs, $utf8); $sw = New-Object IO.StreamWriter($plain, $false, $utf8)
+    $cs = New-Object Security.Cryptography.CryptoStream($fs, $aes.CreateDecryptor(), 'Read'); $sr = New-Object IO.StreamReader($cs, $utf8)
+    $swApp = New-Object IO.StreamWriter($appSql, $false, $utf8); $swAuth = New-Object IO.StreamWriter($authSql, $false, $utf8); $sw = $swApp
     while (($line = $sr.ReadLine()) -ne $null) {
-      $lines++; if ($line -eq 'CREATE SCHEMA public;') { continue }   # the shim already creates it
-      if ($line -like '*PostgreSQL database dump complete*') { $complete = $true }
+      $lines++
+      if ($line -ceq $mark) { $sw = $swAuth; $sawMark = $true; continue }
+      if ($sw -eq $swApp -and $line -eq 'CREATE SCHEMA public;') { continue }   # the shim already creates it
+      if ($line -like '-- PostgreSQL database dump complete*') { $complete++ }
+      if ($line -like 'COPY auth.users *') { $sawUsers = $true }
       $sw.WriteLine($line)
     }
-  } catch { throw 'Wrong passphrase or damaged file (decryption failed).' } finally { if ($sw) { $sw.Dispose() }; $fs.Dispose() }
+  } catch { throw 'Wrong passphrase or damaged file (decryption failed).' } finally { if ($swApp) { $swApp.Dispose() }; if ($swAuth) { $swAuth.Dispose() }; $fs.Dispose() }
   if ($lines -lt 10) { throw 'Decrypted file is empty or too short: wrong passphrase?' }
-  if (-not $complete) { throw 'The dump is incomplete (no completion marker). Take a new backup.' }
-  Say ("Decrypted: $lines lines, completion marker present, " + [math]::Round((Get-Item $plain).Length / 1MB, 1) + ' MB')
+  if (-not ($complete -eq 2 -and $sawMark -and $sawUsers)) { throw 'This file is not a complete two-section backup (an older backup without sign-in records, or an interrupted one). It cannot be restored with its foreign keys intact. Take a new backup with the current backup-windows.ps1. The old file is not changed.' }
+  Say ("Decrypted: $lines lines, both sections complete, " + [math]::Round(((Get-Item $appSql).Length + (Get-Item $authSql).Length) / 1MB, 1) + ' MB (temporary, deleted at the end)')
 
   # 2. disposable database cluster
   $null = Run 'initdb' $initdb @('-D', "$script:Dir\data", '-U', 'postgres', '-A', 'trust', '--encoding=UTF8', '--locale=C') 180
@@ -113,12 +118,17 @@ try {
   $null = Psql 'shim' @('-d', 'restored', '-f', $shim)
   $null = Psql 'extension' @('-d', 'restored', '-c', 'create extension if not exists btree_gist')
   # 4. restore (disposable database only)
-  $null = Psql 'restore' @('-d', 'restored', '-f', $plain) $StepTimeoutSec
-  Remove-Item $plain -Force -ErrorAction SilentlyContinue; Say 'Decrypted copy deleted.'
+  # 4. restore (disposable database only): the sign-in records first, so every foreign key has its target. Nothing is bypassed.
+  $null = Psql 'restore-auth' @('-d', 'restored', '-f', $authSql) $StepTimeoutSec
+  $null = Psql 'restore-app' @('-d', 'restored', '-f', $appSql) $StepTimeoutSec
+  Remove-Item $appSql, $authSql -Force -ErrorAction SilentlyContinue; Say 'Decrypted copies deleted.'
   # 5. checks
   Say ('tables: ' + (Q 'count-tables' "select count(*) from pg_tables where schemaname in ('public','app')"))
   Say ('policies: ' + (Q 'count-policies' "select count(*) from pg_policies where schemaname='public'"))
   Say ('public tables without row security: ' + (Q 'count-rls' "select count(*) from pg_tables where schemaname='public' and not rowsecurity"))
+  foreach ($t in 'users', 'identities', 'mfa_factors') { Say ("auth.$t`: " + (Q "count-$t" "select count(*) from auth.$t") + ' rows') }
+  Say ('foreign keys not validated: ' + (Q 'fk-valid' "select count(*) from pg_constraint where contype='f' and not convalidated"))
+  Say ('application rows referring to a missing user: ' + (Q 'orphans' "select count(*) from public.business_memberships m where not exists (select 1 from auth.users u where u.id = m.user_id)"))
   Say ('rows (public): ' + (Q 'count-rows' "select coalesce(sum((xpath('/row/n/text()', query_to_xml('select count(*) as n from public.'||quote_ident(tablename), false, true, '')))[1]::text::int),0) from pg_tables where schemaname='public'"))
   $failed = $false
   Write-Host 'RESTORE TEST PASSED (disposable database only; nothing was sent to Supabase)' -ForegroundColor Green
