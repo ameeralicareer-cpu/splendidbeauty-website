@@ -4,6 +4,7 @@ import { sessionToken, claims } from './auth.js';
 import { parseCsv, toCsv } from '../csv.js';
 import { uploadImage } from './media.js';
 import { quotationPdf } from '../quotation-pdf.js';
+import { paypalClient, toMinor } from '../paypal.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** @param {string} number @param {Uint8Array} bytes */
@@ -49,6 +50,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'orders.margin': ['admin_order_margin', ['p_order']],
   'expenses.save': ['admin_expense_save', ['p']], 'expenses.void': ['admin_expense_void', ['p_id', 'p_reason']], 'expenses.list': ['admin_expense_list', ['p_from', 'p_to', 'p_limit', 'p_offset']],
   'profit.report': ['admin_profit_report', ['p_from', 'p_to']],
+  'refunds.list': ['admin_refund_list', ['p_order']], 'refunds.resolve': ['admin_refund_resolve', ['p_id', 'p_note']],
   'content.list': ['admin_content_list', ['p_locale']], 'content.save': ['admin_content_save', ['p']], 'content.publish': ['admin_content_publish', ['p_id', 'p_publish']],
   'locales.list': ['admin_locale_list', []], 'locales.set': ['admin_locale_set', ['p_code', 'p_enabled']],
   'agreements.list': ['admin_agreement_list', ['p_business']], 'agreements.save': ['admin_agreement_save', ['p']], 'agreements.advance': ['admin_agreement_advance', ['p_id', 'p_state', 'p_note']],
@@ -73,7 +75,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
 
 /** Sensitive actions: the second factor must have been completed in the last 15 minutes (the database checks again for the newest ones). */
 export const SENSITIVE = new Set(['prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
-  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void']);
+  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void', 'refunds.resolve']);
 /** @param {string} token */
 export function freshSignIn(token) {
   const amr = /** @type {any[]} */ (claims(token).amr ?? []);
@@ -92,7 +94,7 @@ const CSV_COLUMNS = /** @type {Record<string,string[]>} */ ({
 
 /** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit
  *  @param {(path: string) => Promise<Uint8Array|null>} [loadImage] */
-export async function adminRoute(action, request, db, limit, loadImage, /** @type {Record<string, any>} */ env = {}) {
+export async function adminRoute(action, request, db, limit, loadImage, /** @type {Record<string, any>} */ env = {}, fetcher = fetch) {
   const token = sessionToken(request);
   if (claims(token).aal !== 'aal2') throw new ApiError(401, 'two_factor_required');
   const url = new URL(request.url);
@@ -151,10 +153,41 @@ export async function adminRoute(action, request, db, limit, loadImage, /** @typ
     if (!rows.length || rows.length > 2000) throw new ApiError(400, 'bad_csv');
     return json(await db.asUser('admin_import', { p_kind: body.kind, p_rows: rows, p_apply: body.apply === true }, token));
   }
+  if (action === 'orders.refund') return refundOrder(body, request, db, token, env, fetcher);
   const entry = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   if (!entry) throw new ApiError(404, 'not_found');
   const [fn, names] = entry;
   if (SENSITIVE.has(action) && !freshSignIn(token)) throw new ApiError(401, 'recent_sign_in_required');
   if (Object.keys(body).some((k) => !names.includes(k))) throw new ApiError(400, 'unexpected_field');
   return json({ data: await db.asUser(fn, body, token) });
+}
+
+/** Owner-only PayPal refund. The database reserves the amount first; the request id is PayPal's idempotency key; the result is recorded by the same path as the webhook.
+ *  @param {any} body @param {Request} request @param {any} db @param {string} token @param {Record<string, any>} env @param {typeof fetch} fetcher */
+async function refundOrder(body, request, db, token, env, fetcher) {
+  const allowed = ['p_order', 'p_amount_minor', 'p_reason', 'p_confirm'];
+  if (Object.keys(body).some((k) => !allowed.includes(k))) throw new ApiError(400, 'unexpected_field');
+  if (!freshSignIn(token)) throw new ApiError(401, 'recent_sign_in_required');
+  const paypal = paypalClient(env, new URL(request.url).hostname, fetcher); // fail before anything is reserved
+  const amount = body.p_amount_minor === undefined || body.p_amount_minor === null ? null : body.p_amount_minor;
+  if (amount !== null && !(Number.isSafeInteger(amount) && amount > 0)) throw new ApiError(400, 'invalid_value');
+  const prep = await db.asUser('admin_refund_prepare', { p_order: body.p_order, p_amount_minor: amount, p_reason: body.p_reason ?? null, p_confirm: body.p_confirm ?? null }, token);
+  await db.asServer('refund_finish', { p_id: prep.id, p_state: 'submitted', p_provider_refund_id: null, p_error: null });
+  let r;
+  try { r = await paypal.refund(prep.capture_id, prep.amount_minor, prep.currency, prep.exponent, 'refund-' + prep.id, `Refund for order ${prep.order}`); }
+  catch { throw new ApiError(502, 'refund_unconfirmed'); } // stays "submitted" and keeps the amount held until the owner checks PayPal
+  if (!r.ok || !r.data?.id) {
+    await db.asServer('refund_finish', { p_id: prep.id, p_state: 'failed', p_provider_refund_id: null, p_error: String(r.data?.name ?? 'provider_error') });
+    throw new ApiError(502, 'refund_failed');
+  }
+  const refundId = String(r.data.id), status = String(r.data.status ?? '');
+  if (r.data.amount?.value !== undefined && toMinor(r.data.amount.value, prep.exponent) !== prep.amount_minor) {
+    await db.asServer('refund_finish', { p_id: prep.id, p_state: 'submitted', p_provider_refund_id: refundId, p_error: 'amount_mismatch' });
+    throw new ApiError(502, 'refund_unconfirmed');
+  }
+  if (status === 'COMPLETED') {
+    await db.asServer('record_reversal', { p_capture_id: prep.capture_id, p_reversal_id: refundId, p_kind: 'refund', p_amount_minor: prep.amount_minor, p_currency: prep.currency });
+    await db.asServer('refund_finish', { p_id: prep.id, p_state: 'completed', p_provider_refund_id: refundId, p_error: null });
+  } else await db.asServer('refund_finish', { p_id: prep.id, p_state: 'submitted', p_provider_refund_id: refundId, p_error: null });
+  return json({ data: { request: prep.id, order: prep.order, amount_minor: prep.amount_minor, currency: prep.currency, state: status === 'COMPLETED' ? 'completed' : 'submitted', provider_status: status } });
 }

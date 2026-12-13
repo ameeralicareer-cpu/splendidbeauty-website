@@ -41,7 +41,7 @@ export async function handle(request, env, deps = {}) {
     const action = rest.join('/');
     if (area === 'auth') return await authRoute(action, request, db, ctx.limit, ctx.bot);
     if (area === 'admin') {
-      const response = await adminRoute(action, request, db, ctx.limit, loadImage, ctx.env);
+      const response = await adminRoute(action, request, db, ctx.limit, loadImage, ctx.env, fetcher);
       if (response.ok && SENDS.has(action)) ctx.after(ctx.dispatch());
       return response;
     }

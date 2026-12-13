@@ -249,7 +249,7 @@ async function order(id) {
   const sCarrier = input(), sTrack = input(), sNote = input(), evStatus = select([['label_created', 'Label created'], ['in_transit', 'In transit'], ['out_for_delivery', 'Out for delivery'], ['delivered', 'Delivered'], ['delivery_problem', 'Delivery problem'], ['returned_to_sender', 'Returned to sender']], 'in_transit');
   const FL = { loss: 'LOSS', no_cost_data: 'no cost data', no_fx_rate: 'no exchange rate', no_fee_config: 'no payment fee set', fee_unconfirmed: 'fee unconfirmed', shipping_rate_missing: 'no shipping rate', shipping_unconfirmed: 'shipping rate unconfirmed', mapping_provisional: 'cost mapping provisional', shipping_class_unset: 'no shipping class', parcel_capacity_unset: 'parcel capacity not set', mixed_classes_separate_parcels: 'mixed products: separate parcels' };
   const m = (n) => money(n, o.currency, o.currency_exponent);
-  const carrier = input(), tracking = input(), reason = input();
+  const carrier = input(), tracking = input(), reason = input(), rAmount = input(), rReason = input(), rConfirm = input();
   draw(button('← All orders', act(() => orders()), true), h('h1', {}, `${o.number} · ${o.status.replace(/_/g, ' ')}`),
     o.review_reason && h('p', { class: 'tag' }, 'Review reason: ' + o.review_reason + '. Do not dispatch.'),
     h('section', {}, h('h2', {}, 'Customer and delivery'), h('p', {}, `${o.full_name} · ${o.email}${o.phone ? ' · ' + o.phone : ''}`), h('p', {}, [o.ship_to.line1, o.ship_to.line2, o.ship_to.city, o.ship_to.region, o.ship_to.postcode, o.country].filter(Boolean).join(', '))),
@@ -271,7 +271,13 @@ async function order(id) {
     }, 'Shipment recorded.', 'Record this shipment? The customer gets a dispatch email.') }, h('h2', {}, 'Dispatch part or all of this order'),
       boxes.filter(([, b]) => Number(b.max) > 0).map(([i, b]) => h('div', { class: 'row' }, h('span', {}, `${i.sku} (${Number(b.max)} not yet sent)`), b)),
       h('div', { class: 'row' }, field('Carrier', sCarrier), field('Tracking number', sTrack), field('Note', sNote), h('button', {}, 'Record shipment'))),
-    can('owner') && ['pending_payment', 'payment_review'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => { await call('orders.cancel', { p_order: id, p_reason: reason.value }); await reload(); }, 'Order cancelled. Any refund must be made in PayPal.', 'Cancel this order?') }, h('h2', {}, 'Cancel'), h('div', { class: 'row' }, field('Reason', reason), h('button', {}, 'Cancel order'))));
+    can('owner') && ['pending_payment', 'payment_review'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => { await call('orders.cancel', { p_order: id, p_reason: reason.value }); await reload(); }, 'Order cancelled. Any refund must be made in PayPal.', 'Cancel this order?') }, h('h2', {}, 'Cancel'), h('div', { class: 'row' }, field('Reason', reason), h('button', {}, 'Cancel order'))),
+    can('owner') && ['paid', 'fulfilled', 'partially_refunded'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => {
+      const part = rAmount.value.trim();
+      await call('orders.refund', { p_order: id, p_amount_minor: part ? parseMoney(part, o.currency_exponent) : null, p_reason: rReason.value, p_confirm: rConfirm.value.trim() }); await reload();
+    }, 'Refund sent to PayPal and recorded.', 'Send this refund through PayPal? It cannot be undone here.') }, h('h2', {}, 'Refund through PayPal'),
+      h('p', { class: 'muted' }, `Order total ${money(o.total_minor, o.currency, o.currency_exponent)}. Leave the amount empty to refund everything that has not been refunded yet. Needs a recent second-factor sign-in.`),
+      h('div', { class: 'row' }, field('Amount (optional, e.g. 10.00)', rAmount), field('Reason (10+ characters)', rReason), field(`Type the order number (${o.number}) to confirm`, rConfirm), h('button', {}, 'Refund'))));
 }
 
 async function files() {

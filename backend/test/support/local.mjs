@@ -133,7 +133,7 @@ export function localGateway(db) {
 /** Fake PayPal. `tamper` lets a test change what was "captured". */
 export function fakePayPal(merchant = 'TESTMERCHANT') {
   const orders = new Map();
-  const state = { orders, tamper: null, signatureOk: true, decline: false, calls: [] };
+  const state = { orders, tamper: null, signatureOk: true, decline: false, calls: [], refunds: new Map(), refundMode: 'COMPLETED' };
   state.fetch = async (url, init = {}) => {
     const u = new URL(url);
     const body = init.body && String(init.body).startsWith('{') ? JSON.parse(init.body) : null;
@@ -147,6 +147,14 @@ export function fakePayPal(merchant = 'TESTMERCHANT') {
       const id = 'PPORDER' + String(orders.size + 1).padStart(6, '0');
       orders.set(id, { id, purchase_units: [{ ...body.purchase_units[0], payee: { merchant_id: merchant }, payments: { captures: [] } }] });
       return reply({ id }, 201);
+    }
+    const rf = /^\/v2\/payments\/captures\/([^/]+)\/refund$/.exec(u.pathname);
+    if (rf) {
+      const rid = new Headers(init.headers).get('PayPal-Request-Id');
+      if (state.refundMode === 'FAIL') return reply({ name: 'UNPROCESSABLE_ENTITY' }, 422);
+      if (state.refundMode === 'NETWORK') throw new Error('network down');
+      if (!state.refunds.has(rid)) state.refunds.set(rid, { id: 'REFUND-' + (state.refunds.size + 1), status: state.refundMode, amount: body.amount, capture: rf[1] });
+      return reply(state.refunds.get(rid), 201);
     }
     const m = /^\/v2\/checkout\/orders\/([^/]+)(\/capture)?$/.exec(u.pathname);
     const o = m && orders.get(m[1]);

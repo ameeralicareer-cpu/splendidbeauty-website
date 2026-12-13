@@ -1049,6 +1049,26 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /admin/refunds.list:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_refund_list; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/refunds.resolve:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_refund_resolve; role checks are enforced in the database. Sensitive: needs a second-factor sign-in within the last 15 minutes.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /admin/replacements.advance:
     post:
       tags: [admin]
@@ -1304,6 +1324,16 @@ paths:
       tags: [admin]
       security: [{ staffSession: [] }]
       description: Database function admin_trade_spec; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/orders.refund:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Owner only. PayPal refund (sandbox unless production). Body p_order, p_amount_minor (optional, whole remaining balance if omitted), p_reason (10+ chars), p_confirm (the order number). Needs a second-factor sign-in within 15 minutes. The amount is reserved first so it cannot be refunded twice; PayPal-Request-Id is the idempotency key.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }

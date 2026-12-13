@@ -65,6 +65,9 @@ export function paypalClient(env, hostname, fetcher = fetch) {
       if (!r.ok || !r.data.id) throw new ApiError(502, 'payment_provider_error');
       return String(r.data.id);
     },
+    /** Refund of one capture; the request id makes a retry safe. @param {string} captureId @param {number} minor @param {string} currency @param {number} exponent @param {string} requestId @param {string} note */
+    refund: (captureId, minor, currency, exponent, requestId, note) => call(`/v2/payments/captures/${encodeURIComponent(captureId)}/refund`, { requestId,
+      body: { amount: { currency_code: currency, value: toDecimal(minor, exponent) }, note_to_payer: note.slice(0, 255) } }),
     /** @param {string} paypalOrderId */
     capture: (paypalOrderId) => call(`/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`, { requestId: 'capture-' + paypalOrderId, body: {} }),
     /** @param {string} paypalOrderId */

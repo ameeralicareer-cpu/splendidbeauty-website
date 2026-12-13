@@ -408,3 +408,51 @@ test('server secrets: generated in the database, readable by the server key only
   assert.equal((await call('z'.repeat(64))).status, 401);
   assert.equal((await call(generated)).status, 200);
 });
+
+test('owner refunds: owner only, fresh sign-in, reason, typed order number, never more than the balance, never twice', async () => {
+  // A fresh paid order of its own.
+  const order = await api('checkout/orders', { body: checkout({ items: [{ sku: 'SB-TEST-001-A', quantity: 1 }] }) });
+  assert.equal(order.status, 200, order.text);
+  assert.equal((await api('checkout/capture', { body: { paypal_order_id: order.json.paypal_order_id } })).json.status, 'paid');
+  const id = orderRow(order.json.number, 'id'), total = Number(orderRow(order.json.number, 'total_minor'));
+  const refund = (extra = {}, who = owner) => admin(who, 'orders.refund', { p_order: id, p_reason: 'Customer returned the item', p_confirm: order.json.number, ...extra });
+  const calls = () => paypal.calls.filter((c) => /\/refund$/.test(c.path)).length;
+  // Refusals send nothing to PayPal and hold nothing.
+  assert.equal((await refund({}, stockStaff)).status, 403);
+  assert.equal((await refund({ p_confirm: 'SB-000000' })).json.error, 'confirmation_mismatch');
+  assert.equal((await refund({ p_reason: 'short' })).json.error, 'reason_required');
+  assert.equal((await refund({ p_amount_minor: total + 1 })).json.error, 'refund_exceeds_balance');
+  assert.equal((await refund({ p_amount_minor: 0 })).json.error, 'invalid_value');
+  assert.equal((await refund({ p_amount_minor: 1.5 })).json.error, 'invalid_value');
+  assert.equal((await refund({ extra: 1 })).json.error, 'unexpected_field');
+  assert.equal(calls(), 0);
+  // PayPal declines: nothing recorded, the amount is free again.
+  paypal.refundMode = 'FAIL';
+  assert.equal((await refund({ p_amount_minor: 100 })).json.error, 'refund_failed');
+  assert.equal(sql(DB, `select count(*) from payment_transactions where order_id = '${id}' and kind = 'refund'`), '0');
+  // Network drops: unknown result keeps the amount held until the owner resolves it.
+  paypal.refundMode = 'NETWORK';
+  assert.equal((await refund({ p_amount_minor: total })).json.error, 'refund_unconfirmed');
+  paypal.refundMode = 'COMPLETED';
+  assert.equal((await refund({ p_amount_minor: 1 })).json.error, 'refund_exceeds_balance', 'a held refund counts against the balance');
+  const held = (await ok(owner, 'refunds.list', { p_order: id })).find((x) => x.state === 'submitted');
+  await ok(owner, 'refunds.resolve', { p_id: held.id, p_note: 'Checked PayPal: no refund was made' });
+  // Partial refund, then the remainder; a second attempt at the same money is refused.
+  const part = await refund({ p_amount_minor: 1000 });
+  assert.equal(part.status, 200, part.text);
+  assert.equal(part.json.data.state, 'completed');
+  assert.equal(orderRow(order.json.number), 'partially_refunded');
+  assert.equal((await refund({ p_amount_minor: total })).json.error, 'refund_exceeds_balance');
+  const rest = await refund({});
+  assert.equal(rest.status, 200, rest.text);
+  assert.equal(rest.json.data.amount_minor, total - 1000);
+  assert.equal(orderRow(order.json.number), 'refunded');
+  assert.equal((await refund({})).json.error, 'order_not_refundable');
+  // The late webhook for a refund we already recorded changes nothing.
+  const hook = (rid, value) => ({ id: 'WH-' + rid, event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id: rid, amount: { value, currency_code: 'GBP' }, links: [{ rel: 'up', href: 'https://api-m.sandbox.paypal.com/v2/payments/captures/CAP-' + order.json.paypal_order_id }] } });
+  const first = [...paypal.refunds.values()].find((x) => x.status === 'COMPLETED');
+  assert.equal((await api('payments/paypal/webhook', { body: hook(first.id, first.amount.value), origin: null })).json.result, 'duplicate');
+  assert.equal(sql(DB, `select sum(amount_minor) from payment_transactions where order_id = '${id}' and kind = 'refund'`), String(total));
+  assert.equal(sql(DB, `select count(*) from refund_requests where order_id = '${id}' and state = 'completed'`), '2');
+  assert.ok(Number(sql(DB, `select count(*) from audit_events where entity = 'refund_requests'`)) >= 6, 'every step is in the activity log');
+});
