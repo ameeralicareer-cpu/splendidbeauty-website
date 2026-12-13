@@ -8,9 +8,23 @@ $ErrorActionPreference = 'Stop'
 $script:T0 = Get-Date
 function Say([string]$m) { Write-Host ('[{0,5:N0}s] {1}' -f ((Get-Date) - $script:T0).TotalSeconds, $m) }
 function Read-Secret([string]$Prompt) { $s = Read-Host -AsSecureString $Prompt; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) } }
-function Pg([string]$Tool) { $c = Get-Command $Tool -ErrorAction SilentlyContinue; if ($c) { return $c.Source }; (Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName "$Tool.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1) }
+# Finds one PostgreSQL program and always returns a single plain string path (or $null). Order: PATH, PGBIN, the PostgreSQL service's own folder, then explicit install folders.
+function Find-PgTool([string]$Tool) {
+  $tried = New-Object System.Collections.Generic.List[string]
+  $dirs = New-Object System.Collections.Generic.List[string]
+  $cmd = @(Get-Command $Tool -CommandType Application -ErrorAction SilentlyContinue) | Select-Object -First 1
+  if ($cmd -and $cmd.Source) { $tried.Add("PATH -> $($cmd.Source)"); if ([IO.File]::Exists([string]$cmd.Source)) { return [string]$cmd.Source } } else { $tried.Add('PATH -> not found') }
+  if ($env:PGBIN) { $dirs.Add([string]$env:PGBIN) }
+  try { foreach ($svc in @(Get-CimInstance Win32_Service -Filter "Name like 'postgresql%'" -ErrorAction SilentlyContinue)) { if ($svc.PathName -match '"([^"]+\\bin)\\[^"\\]+\.exe"') { $dirs.Add($Matches[1]) } } } catch { }
+  foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, 'C:\Program Files', 'C:\Program Files (x86)')) { if ($root) { foreach ($v in 18, 17, 16, 15, 14, 13) { $dirs.Add((Join-Path $root "PostgreSQL\$v\bin")) } } }
+  foreach ($d in ($dirs | Select-Object -Unique)) { $f = Join-Path $d "$Tool.exe"; if ([IO.File]::Exists($f)) { return [string]$f } else { $tried.Add("missing: $f") } }
+  $script:ToolTrail[$Tool] = ($tried -join "`n      ")
+  return $null
+}
 function Redact([string]$t) { if (-not $t) { return '' }; if ($script:Pass) { $t = $t.Replace($script:Pass, '[redacted]') }; $t = $t -replace '(?i)(password|passphrase)\s*[=:]\s*\S+', '$1=[redacted]'; $t.Replace(('Users\' + $env:USERNAME), 'Users\[user]') }
 function Show-Logs([string[]]$Paths) { foreach ($p in $Paths) { if ($p -and (Test-Path $p)) { Write-Host "---- $(Split-Path $p -Leaf) (last lines, redacted) ----" -ForegroundColor Yellow; Redact ((Get-Content $p -Tail 25 -ErrorAction SilentlyContinue) -join "`n") | Write-Host } } }
+# Kills a process tree without ever waiting more than 15 seconds.
+function Stop-Tree([int]$ProcessId) { try { $k = Start-Process -FilePath "$env:SystemRoot\System32\taskkill.exe" -ArgumentList "/PID $ProcessId /T /F" -WindowStyle Hidden -PassThru; $null = $k.Handle; if (-not $k.WaitForExit(15000)) { $k.Kill() } } catch { } }
 function Quote([string]$s) { if ($s -match '[\s"]') { '"' + $s.Replace('"', '\"') + '"' } else { $s } }
 
 # Runs one program with a time limit. Output goes to files (never to a pipe that a child could hold open). Throws on timeout or non-zero exit.
@@ -20,7 +34,7 @@ function Run([string]$Label, [string]$Exe, [string[]]$Arguments, [int]$TimeoutSe
   $p = Start-Process -FilePath $Exe -ArgumentList (($Arguments | ForEach-Object { Quote $_ }) -join ' ') -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
   $null = $p.Handle   # keeps the exit code readable in Windows PowerShell 5.1
   if (-not $p.WaitForExit($TimeoutSec * 1000)) {
-    try { & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null } catch { }
+    Stop-Tree $p.Id
     Show-Logs @($o, $e); throw "$Label did not finish within $TimeoutSec seconds and was stopped."
   }
   $code = $p.ExitCode
@@ -38,14 +52,22 @@ if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::
   throw 'This window is running as Administrator. PostgreSQL refuses to start that way. Close it and open a normal PowerShell window.'
 }
 if (-not (Test-Path $File)) { throw "Backup file not found: $File" }
-$initdb = Pg 'initdb'; $postgres = Pg 'postgres'; $pgctl = Pg 'pg_ctl'; $script:psql = Pg 'psql'
-if (-not ($initdb -and $postgres -and $pgctl -and $script:psql)) { throw 'Install PostgreSQL first: winget install --id PostgreSQL.PostgreSQL.17 -e   (then open a new PowerShell window)' }
+$script:ToolTrail = @{}; $tools = [ordered]@{}; $missing = @()
+foreach ($t in 'initdb', 'postgres', 'pg_ctl', 'psql') {
+  $path = Find-PgTool $t
+  if ($path) { $ver = ''; try { $ver = ((& $path --version 2>&1 | Out-String).Trim()) } catch { $ver = '(could not run --version: ' + $_.Exception.Message + ')' }; $tools[$t] = $path; Write-Host ("  [ok]      {0,-9} {1}   {2}" -f $t, $path, $ver) }
+  else { $missing += $t; Write-Host ("  [MISSING] {0,-9} searched:`n      {1}" -f $t, $script:ToolTrail[$t]) -ForegroundColor Red }
+}
+if ($missing.Count -gt 0) { throw ('These PostgreSQL programs were not found: ' + ($missing -join ', ') + '. PostgreSQL is not reinstalled by this script. Run  Get-Command ' + $missing[0] + '  and send the output, or set  $env:PGBIN = "C:\Program Files\PostgreSQL\17\bin"  and run again.') }
+$initdb = $tools['initdb']; $postgres = $tools['postgres']; $pgctl = $tools['pg_ctl']; $script:psql = $tools['psql']
 $shim = Join-Path $PSScriptRoot '..\supabase\test-support\supabase_shim.sql'
 if (-not (Test-Path $shim)) { throw 'Run this from a clone of the repository (the Supabase compatibility file is missing).' }
 Say ('PostgreSQL tools: ' + (Split-Path (Split-Path $postgres) -Parent | Split-Path -Leaf) + '  PowerShell ' + $PSVersionTable.PSVersion)
 if (Test-Path "$File.sha256") { $want = ((Get-Content "$File.sha256" -Raw).Trim() -split '\s+')[0]; if ((Get-FileHash -Algorithm SHA256 $File).Hash.ToLower() -ne $want) { throw 'CHECKSUM MISMATCH: the backup file is damaged.' }; Say 'Checksum OK.' }
 else { Say 'No .sha256 file next to the backup; skipping the checksum.' }
 
+$savedPg = @{}; foreach ($v in @(Get-ChildItem Env: | Where-Object { $_.Name -like 'PG*' })) { $savedPg[$v.Name] = $v.Value; Remove-Item "Env:$($v.Name)" -ErrorAction SilentlyContinue }
+$env:PGCONNECT_TIMEOUT = '10'
 $script:Pass = Read-Secret 'Backup passphrase (hidden)'
 $script:Dir = Join-Path ([IO.Path]::GetTempPath()) ('sb-restore-' + [guid]::NewGuid().ToString('N').Substring(0, 12)); New-Item -ItemType Directory -Path $script:Dir | Out-Null
 $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Parse('127.0.0.1'), 0); $listener.Start(); $script:Port = $listener.LocalEndpoint.Port; $listener.Stop()
@@ -105,14 +127,19 @@ try {
   $exit = 1
 } finally {
   Say 'Cleaning up ...'
-  try { if ($server -and -not $server.HasExited) { $null = Start-Process -FilePath $pgctl -ArgumentList ('stop -D ' + (Quote "$script:Dir\data") + ' -m immediate') -NoNewWindow -PassThru -Wait -RedirectStandardOutput (Join-Path $env:TEMP 'sb-pgstop.log') -RedirectStandardError (Join-Path $env:TEMP 'sb-pgstop.err') } } catch { }
-  try { if ($server -and -not $server.HasExited) { & taskkill.exe /PID $server.Id /T /F 2>&1 | Out-Null } } catch { }
-  Remove-Item (Join-Path $env:TEMP 'sb-pgstop.log'), (Join-Path $env:TEMP 'sb-pgstop.err') -Force -ErrorAction SilentlyContinue
+  try {
+    if ($server -and -not $server.HasExited) {
+      $st = Start-Process -FilePath $pgctl -ArgumentList ('stop -D ' + (Quote "$script:Dir\data") + ' -m immediate') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $script:Dir 'stop.out.log') -RedirectStandardError (Join-Path $script:Dir 'stop.err.log')
+      $null = $st.Handle; if (-not $st.WaitForExit(30000)) { Stop-Tree $st.Id }
+      if (-not $server.WaitForExit(10000)) { Stop-Tree $server.Id }
+    }
+  } catch { Stop-Tree $server.Id }
   if ($failed -and $KeepFolderOnFailure) { Write-Host "Temporary folder kept for diagnosis (it may hold a decrypted copy; delete it afterwards): $script:Dir" -ForegroundColor Yellow }
   else {
     for ($i = 0; $i -lt 5; $i++) { Remove-Item $script:Dir -Recurse -Force -ErrorAction SilentlyContinue; if (-not (Test-Path $script:Dir)) { break }; Start-Sleep -Seconds 2 }
     if (Test-Path $script:Dir) { Write-Host "Could not delete the temporary folder completely; delete it by hand: $script:Dir" -ForegroundColor Yellow } else { Say 'Temporary folder deleted.' }
   }
   $script:Pass = $null
+  Remove-Item Env:PGCONNECT_TIMEOUT -ErrorAction SilentlyContinue; foreach ($k in $savedPg.Keys) { Set-Item "Env:$k" $savedPg[$k] }
 }
 if ($exit) { exit $exit }
