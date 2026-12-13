@@ -347,3 +347,9 @@ Owner ran commit 74fceec on Windows (PowerShell 7.7.1, PostgreSQL 17.12): real s
 - Not claimed: no storefront capture of UTM or saved carts, no Google/Meta API sync, no marketing email sent from staging.
 
 Tests at this commit: typecheck clean; unit 15 pass; database suite 88 pass; admin, shop and business E2E pass; OpenAPI up to date; secret scan clean.
+
+## Staging verification, migrations 0021-0026 (14 Dec 2026)
+
+- Applied one by one to the isolated staging project (ref utjykzrxngazwftpqvby) through the Supabase SQL editor from commit 343cd66, using the verified backup sb-staging-20261213T013232Z (only 4 audit events had been added since it). Each migration reported success and was verified (RLS on, no browser-role table access, function grants, server-only functions) before the next.
+- Self-rolling-back staging test (nothing kept): anonymous refused; owner can record, list and void expenses (void needs reason and fresh sign-in; double void refused; negative refused); profit, campaign, segment, retention, consent and discount reports run; a customer session is refused every admin function, including the replacement-advance fix; account overview works for the signed-in customer; double opt-in leaves a ticked address pending with one confirmation mail queued; cart reminders cannot be enabled without the four written checks and the queue reports disabled.
+- Not yet tested on staging: admin screens and CSV exports in the browser (owner sign-in expired), PayPal sandbox refund (no captured sandbox payment), a second customer account isolation test, human Turnstile forms.
