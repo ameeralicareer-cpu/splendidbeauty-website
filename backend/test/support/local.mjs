@@ -54,7 +54,7 @@ export function localGateway(db) {
     const q = `begin; set local role ${role}; set local request.jwt.claims = ${lit(JSON.stringify(claims))};
       select to_jsonb(x.v) from (select public.${fn}(${list})${voids.has(fn) ? '::text' : ''} as v) x; commit;`;
     execFile('psql', [...base, '-d', db, '-c', q], { maxBuffer: 1 << 25 }, (error, out, stderr) => {
-      if (error) return reject(dbError((/ERROR:\s+(.*)/.exec(stderr) ?? [])[1] ?? 'unknown'));
+      if (error) { if (process.env.SBDEBUG) console.error('DBERR', stderr.slice(0, 400)); return reject(dbError((/ERROR:\s+(.*)/.exec(stderr) ?? [])[1] ?? 'unknown')); }
       const text = out.trim();
       resolve(text === '' || text === '""' ? null : JSON.parse(text));
     });

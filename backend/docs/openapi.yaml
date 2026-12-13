@@ -20,6 +20,36 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /public/cart/delete:
+    post:
+      tags: [public]
+      security: []
+      description: Same-origin only; bot check and rate limit apply.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /public/cart/recover:
+    post:
+      tags: [public]
+      security: []
+      description: Same-origin only; bot check and rate limit apply.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /public/cart/save:
+    post:
+      tags: [public]
+      security: []
+      description: Same-origin only; bot check and rate limit apply.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /public/case:
     post:
       tags: [public]
@@ -118,6 +148,15 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /storefront/compare:
+    get:
+      tags: [storefront]
+      security: []
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /storefront/content:
     get:
       tags: [storefront]
@@ -154,6 +193,15 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /storefront/facets:
+    get:
+      tags: [storefront]
+      security: []
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /storefront/markets:
     get:
       tags: [storefront]
@@ -173,6 +221,24 @@ paths:
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
   /storefront/prices:
+    get:
+      tags: [storefront]
+      security: []
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /storefront/product:
+    get:
+      tags: [storefront]
+      security: []
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /storefront/search:
     get:
       tags: [storefront]
       security: []
@@ -325,6 +391,26 @@ paths:
       tags: [admin]
       security: [{ staffSession: [] }]
       description: Database function admin_case_photos; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/categories.list:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_categories; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/categories.save:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_category_save; role checks are enforced in the database.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }
@@ -995,6 +1081,26 @@ paths:
       tags: [admin]
       security: [{ staffSession: [] }]
       description: Database function admin_pricing_config_save; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/products.attribute:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_product_attribute_set; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/products.attributes:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_product_attributes; role checks are enforced in the database.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }

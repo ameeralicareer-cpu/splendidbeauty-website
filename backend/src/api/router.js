@@ -49,7 +49,7 @@ export async function handle(request, env, deps = {}) {
     if (area === 'public') return await publicRoute(action, request, ctx);
     if (area === 'trade') return await tradeRoute(action, request, ctx);
     if (area === 'account') return await accountRoute(action, request, ctx);
-    if (area === 'storefront') return await storefrontRoute(action, request, db);
+    if (area === 'storefront') return await storefrontRoute(action, request, db, ctx.limit);
     if (path === 'feeds/merchant.xml') return await merchantFeed(request, db);
     if (area === 'checkout') return await checkoutRoute(action, request, ctx);
     if (path === 'payments/paypal/webhook') return await webhookRoute(request, ctx);
@@ -61,7 +61,8 @@ export async function handle(request, env, deps = {}) {
       if (secret.length < 32 || (await sha256(given)) !== (await sha256(secret))) throw new ApiError(401, 'not_authorised');
       const expired = await db.asServer('expire_orders', {});
       const automations = await db.asServer('run_automations', {});
-      return json({ expired, automations, ...(await dispatchOutbox(db, env, fetcher, 25, loadImage)) });
+      const cartsPurged = await db.asServer('purge_saved_carts', {});
+      return json({ expired, automations, carts_purged: cartsPurged, ...(await dispatchOutbox(db, env, fetcher, 25, loadImage)) });
     }
     throw new ApiError(404, 'not_found');
   } catch (e) {

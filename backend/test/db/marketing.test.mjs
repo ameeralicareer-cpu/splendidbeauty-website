@@ -59,7 +59,7 @@ test('a ticked box only starts a request: nothing is subscribed until the inbox 
 });
 
 test('saved cart: validated, no price from the browser, reminders only for confirmed subscribers and only after the owner switch with written checks', () => {
-  assert.throws(() => as('server', `select save_cart('${J({ email: 'x', items: [{ sku: 'SB-MK-A-1', quantity: 1 }] })}')`), /bad_email/);
+  assert.throws(() => as('server', `select save_cart('${J({ email: 'x', reminders_requested: true, items: [{ sku: 'SB-MK-A-1', quantity: 1 }] })}')`), /bad_email/);
   assert.throws(() => as('server', `select save_cart('${J({ email: 'c@example.test', items: [{ sku: 'NOPE', quantity: 1 }] })}')`), /unknown_item/);
   assert.throws(() => as('server', `select save_cart('${J({ email: 'c@example.test', items: [{ sku: 'SB-MK-A-1', quantity: 99 }] })}')`), /bad_quantity/);
   const r = JSON.parse(as('server', `select save_cart('${J({ email: 'c@example.test', country: 'gb', reminders_requested: true, items: [{ sku: 'SB-MK-A-1', quantity: 2, price: 1 }] })}')`));

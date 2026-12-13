@@ -8,6 +8,8 @@ const KINDS = ['general', 'wholesale', 'quote', 'oem', 'sample', 'academy', 'dis
 const DETAILS = ['instrument', 'steel', 'size', 'finish', 'branding', 'packaging', 'quantity', 'timeline', 'territory', 'social', 'students'];
 const text = (/** @type {unknown} */ v, /** @type {number} */ max) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
 const fields = (/** @type {any} */ o, /** @type {Record<string, number>} */ spec) => Object.fromEntries(Object.entries(spec).map(([k, n]) => [k, text(o?.[k], n)]));
+const UUIDISH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NO_CART_CACHE = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const page = (/** @type {string} */ body) => new Response(`<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Email preferences</title><body style="font:16px system-ui;max-width:32rem;margin:3rem auto;padding:0 1rem">${body}</body></html>`,
   { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" } });
@@ -41,7 +43,26 @@ export async function publicRoute(action, request, ctx) {
   if (action === 'oem-file') return oemFile(request, ctx);
   const body = await readJson(request, 30_000);
   if (body.website_url) return json({ ok: true }); // a hidden field only automated spam fills in
-  await ctx.bot(body);
+  if (!action.startsWith('cart/')) await ctx.bot(body);
+  if (action === 'cart/save') {
+    await ctx.limit('cart-save');
+    const reminders = body.reminders_requested === true;
+    if (reminders) await ctx.bot(body); // the email path needs the bot check; a plain save does not
+    if (reminders) await ctx.limit('enquiry-email', text(body.email, 200)); // one address cannot be flooded with confirmation requests
+    const items = (Array.isArray(body.items) ? body.items.slice(0, 31) : []).map((i) => ({ sku: text(i?.sku, 50), quantity: i?.quantity }));
+    const saved = await ctx.db.asServer('save_cart', { p: { token: typeof body.token === 'string' && UUIDISH.test(body.token) ? body.token : undefined, country: text(body.country, 2), items,
+      reminders_requested: reminders, email: reminders ? text(body.email, 200) : undefined } });
+    if (reminders) ctx.after(ctx.dispatch());
+    return json(saved, 200, NO_CART_CACHE);
+  }
+  if (action === 'cart/recover' || action === 'cart/delete') {
+    await ctx.limit('cart-recover');
+    if (typeof body.token !== 'string' || !UUIDISH.test(body.token)) throw new ApiError(404, 'not_found');
+    if (action === 'cart/delete') return json({ deleted: (await ctx.db.asServer('delete_cart', { p_token: body.token })) === true }, 200, NO_CART_CACHE);
+    const cart = await ctx.db.asServer('recover_cart', { p_token: body.token });
+    if (!cart) throw new ApiError(404, 'not_found'); // unknown and expired links look the same
+    return json(cart, 200, NO_CART_CACHE);
+  }
 
   if (action === 'enquiry') {
     await ctx.limit('enquiry');

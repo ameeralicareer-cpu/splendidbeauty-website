@@ -21,7 +21,7 @@ test('payment, order and reservation functions are closed to browsers', () => {
 });
 
 test('a visitor can run only the public price lookups', () => {
-  assert.deepEqual(executable('anon').sort(), ['resolve_price', 'storefront_catalogue', 'storefront_content', 'storefront_markets', 'storefront_prices', 'storefront_product_evidence', 'storefront_qty_discounts']);
+  assert.deepEqual(executable('anon').sort(), ['resolve_price', 'storefront_catalogue', 'storefront_compare', 'storefront_content', 'storefront_facets', 'storefront_markets', 'storefront_prices', 'storefront_product', 'storefront_product_evidence', 'storefront_qty_discounts', 'storefront_search']);
 });
 
 test('every signed-in function refuses a user without a role, and staff without two-step verification', async () => {

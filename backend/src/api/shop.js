@@ -26,8 +26,9 @@ export function detectCountry(request) {
 }
 
 /** @param {Request} request @param {any} db */
-export async function storefrontRoute(/** @type {string} */ action, request, db) {
+export async function storefrontRoute(/** @type {string} */ action, request, db, limit = async (/** @type {string} */ _n) => {}) {
   if (request.method !== 'GET') throw new ApiError(405, 'method_not_allowed');
+  if (DISCOVERY.has(action)) return discovery(action, request, db, limit);
   const where = detectCountry(request);
   /** @type {Record<string,string>} */
   const headers = { 'Cache-Control': 'private, no-store' };
@@ -56,6 +57,67 @@ export async function storefrontRoute(/** @type {string} */ action, request, db)
     return json({ items: await db.asVisitor('storefront_product_evidence', { p_product_code: code }) }, 200, { 'Cache-Control': 'public, max-age=300' });
   }
   throw new ApiError(404, 'not_found');
+}
+
+/** Only these fields, as short plain strings. The database cleans them again. @param {any} a */
+export function attributionOf(a) {
+  const o = a && typeof a === 'object' ? a : {};
+  const s = (/** @type {string} */ k, /** @type {number} */ n) => (typeof o[k] === 'string' ? o[k].slice(0, n) : undefined);
+  return Object.fromEntries(Object.entries({ source: s('source', 60), medium: s('medium', 60), campaign: s('campaign', 80), content: s('content', 80), term: s('term', 80),
+    landing_path: s('landing_path', 200), referrer_host: s('referrer_host', 100), click_network: s('click_network', 10) }).filter(([, v]) => v));
+}
+const DISCOVERY = new Set(['search', 'facets', 'compare', 'product']);
+const SEARCH_KEYS = ['country', 'q', 'category', 'collection', 'kind', 'steel', 'listed_steel', 'handedness', 'handle_type', 'size', 'min_price_minor', 'max_price_minor', 'availability', 'sort', 'limit', 'offset'];
+/** Search, filters, comparison and product detail. An explicit ?country= makes the answer safe to cache for a short time because the address itself
+ *  carries the country; without it the country is worked out per visitor and nothing is cached.
+ *  @param {string} action @param {Request} request @param {any} db @param {(name: string) => Promise<void>} limit */
+async function discovery(action, request, db, limit) {
+  await limit(action === 'compare' ? 'compare' : 'search');
+  const u = new URL(request.url);
+  for (const k of u.searchParams.keys()) if (!SEARCH_KEYS.includes(k) && !(action === 'compare' && k === 'code') && !(action === 'product' && k === 'code')) throw new ApiError(400, 'bad_filter');
+  const explicit = u.searchParams.get('country');
+  if (explicit !== null && !/^[A-Za-z]{2}$/.test(explicit)) throw new ApiError(400, 'bad_filter');
+  const where = explicit ? { country: explicit.toUpperCase() } : detectCountry(request);
+  /** @type {Record<string,string>} */
+  const headers = explicit ? { 'Cache-Control': 'public, max-age=30, s-maxage=30', 'X-Content-Type-Options': 'nosniff' } : { 'Cache-Control': 'private, no-store' };
+  try {
+    if (action === 'search') {
+      /** @type {Record<string,string>} */
+      const p = { country: where.country };
+      for (const k of SEARCH_KEYS) { const v = u.searchParams.get(k); if (v !== null && k !== 'country') p[k] = v.slice(0, 80); }
+      return json(await db.asVisitor('storefront_search', { p }), 200, headers);
+    }
+    if (action === 'facets') return json(await db.asVisitor('storefront_facets', { p_country: where.country }), 200, headers);
+    if (action === 'compare') {
+      const codes = (u.searchParams.get('code') ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean);
+      const result = await db.asVisitor('storefront_compare', { p_country: where.country, p_codes: codes.slice(0, 8) });
+      return json({ ...result, rows: compareRows(result.products) }, 200, headers);
+    }
+    const found = await db.asVisitor('storefront_product', { p_country: where.country, p_code: (u.searchParams.get('code') ?? '').toUpperCase() });
+    if (!found) throw new ApiError(404, 'not_found');
+    return json(found, 200, headers);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'bad_filter') throw new ApiError(400, 'bad_filter');
+    throw e;
+  }
+}
+
+const SPEC_ORDER = ['Size', 'Type', 'Material', 'Finish', 'Style', 'Set', 'Look', 'Stone', 'Rings', 'Steel options', 'Steel', 'Packing', 'MOQ'];
+/** Aligned rows for a comparison table. A value a product does not list is null, never guessed.
+ *  @param {any[]} products */
+export function compareRows(products) {
+  const keys = new Set(); for (const p of products ?? []) for (const k of Object.keys(p.specs ?? {})) keys.add(k);
+  const ordered = [...SPEC_ORDER.filter((k) => keys.has(k)), ...[...keys].filter((k) => !SPEC_ORDER.includes(k)).sort()];
+  /** @type {[string, (p: any) => any][]} */
+  const fixed = [
+    ['Category', (/** @type {any} */ p) => p.category?.name ?? null], ['Kind', (/** @type {any} */ p) => p.kind ?? null],
+    ['Verified steel', (/** @type {any} */ p) => (p.steel?.verified?.length ? p.steel.verified.join(', ') : null)],
+    ['Steel listed on the product page', (/** @type {any} */ p) => (p.steel?.listed?.length ? p.steel.listed.join(', ') : null)],
+    ['Handedness (verified)', (/** @type {any} */ p) => p.attributes?.handedness ?? null], ['Handle type (verified)', (/** @type {any} */ p) => p.attributes?.handle_type ?? null],
+    ['Price from', (/** @type {any} */ p) => p.from_price ?? null], ['Availability', (/** @type {any} */ p) => p.availability ?? null]];
+  return [
+    ...fixed.map(([label, get]) => ({ label, source: 'verified-or-system', values: (products ?? []).map((/** @type {any} */ p) => get(p)) })),
+    ...ordered.map((k) => ({ label: k, source: 'listing wording', values: (products ?? []).map((/** @type {any} */ p) => p.specs?.[k] ?? null) }))];
 }
 
 const pick = (/** @type {any} */ o, /** @type {string[]} */ keys) =>
@@ -96,6 +158,8 @@ export async function checkoutRoute(action, request, ctx) {
     const referral = String(body.referral_code ?? '').toUpperCase();
     // Records who referred the sale. It never changes the price, and a bad code never blocks checkout.
     if (/^[A-Z0-9]{3,20}$/.test(referral)) await db.asServer('attach_referral', { p_order: order.order_id, p_code: referral }).catch(() => {});
+    // First-touch attribution, promotion code and referral link: stored once per order, never blocks checkout, never stores the click id itself.
+    await db.asServer('set_order_attribution', { p_number: order.number, p: attributionOf(body.attribution) }).catch(() => {});
     let paypalOrderId = order.provider_order_id;
     if (!paypalOrderId) {
       paypalOrderId = await paypal.createOrder(order, p.shipping, String(body.full_name ?? ''),

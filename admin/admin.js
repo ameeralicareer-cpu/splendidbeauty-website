@@ -19,7 +19,7 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; if (text) msg.scrollIntoView({ block: 'nearest' }); };
-const WORDS = { invalid_value: 'A value is missing or not valid. Check the form and try again.', bad_request: 'Something in the form is missing or not valid. Check it and try again.',
+const WORDS = { category_too_deep: 'Categories can only go two levels deep. Choose a top-level category as the parent.', bad_filter: 'That search option is not valid.', invalid_value: 'A value is missing or not valid. Check the form and try again.', bad_request: 'Something in the form is missing or not valid. Check it and try again.',
   recent_sign_in_required: 'For safety, please sign in again with your two-step code, then repeat this.', bad_currency_exponent: 'That currency cannot be used here.',
   preconditions_not_confirmed: 'Tick all four checks first.', unknown_market: 'That country is not set up.', wrong_email_or_password: 'Wrong email or password.', not_a_staff_account: 'This account has no staff role.', bad_code: 'That code did not work.',
   not_authorised: 'Your role does not allow this.', steel_confirmation_required: 'Tick "certificate checked" to assign a steel grade.',
