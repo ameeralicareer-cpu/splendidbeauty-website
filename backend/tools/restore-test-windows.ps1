@@ -1,39 +1,118 @@
 # Restore an encrypted backup into a DISPOSABLE local PostgreSQL on this Windows computer (never into Supabase) and check it.
-#   powershell -ExecutionPolicy Bypass -File backend\tools\restore-test-windows.ps1 -File C:\Users\you\splendid-backups\sb-staging-....sql.enc
-# Needs the PostgreSQL install from `winget install --id PostgreSQL.PostgreSQL.17 -e`. The passphrase is typed at a hidden prompt.
-param([Parameter(Mandatory = $true)][string]$File)
+#   powershell -ExecutionPolicy Bypass -File restore-test-windows.ps1 -File C:\Users\you\splendid-backups\sb-staging-....sql.enc
+# Needs PostgreSQL 15+ (winget install --id PostgreSQL.PostgreSQL.17 -e). Run it in a NORMAL (not administrator) PowerShell window.
+# The passphrase is typed at a hidden prompt. The temporary folder (database, logs, decrypted copy) is always deleted at the end.
+# Every external program runs with a time limit, its exit code is checked, and its output goes to log files that are shown (redacted) on failure.
+param([Parameter(Mandatory = $true)][string]$File, [int]$StepTimeoutSec = 600, [switch]$KeepFolderOnFailure)
 $ErrorActionPreference = 'Stop'
+$script:T0 = Get-Date
+function Say([string]$m) { Write-Host ('[{0,5:N0}s] {1}' -f ((Get-Date) - $script:T0).TotalSeconds, $m) }
 function Read-Secret([string]$Prompt) { $s = Read-Host -AsSecureString $Prompt; $b = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) } }
 function Pg([string]$Tool) { $c = Get-Command $Tool -ErrorAction SilentlyContinue; if ($c) { return $c.Source }; (Get-ChildItem 'C:\Program Files\PostgreSQL\*\bin' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName "$Tool.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1) }
-$initdb = Pg 'initdb'; $pgctl = Pg 'pg_ctl'; $psql = Pg 'psql'
-if (-not ($initdb -and $pgctl -and $psql)) { throw 'Install PostgreSQL first: winget install --id PostgreSQL.PostgreSQL.17 -e' }
+function Redact([string]$t) { if (-not $t) { return '' }; if ($script:Pass) { $t = $t.Replace($script:Pass, '[redacted]') }; $t = $t -replace '(?i)(password|passphrase)\s*[=:]\s*\S+', '$1=[redacted]'; $t.Replace(('Users\' + $env:USERNAME), 'Users\[user]') }
+function Show-Logs([string[]]$Paths) { foreach ($p in $Paths) { if ($p -and (Test-Path $p)) { Write-Host "---- $(Split-Path $p -Leaf) (last lines, redacted) ----" -ForegroundColor Yellow; Redact ((Get-Content $p -Tail 25 -ErrorAction SilentlyContinue) -join "`n") | Write-Host } } }
+function Quote([string]$s) { if ($s -match '[\s"]') { '"' + $s.Replace('"', '\"') + '"' } else { $s } }
+
+# Runs one program with a time limit. Output goes to files (never to a pipe that a child could hold open). Throws on timeout or non-zero exit.
+function Run([string]$Label, [string]$Exe, [string[]]$Arguments, [int]$TimeoutSec, [switch]$AllowFail) {
+  $o = Join-Path $script:Dir ("$Label.out.log"); $e = Join-Path $script:Dir ("$Label.err.log")
+  Say "$Label ..."
+  $p = Start-Process -FilePath $Exe -ArgumentList (($Arguments | ForEach-Object { Quote $_ }) -join ' ') -NoNewWindow -PassThru -RedirectStandardOutput $o -RedirectStandardError $e
+  $null = $p.Handle   # keeps the exit code readable in Windows PowerShell 5.1
+  if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+    try { & taskkill.exe /PID $p.Id /T /F 2>&1 | Out-Null } catch { }
+    Show-Logs @($o, $e); throw "$Label did not finish within $TimeoutSec seconds and was stopped."
+  }
+  $code = $p.ExitCode
+  if ($code -ne 0 -and -not $AllowFail) { Show-Logs @($o, $e); throw "$Label failed (exit code $code)." }
+  Say "$Label done (exit code $code)"
+  return @{ Code = $code; Out = $o; Err = $e }
+}
+function Psql([string]$Label, [string[]]$Extra, [int]$TimeoutSec = 120) {
+  Run $Label $script:psql (@('-X', '-q', '-h', '127.0.0.1', '-p', "$script:Port", '-U', 'postgres', '-v', 'ON_ERROR_STOP=1') + $Extra) $TimeoutSec
+}
+function Q([string]$Label, [string]$Sql) { $r = Psql $Label @('-t', '-A', '-d', 'restored', '-c', $Sql); ((Get-Content $r.Out -Raw) + '').Trim() }
+
+# ---- checks before anything is created ----
+if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  throw 'This window is running as Administrator. PostgreSQL refuses to start that way. Close it and open a normal PowerShell window.'
+}
+if (-not (Test-Path $File)) { throw "Backup file not found: $File" }
+$initdb = Pg 'initdb'; $postgres = Pg 'postgres'; $pgctl = Pg 'pg_ctl'; $script:psql = Pg 'psql'
+if (-not ($initdb -and $postgres -and $pgctl -and $script:psql)) { throw 'Install PostgreSQL first: winget install --id PostgreSQL.PostgreSQL.17 -e   (then open a new PowerShell window)' }
 $shim = Join-Path $PSScriptRoot '..\supabase\test-support\supabase_shim.sql'
 if (-not (Test-Path $shim)) { throw 'Run this from a clone of the repository (the Supabase compatibility file is missing).' }
-if (Test-Path "$File.sha256") { $want = ((Get-Content "$File.sha256" -Raw).Trim() -split '\s+')[0]; if ((Get-FileHash -Algorithm SHA256 $File).Hash.ToLower() -ne $want) { throw 'CHECKSUM MISMATCH' }; Write-Host 'Checksum OK.' }
-$pass = Read-Secret 'Backup passphrase (hidden)'
-$dir = Join-Path ([IO.Path]::GetTempPath()) ("sb-restore-" + [guid]::NewGuid()); New-Item -ItemType Directory -Path $dir | Out-Null
-$port = 55434; $env:PGHOST = '127.0.0.1'; $env:PGPORT = "$port"; $env:PGUSER = 'postgres'
+Say ('PostgreSQL tools: ' + (Split-Path (Split-Path $postgres) -Parent | Split-Path -Leaf) + '  PowerShell ' + $PSVersionTable.PSVersion)
+if (Test-Path "$File.sha256") { $want = ((Get-Content "$File.sha256" -Raw).Trim() -split '\s+')[0]; if ((Get-FileHash -Algorithm SHA256 $File).Hash.ToLower() -ne $want) { throw 'CHECKSUM MISMATCH: the backup file is damaged.' }; Say 'Checksum OK.' }
+else { Say 'No .sha256 file next to the backup; skipping the checksum.' }
+
+$script:Pass = Read-Secret 'Backup passphrase (hidden)'
+$script:Dir = Join-Path ([IO.Path]::GetTempPath()) ('sb-restore-' + [guid]::NewGuid().ToString('N').Substring(0, 12)); New-Item -ItemType Directory -Path $script:Dir | Out-Null
+$listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Parse('127.0.0.1'), 0); $listener.Start(); $script:Port = $listener.LocalEndpoint.Port; $listener.Stop()
+$server = $null; $failed = $true
 try {
-  & $initdb -D "$dir\data" -U postgres -A trust --encoding=UTF8 | Out-Null
-  & $pgctl -D "$dir\data" -l "$dir\log" -o "-p $port -c listen_addresses=127.0.0.1" -w start | Out-Null
-  & $psql -X -q -d postgres -c 'create database restored' | Out-Null
-  & $psql -X -q -v ON_ERROR_STOP=1 -d restored -f $shim | Out-Null
-  & $psql -X -q -d restored -c 'create extension if not exists btree_gist' | Out-Null
-  # decrypt to a temp file inside the disposable folder, which is deleted at the end
+  Say "Temporary folder: $script:Dir   (port $script:Port, local only)"
+  # 1. decrypt first, so a wrong passphrase fails in seconds, before any database is created
+  Say 'Decrypting (the file is read only; the decrypted copy stays in the temporary folder) ...'
   $fs = [IO.File]::OpenRead($File); $head = New-Object byte[] 16; [void]$fs.Read($head, 0, 16)
-  $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($pass, [byte[]]$head[8..15], 200000, [System.Security.Cryptography.HashAlgorithmName]::SHA256); $kv = $kdf.GetBytes(48)
+  if ([Text.Encoding]::ASCII.GetString($head, 0, 8) -ne 'Salted__') { $fs.Dispose(); throw 'Not an encrypted backup file.' }
+  $kdf = New-Object System.Security.Cryptography.Rfc2898DeriveBytes($script:Pass, [byte[]]$head[8..15], 200000, [System.Security.Cryptography.HashAlgorithmName]::SHA256); $kv = $kdf.GetBytes(48)
   $aes = [System.Security.Cryptography.Aes]::Create(); $aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'; $aes.Key = [byte[]]$kv[0..31]; $aes.IV = [byte[]]$kv[32..47]
-  $plain = Join-Path $dir 'dump.sql'; $out = [IO.File]::Create($plain)
-  try { $cs = New-Object Security.Cryptography.CryptoStream($fs, $aes.CreateDecryptor(), 'Read'); $cs.CopyTo($out) } catch { throw 'Wrong passphrase or damaged file.' } finally { $out.Dispose(); $fs.Dispose() }
-  (Get-Content $plain) | Where-Object { $_ -ne 'CREATE SCHEMA public;' } | Set-Content "$plain.2" -Encoding UTF8
-  & $psql -X -q -v ON_ERROR_STOP=1 -d restored -f "$plain.2" | Out-Null
-  function Q($sql) { (& $psql -X -q -t -A -d restored -c $sql).Trim() }
-  Write-Host ('tables: ' + (Q "select count(*) from pg_tables where schemaname in ('public','app')"))
-  Write-Host ('policies: ' + (Q "select count(*) from pg_policies where schemaname='public'"))
-  Write-Host ('public tables without row security: ' + (Q "select count(*) from pg_tables where schemaname='public' and not rowsecurity"))
-  Write-Host ('rows (public): ' + (Q "select sum((xpath('/row/n/text()', query_to_xml('select count(*) as n from public.'||quote_ident(tablename), false, true, '')))[1]::text::int) from pg_tables where schemaname='public'"))
-  Write-Host 'RESTORE TEST PASSED (disposable database only)' -ForegroundColor Green
+  $plain = Join-Path $script:Dir 'dump.sql'; $utf8 = New-Object Text.UTF8Encoding($false)
+  $lines = 0; $complete = $false
+  try {
+    $cs = New-Object Security.Cryptography.CryptoStream($fs, $aes.CreateDecryptor(), 'Read'); $sr = New-Object IO.StreamReader($cs, $utf8); $sw = New-Object IO.StreamWriter($plain, $false, $utf8)
+    while (($line = $sr.ReadLine()) -ne $null) {
+      $lines++; if ($line -eq 'CREATE SCHEMA public;') { continue }   # the shim already creates it
+      if ($line -like '*PostgreSQL database dump complete*') { $complete = $true }
+      $sw.WriteLine($line)
+    }
+  } catch { throw 'Wrong passphrase or damaged file (decryption failed).' } finally { if ($sw) { $sw.Dispose() }; $fs.Dispose() }
+  if ($lines -lt 10) { throw 'Decrypted file is empty or too short: wrong passphrase?' }
+  if (-not $complete) { throw 'The dump is incomplete (no completion marker). Take a new backup.' }
+  Say ("Decrypted: $lines lines, completion marker present, " + [math]::Round((Get-Item $plain).Length / 1MB, 1) + ' MB')
+
+  # 2. disposable database cluster
+  $null = Run 'initdb' $initdb @('-D', "$script:Dir\data", '-U', 'postgres', '-A', 'trust', '--encoding=UTF8', '--locale=C') 180
+  # 3. start the server directly (not through pg_ctl, which can hang on Windows when its output is captured)
+  Say 'Starting the disposable server ...'
+  $server = Start-Process -FilePath $postgres -ArgumentList ('-D ' + (Quote "$script:Dir\data") + " -p $script:Port -c listen_addresses=127.0.0.1 -c fsync=off") -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $script:Dir 'server.err.log') -RedirectStandardOutput (Join-Path $script:Dir 'server.out.log')
+  $null = $server.Handle
+  $ready = $false
+  for ($i = 1; $i -le 40; $i++) {
+    if ($server.HasExited) { Show-Logs @((Join-Path $script:Dir 'server.err.log')); throw "The disposable server stopped (exit code $($server.ExitCode))." }
+    $r = Run "ready-check-$i" $script:psql @('-X', '-q', '-h', '127.0.0.1', '-p', "$script:Port", '-U', 'postgres', '-d', 'postgres', '-t', '-A', '-c', 'select 1') 10 -AllowFail
+    if ($r.Code -eq 0) { $ready = $true; break }
+    Start-Sleep -Seconds 1
+  }
+  if (-not $ready) { Show-Logs @((Join-Path $script:Dir 'server.err.log')); throw 'The disposable server did not accept connections within 40 seconds.' }
+  Say 'Disposable server is ready.'
+  $null = Psql 'create-db' @('-d', 'postgres', '-c', 'create database restored')
+  $null = Psql 'shim' @('-d', 'restored', '-f', $shim)
+  $null = Psql 'extension' @('-d', 'restored', '-c', 'create extension if not exists btree_gist')
+  # 4. restore (disposable database only)
+  $null = Psql 'restore' @('-d', 'restored', '-f', $plain) $StepTimeoutSec
+  Remove-Item $plain -Force -ErrorAction SilentlyContinue; Say 'Decrypted copy deleted.'
+  # 5. checks
+  Say ('tables: ' + (Q 'count-tables' "select count(*) from pg_tables where schemaname in ('public','app')"))
+  Say ('policies: ' + (Q 'count-policies' "select count(*) from pg_policies where schemaname='public'"))
+  Say ('public tables without row security: ' + (Q 'count-rls' "select count(*) from pg_tables where schemaname='public' and not rowsecurity"))
+  Say ('rows (public): ' + (Q 'count-rows' "select coalesce(sum((xpath('/row/n/text()', query_to_xml('select count(*) as n from public.'||quote_ident(tablename), false, true, '')))[1]::text::int),0) from pg_tables where schemaname='public'"))
+  $failed = $false
+  Write-Host 'RESTORE TEST PASSED (disposable database only; nothing was sent to Supabase)' -ForegroundColor Green
+} catch {
+  Write-Host ('RESTORE TEST FAILED: ' + (Redact $_.Exception.Message)) -ForegroundColor Red
+  $exit = 1
 } finally {
-  & $pgctl -D "$dir\data" -m immediate stop 2>$null | Out-Null
-  Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue   # removes the temporary decrypted copy too
+  Say 'Cleaning up ...'
+  try { if ($server -and -not $server.HasExited) { $null = Start-Process -FilePath $pgctl -ArgumentList ('stop -D ' + (Quote "$script:Dir\data") + ' -m immediate') -NoNewWindow -PassThru -Wait -RedirectStandardOutput (Join-Path $env:TEMP 'sb-pgstop.log') -RedirectStandardError (Join-Path $env:TEMP 'sb-pgstop.err') } } catch { }
+  try { if ($server -and -not $server.HasExited) { & taskkill.exe /PID $server.Id /T /F 2>&1 | Out-Null } } catch { }
+  Remove-Item (Join-Path $env:TEMP 'sb-pgstop.log'), (Join-Path $env:TEMP 'sb-pgstop.err') -Force -ErrorAction SilentlyContinue
+  if ($failed -and $KeepFolderOnFailure) { Write-Host "Temporary folder kept for diagnosis (it may hold a decrypted copy; delete it afterwards): $script:Dir" -ForegroundColor Yellow }
+  else {
+    for ($i = 0; $i -lt 5; $i++) { Remove-Item $script:Dir -Recurse -Force -ErrorAction SilentlyContinue; if (-not (Test-Path $script:Dir)) { break }; Start-Sleep -Seconds 2 }
+    if (Test-Path $script:Dir) { Write-Host "Could not delete the temporary folder completely; delete it by hand: $script:Dir" -ForegroundColor Yellow } else { Say 'Temporary folder deleted.' }
+  }
+  $script:Pass = $null
 }
+if ($exit) { exit $exit }

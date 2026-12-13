@@ -52,3 +52,8 @@ Both backup scripts now refuse to connect unless a Supabase SSL certificate file
 3. Bash: `SB_SSLROOTCERT=/path/to/file.crt bash backend/tools/backup-interactive.sh`.
 An unverified connection needs the explicit `-AllowUnverifiedTls` / `SB_ALLOW_UNVERIFIED_TLS=1` override and is not used for the real staging backup.
 Status: gate tested locally (bash refuses without the certificate); a verified connection to Supabase has not yet been made.
+
+
+## Windows restore drill: how it behaves now (13 Dec 2026)
+`restore-test-windows.ps1` was rewritten after a real run hung for over an hour after the passphrase prompt (most likely `pg_ctl start` piped to `Out-Null`, which waits for a pipe the database server keeps open). Changes: the passphrase is checked first (decryption and completion marker, before any database exists); the disposable server is started directly with its output going to log files; every external program has a time limit, exit codes are checked, and failures print the last log lines with the passphrase and user name redacted; progress lines carry elapsed seconds; a free local port is chosen; the temporary folder (database, logs, decrypted copy) is deleted in a `finally` block with retries, and the decrypted dump is deleted right after loading. It refuses to run in an Administrator window (PostgreSQL refuses to start there). It only ever talks to 127.0.0.1 and never to Supabase.
+Status: written and reviewed, NOT yet run on Windows; verify with the owner's output.

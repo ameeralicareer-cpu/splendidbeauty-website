@@ -292,3 +292,8 @@ Real staging, authorised test mailbox, Resend custom SMTP in Supabase:
 - Real sandbox order created from staging checkout, so the connection to PayPal sandbox works. Server-side price kept (browser-sent price ignored), stock reserved, repeated key returned the same order, over-quantity refused, capture before approval refused with nothing charged.
 - Not yet verified: buyer approval and capture, webhook delivery, duplicate capture, refund and reversal, commissions, profit, shipments and tracking. Waiting for the owner to approve a sandbox payment with a sandbox buyer account.
 - The two unpaid test orders were cancelled (stock released). The ZZ test product is back in draft.
+
+## 13 Dec 2026: Windows staging backup (owner-run) and restore script rewrite
+- Owner-reported result (not run by Claude): backup of the staging database created on Windows with certificate-verified TLS using the existing database password (no reset); file about 3.5 MB; `-Verify` decrypted it and found 72 tables. Private storage backup skipped for now.
+- The first restore drill hung after the passphrase prompt. `restore-test-windows.ps1` was rewritten (timeouts, exit-code checks, progress, redacted diagnostics, guaranteed cleanup, direct server start). Not yet run on Windows.
+- Database password audit: only the backup scripts use the direct database password; the application uses the Supabase API URL and secret key; CI uses its own disposable database; no GitHub or Vercel integration is connected to the staging project.
