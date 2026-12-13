@@ -29,11 +29,11 @@ const RISKY = /^[=+\-@\t\r]/;
 /** @param {string} v */
 const unguard = (v) => (v.startsWith("'") && RISKY.test(v.slice(1)) ? v.slice(1) : v);
 
-/** @param {Record<string, any>[]} rows @param {string[]} columns */
-export function toCsv(rows, columns) {
+/** @param {Record<string, any>[]} rows @param {string[]} columns @param {boolean} [plainNumbers] plain negative numbers such as -12.50 stay numbers (finance exports) */
+export function toCsv(rows, columns, plainNumbers = false) {
   const cell = (/** @type {any} */ v) => {
     let s = v === null || v === undefined ? '' : String(v);
-    if (RISKY.test(s)) s = "'" + s;
+    if (RISKY.test(s) && !(plainNumbers && /^-\d+(\.\d+)?$/.test(s))) s = "'" + s;
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   return [columns.join(','), ...rows.map((r) => columns.map((c) => cell(r[c])).join(','))].join('\r\n') + '\r\n';

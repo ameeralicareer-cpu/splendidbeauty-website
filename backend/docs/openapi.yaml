@@ -750,6 +750,16 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /admin/orders.profit:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_orders_profit; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /admin/overview:
     post:
       tags: [admin]
@@ -1435,6 +1445,16 @@ paths:
       tags: [account]
       security: [{ customerSession: [] }]
       description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/finance.csv:
+    get:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Owner only CSV. Query kind=profit|orders|expenses, from, to (YYYY-MM-DD), group=all|month|quarter|year (profit). Per currency, no exchange rates; formula-safe.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }

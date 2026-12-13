@@ -62,19 +62,40 @@ test('expenses are owner-only, validated, audited, and voiding needs a fresh sig
   assert.ok(Number(sql(`select count(*) from audit_events where entity = 'expenses'`)) >= 2);
 });
 
-test('profit report: per currency, refunds subtracted, orders without a cost basis are counted not guessed, voided expenses ignored, owner only', () => {
+test('profit report: per currency and period, refunds subtracted, unassessable orders counted not guessed, voided and order-level expenses never deducted wrongly, owner only', () => {
   const o = JSON.parse(as('server', `select create_order('${JSON.stringify({ idempotency_key: 'finance-test-key-0001', access_token_hash: 'a'.repeat(64), email: 'buyer@example.test', full_name: 'Test Buyer',
     country: 'GB', shipping: { line1: '1 Test Street', city: 'Testville', postcode: 'T1 1TT' }, items: [{ sku: 'SB-FN-A-1', quantity: 2 }] })}'::jsonb)`));
   const id = sql(`select id from orders where number = '${o.number}'`);
   sql(`update orders set status = 'paid', paid_at = '2026-12-02T10:00:00Z' where id = '${id}'`);
   sql(`insert into payment_transactions (transaction_id, order_id, kind, amount_minor, currency, status) values ('cap-fn-1','${id}','capture',20000,'GBP','COMPLETED'), ('ref-fn-1','${id}','refund',2500,'GBP','COMPLETED')`);
-  as(owner, `select admin_expense_save('{"incurred_on":"2026-12-03","category":"advertising","currency":"GBP","amount_minor":4000}')`);
-  denied(admin, `select admin_profit_report('2026-12-01','2026-12-31')`); denied(null, `select admin_profit_report()`);
-  const r = JSON.parse(as(owner, `select admin_profit_report('2026-12-01','2026-12-31')`)).currencies.find((c) => c.currency === 'GBP');
-  assert.equal(r.orders, 1); assert.equal(r.revenue_minor, 20000); assert.equal(r.refunded_minor, 2500); assert.equal(r.net_revenue_minor, 17500);
-  assert.equal(r.orders_without_cost_basis, 1); assert.equal(r.orders_with_cost_basis, 0); assert.equal(r.complete, false);
-  assert.equal(r.expenses_minor, 4000, 'the voided expense is ignored'); assert.equal(r.expenses_by_category.advertising, 4000);
-  assert.equal(r.estimated_profit_after_expenses_minor, -4000, 'no cost basis: nothing is invented, expenses stand alone');
-  const outside = JSON.parse(as(owner, `select admin_profit_report('2026-11-01','2026-11-30')`));
-  assert.equal(outside.currencies.length, 0);
+  const exp = (o) => as(owner, `select admin_expense_save('${JSON.stringify({ incurred_on: '2026-12-03', currency: 'GBP', ...o })}')`);
+  exp({ category: 'advertising', amount_minor: 4000 }); exp({ category: 'marketplace_fees', amount_minor: 500 });
+  exp({ category: 'manufacturing', amount_minor: 90000 }); exp({ category: 'payment_fees', amount_minor: 700 }); exp({ category: 'shipping', amount_minor: 300 });
+  exp({ category: 'operations', incurred_on: '2026-11-15', amount_minor: 1000 }); exp({ category: 'advertising', currency: 'USD', amount_minor: 2500 });
+  denied(admin, `select admin_profit_report('2026-12-01','2026-12-31')`); denied(null, `select admin_profit_report()`); denied(admin, `select admin_orders_profit()`);
+  assert.throws(() => as(owner, `select admin_profit_report('2026-12-01','2026-12-31','week')`), /invalid_value/);
+  const rep = (from, to, g) => JSON.parse(as(owner, `select admin_profit_report('${from}','${to}'${g ? `,'${g}'` : ''})`));
+  const gbp = (r) => r.currencies.find((c) => c.currency === 'GBP').periods;
+  const [all] = gbp(rep('2026-12-01', '2026-12-31'));
+  assert.equal(all.orders, 1); assert.equal(all.revenue_minor, 20000); assert.equal(all.refunded_minor, 2500); assert.equal(all.net_revenue_minor, 17500);
+  assert.equal(all.orders_without_cost_basis, 1); assert.equal(all.orders_with_cost_basis, 0); assert.equal(all.complete, false);
+  assert.equal(all.overhead_expenses_minor, 4500, 'advertising + marketplace only'); assert.equal(all.order_level_expenses_not_deducted_minor, 91000, 'manufacturing, payment fees, shipping are shown, not deducted again');
+  assert.equal(all.estimated_profit_after_costs_minor, -4500, 'no cost basis: nothing invented, only overhead stands');
+  assert.equal(all.expenses_by_category.manufacturing, 90000);
+  assert.equal(rep('2026-12-01', '2026-12-31').currencies.find((c) => c.currency === 'USD').periods[0].overhead_expenses_minor, 2500, 'currencies are never mixed');
+  const monthly = gbp(rep('2026-11-01', '2026-12-31', 'month'));
+  assert.deepEqual(monthly.map((p) => p.period), ['2026-11', '2026-12']); assert.equal(monthly[0].overhead_expenses_minor, 1000);
+  assert.deepEqual(gbp(rep('2026-10-01', '2026-12-31', 'quarter')).map((p) => p.period), ['2026-Q4']);
+  assert.deepEqual(gbp(rep('2026-01-01', '2026-12-31', 'year')).map((p) => p.period), ['2026']);
+  assert.equal(rep('2026-01-01', '2026-01-31').currencies.length, 0);
+  // A cost basis makes the order assessable: nothing is double counted.
+  const rows = JSON.parse(as(owner, `select admin_orders_profit('2026-12-01','2026-12-31')`));
+  assert.equal(rows.length, 1); assert.equal(rows[0].order, o.number); assert.equal(rows[0].refunded_minor, 2500); assert.equal(rows[0].assessable, false);
+  // Partner commission is read from the ledger, including the refund give-back, and is deducted once.
+  sql(`insert into accounts (kind, name, email) values ('affiliate','Test Partner','partner@example.test')`);
+  sql(`insert into partners (kind, account_id, code, commission_percent, status) select 'affiliate', id, 'FINTEST', 10, 'approved' from accounts where email = 'partner@example.test'`);
+  sql(`insert into commissions (partner_id, source_key, order_id, currency, currency_exponent, base_minor, percent, amount_minor) select p.id, 'order:${id}', '${id}', 'GBP', 2, 20000, 10, 2000 from partners p where code = 'FINTEST'`);
+  sql(`insert into commissions (partner_id, source_key, order_id, currency, currency_exponent, base_minor, percent, amount_minor) select p.id, 'refund:ref-fn-1', '${id}', 'GBP', 2, -2500, 10, -250 from partners p where code = 'FINTEST'`);
+  const [withCommission] = gbp(rep('2026-12-01', '2026-12-31'));
+  assert.equal(withCommission.commissions_minor, 1750); assert.equal(withCommission.estimated_profit_after_costs_minor, -4500 - 1750);
 });

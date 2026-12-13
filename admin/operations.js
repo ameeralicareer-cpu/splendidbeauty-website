@@ -168,23 +168,25 @@ export default function operationsScreens(ui) {
   }
 
   /* ---------- finance: expenses and profit report (owner) ---------- */
-  const CATS = ['advertising', 'software', 'shipping_supplies', 'packaging', 'samples', 'travel', 'professional_fees', 'payment_fees', 'platform_fees', 'staff', 'other'];
-  async function finance(from = '', to = '') {
-    const [rep, list] = await Promise.all([call('profit.report', { p_from: from || null, p_to: to || null }), call('expenses.list', { p_from: from || null, p_to: to || null })]);
-    const f = input({ type: 'date', value: from }), t = input({ type: 'date', value: to });
-    const date = input({ type: 'date', required: true }), cat = select(opts(CATS)), amount = input({ required: true, placeholder: 'e.g. 45.00' }), cur = input({ maxlength: 3, value: 'GBP' }), sup = input({ placeholder: 'supplier (optional)' }), note = input({ placeholder: 'note (optional)' });
+  const CATS = ['advertising', 'marketplace_fees', 'platform_fees', 'software', 'packaging', 'shipping_supplies', 'samples', 'travel', 'professional_fees', 'staff', 'operations', 'other', 'manufacturing', 'shipping', 'payment_fees'];
+  const ORDER_LEVEL = new Set(['manufacturing', 'shipping', 'payment_fees']);
+  async function finance(from = '', to = '', group = 'month') {
+    const [rep, list] = await Promise.all([call('profit.report', { p_from: from || null, p_to: to || null, p_group: group }), call('expenses.list', { p_from: from || null, p_to: to || null })]);
+    const f = input({ type: 'date', value: from }), t = input({ type: 'date', value: to }), grp = select([['all', 'Whole period'], ['month', 'By month'], ['quarter', 'By quarter'], ['year', 'By year']], group);
+    const date = input({ type: 'date', required: true }), cat = select(CATS.map((c) => [c, words(c) + (ORDER_LEVEL.has(c) ? ' (already in order costs)' : '')])), amount = input({ required: true, placeholder: 'e.g. 45.00' }), cur = input({ maxlength: 3, value: 'GBP' }), sup = input({ placeholder: 'supplier (optional)' }), note = input({ placeholder: 'note (optional)' });
     const why = input({ placeholder: 'reason for voiding (5+ characters)' });
-    draw(h('h1', {}, 'Finance'), h('p', { class: 'muted' }, `Period ${rep.from} to ${rep.to}. Each currency is shown on its own; nothing is converted. Order profit counts only orders whose cost basis is complete, and is an estimate, not accounts.`),
-      h('form', { class: 'row', onsubmit: act(() => finance(f.value, t.value)) }, field('From', f), field('To', t), h('button', {}, 'Show')),
+    const q = `from=${encodeURIComponent(f.value)}&to=${encodeURIComponent(t.value)}&group=${encodeURIComponent(group)}`;
+    draw(h('h1', {}, 'Finance'), h('p', { class: 'muted' }, `Period ${rep.from} to ${rep.to}. Each currency is shown on its own and nothing is converted. Orders count in the period they were paid. Profit counts only orders whose cost basis is complete. Manufacturing, shipping and payment-fee entries are shown but not deducted again, because order costs already include them. Partner commissions come from the commission ledger. This is an estimate, not accounts.`),
+      h('form', { class: 'row', onsubmit: act(() => finance(f.value, t.value, grp.value)) }, field('From', f), field('To', t), field('Group', grp), h('button', {}, 'Show')),
+      h('p', {}, h('a', { href: `/api/v1/admin/finance.csv?kind=profit&${q}` }, 'Download profit report (CSV)'), ' · ', h('a', { href: `/api/v1/admin/finance.csv?kind=orders&${q}` }, 'Order profitability (CSV)'), ' · ', h('a', { href: `/api/v1/admin/finance.csv?kind=expenses&${q}` }, 'Expenses (CSV)')),
       section('Profit and loss', rep.currencies.length ? rep.currencies.map((c) => h('div', { class: 'card' }, h('h3', {}, c.currency),
-        table(['Measure', 'Amount'], [['Orders paid', String(c.orders)], ['Revenue', money(c.revenue_minor, c.currency, c.exponent)], ['Refunded', money(c.refunded_minor, c.currency, c.exponent)], ['Net revenue', money(c.net_revenue_minor, c.currency, c.exponent)],
-          ['Estimated order profit (before refunds)', money(c.estimated_order_profit_minor, c.currency, c.exponent)], ['Orders without a complete cost basis', String(c.orders_without_cost_basis)],
-          ['Expenses', money(c.expenses_minor, c.currency, c.exponent)], ['Estimated profit after expenses', money(c.estimated_profit_after_expenses_minor, c.currency, c.exponent)]]),
-        !c.complete && h('p', { class: 'muted' }, 'Some orders have no complete cost basis yet, so this profit figure is incomplete.'))) : empty('No paid orders or expenses in this period.')),
-      section('Record an expense', h('form', { onsubmit: act(async () => { await call('expenses.save', { p: { incurred_on: date.value, category: cat.value, currency: cur.value, amount_minor: parseMoney(amount.value, cur.value === 'JPY' ? 0 : 2), supplier: sup.value, note: note.value } }); await finance(f.value, t.value); }) },
+        table(['Period', 'Orders', 'Revenue', 'Refunded', 'Est. order profit', 'Overhead', 'Commissions', 'Profit after costs', 'Orders lacking cost basis'], c.periods.map((p) => [p.period, String(p.orders), money(p.revenue_minor, c.currency, c.exponent), money(p.refunded_minor, c.currency, c.exponent),
+          money(p.estimated_order_profit_minor, c.currency, c.exponent), money(p.overhead_expenses_minor, c.currency, c.exponent), money(p.commissions_minor, c.currency, c.exponent), money(p.estimated_profit_after_costs_minor, c.currency, c.exponent), String(p.orders_without_cost_basis)])),
+        c.periods.some((p) => !p.complete) && h('p', { class: 'muted' }, 'Some orders have no complete cost basis yet, so profit for those periods is incomplete.'))) : empty('No paid orders or expenses in this period.')),
+      section('Record an expense', h('form', { onsubmit: act(async () => { await call('expenses.save', { p: { incurred_on: date.value, category: cat.value, currency: cur.value, amount_minor: parseMoney(amount.value, cur.value === 'JPY' ? 0 : 2), supplier: sup.value, note: note.value } }); await finance(f.value, t.value, grp.value); }) },
         field('Date', date), field('Category', cat), field('Amount', amount), field('Currency', cur), field('Supplier', sup), field('Note', note), h('div', { class: 'row' }, h('button', {}, 'Save expense')))),
       section('Expenses', list.length ? [field('Reason to void', why), table(['Date', 'Category', 'Supplier', 'Amount', 'Status', ''], list.map((x) => [x.incurred_on, words(x.category), x.supplier ?? '', money(x.amount_minor, x.currency, x.exponent), tag(x.status),
-        x.status === 'recorded' && button('Void', act(async () => { try { await call('expenses.void', { p_id: x.id, p_reason: why.value }); } catch (e) { say(String(e.message).includes('recent_sign_in') ? FRESH : 'Void needs a reason of 5 or more characters.', true); return; } await finance(f.value, t.value); }))]))] : empty('No expenses recorded in this period.')));
+        x.status === 'recorded' && button('Void', act(async () => { try { await call('expenses.void', { p_id: x.id, p_reason: why.value }); } catch (e) { say(String(e.message).includes('recent_sign_in') ? FRESH : 'Void needs a reason of 5 or more characters.', true); return; } await finance(f.value, t.value, grp.value); }))]))] : empty('No expenses recorded in this period.')));
   }
 
   const CONTENT_ROLES = ['owner', 'admin'];

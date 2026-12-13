@@ -4,7 +4,7 @@ import { sessionToken, claims } from './auth.js';
 import { parseCsv, toCsv } from '../csv.js';
 import { uploadImage } from './media.js';
 import { quotationPdf } from '../quotation-pdf.js';
-import { paypalClient, toMinor } from '../paypal.js';
+import { paypalClient, toMinor, toDecimal } from '../paypal.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** @param {string} number @param {Uint8Array} bytes */
@@ -49,7 +49,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'costs.summary': ['admin_cost_map_summary', []], 'costs.confirm': ['admin_cost_map_confirm', ['p_line_key', 'p_confirmed', 'p_note']], 'costs.class': ['admin_cost_line_class_set', ['p_line_key', 'p_class']],
   'orders.margin': ['admin_order_margin', ['p_order']],
   'expenses.save': ['admin_expense_save', ['p']], 'expenses.void': ['admin_expense_void', ['p_id', 'p_reason']], 'expenses.list': ['admin_expense_list', ['p_from', 'p_to', 'p_limit', 'p_offset']],
-  'profit.report': ['admin_profit_report', ['p_from', 'p_to']],
+  'profit.report': ['admin_profit_report', ['p_from', 'p_to', 'p_group']], 'orders.profit': ['admin_orders_profit', ['p_from', 'p_to']],
   'refunds.list': ['admin_refund_list', ['p_order']], 'refunds.resolve': ['admin_refund_resolve', ['p_id', 'p_note']],
   'content.list': ['admin_content_list', ['p_locale']], 'content.save': ['admin_content_save', ['p']], 'content.publish': ['admin_content_publish', ['p_id', 'p_publish']],
   'locales.list': ['admin_locale_list', []], 'locales.set': ['admin_locale_set', ['p_code', 'p_enabled']],
@@ -104,6 +104,29 @@ export async function adminRoute(action, request, db, limit, loadImage, /** @typ
     if (!CSV_COLUMNS[kind]) throw new ApiError(400, 'bad_request');
     const rows = await db.asUser('admin_export', { p_kind: kind }, token);
     return new Response(toCsv(rows, CSV_COLUMNS[kind]), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${kind}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  }
+  if (action === 'finance.csv' && request.method === 'GET') {
+    const kind = url.searchParams.get('kind') ?? '', from = url.searchParams.get('from') || null, to = url.searchParams.get('to') || null;
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if ((from && !day.test(from)) || (to && !day.test(to))) throw new ApiError(400, 'bad_request');
+    const dec = (/** @type {any} */ n, /** @type {number} */ x) => (n === null || n === undefined ? '' : toDecimal(Math.abs(n), x).replace(/^/, n < 0 ? '-' : ''));
+    let rows = [], columns = [];
+    if (kind === 'profit') {
+      const group = url.searchParams.get('group') || 'month';
+      const r = await db.asUser('admin_profit_report', { p_from: from, p_to: to, p_group: group }, token);
+      columns = ['currency', 'period', 'orders', 'revenue', 'refunded', 'net_revenue', 'orders_with_cost_basis', 'orders_without_cost_basis', 'estimated_order_profit', 'refunds_on_assessed_orders', 'overhead_expenses', 'order_level_expenses_not_deducted', 'commissions', 'estimated_profit_after_costs', 'complete'];
+      for (const c of r.currencies) for (const p of c.periods) rows.push({ currency: c.currency, period: p.period, orders: p.orders, revenue: dec(p.revenue_minor, c.exponent), refunded: dec(p.refunded_minor, c.exponent), net_revenue: dec(p.net_revenue_minor, c.exponent),
+        orders_with_cost_basis: p.orders_with_cost_basis, orders_without_cost_basis: p.orders_without_cost_basis, estimated_order_profit: dec(p.estimated_order_profit_minor, c.exponent), refunds_on_assessed_orders: dec(p.refunds_on_assessed_orders_minor, c.exponent),
+        overhead_expenses: dec(p.overhead_expenses_minor, c.exponent), order_level_expenses_not_deducted: dec(p.order_level_expenses_not_deducted_minor, c.exponent), commissions: dec(p.commissions_minor, c.exponent), estimated_profit_after_costs: dec(p.estimated_profit_after_costs_minor, c.exponent), complete: p.complete });
+    } else if (kind === 'orders') {
+      columns = ['order', 'paid_at', 'country', 'currency', 'status', 'revenue', 'refunded', 'assessable', 'cost', 'shipping', 'payment_fee', 'profit', 'flags'];
+      rows = (await db.asUser('admin_orders_profit', { p_from: from, p_to: to }, token)).map((/** @type {any} */ o) => ({ order: o.order, paid_at: o.paid_at, country: o.country, currency: o.currency, status: o.status, revenue: dec(o.revenue_minor, o.exponent), refunded: dec(o.refunded_minor, o.exponent),
+        assessable: o.assessable, cost: dec(o.cost_minor, o.exponent), shipping: dec(o.shipping_minor, o.exponent), payment_fee: dec(o.fee_minor, o.exponent), profit: dec(o.profit_minor, o.exponent), flags: (o.flags ?? []).join(' ') }));
+    } else if (kind === 'expenses') {
+      columns = ['date', 'category', 'supplier', 'note', 'currency', 'amount', 'status'];
+      rows = (await db.asUser('admin_expense_list', { p_from: from, p_to: to, p_limit: 500, p_offset: 0 }, token)).map((/** @type {any} */ x) => ({ date: x.incurred_on, category: x.category, supplier: x.supplier, note: x.note, currency: x.currency, amount: dec(x.amount_minor, x.exponent), status: x.status }));
+    } else throw new ApiError(400, 'bad_request');
+    return new Response(toCsv(rows, columns, true), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="finance-${kind}.csv"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   }
   if (action === 'case.photo' && request.method === 'GET') {
     const id = url.searchParams.get('id') ?? '';

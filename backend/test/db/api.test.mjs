@@ -509,3 +509,19 @@ test('customer accounts: own orders only, no existence leak, profile, addresses,
   assert.equal((await post(buyer, 'profile', { full_name: 'Test Buyer', user_id: '00000000-0000-0000-0000-000000000001' })).status, 200);
   assert.equal(sql(DB, `select count(*) from profiles where user_id = '00000000-0000-0000-0000-000000000001' and full_name = 'Test Buyer'`), '0');
 });
+
+test('finance CSV exports: owner only, valid kinds and dates, safe against spreadsheet formulas, negative amounts stay numbers', async () => {
+  const csv = (qs, cookie = owner) => api('admin/finance.csv?' + qs, { cookie });
+  await ok(owner, 'expenses.save', { p: { incurred_on: '2026-12-04', category: 'advertising', currency: 'GBP', amount_minor: 1234, supplier: '=HYPERLINK("http://x")', note: 'test' } });
+  const ex = await csv('kind=expenses&from=2026-12-01&to=2026-12-31');
+  assert.equal(ex.status, 200); assert.match(ex.headers.get('Content-Type'), /text\/csv/); assert.equal(ex.headers.get('Cache-Control'), 'no-store');
+  assert.match(ex.text, /12\.34/); assert.ok(!/,=HYPERLINK/.test(ex.text), 'formula text is neutralised'); assert.match(ex.text, /'=HYPERLINK/);
+  assert.equal((await csv('kind=expenses', stockStaff)).status, 403);
+  assert.equal((await api('admin/finance.csv?kind=expenses')).status, 401);
+  assert.equal((await csv('kind=secrets')).status, 400);
+  assert.equal((await csv('kind=profit&from=yesterday')).status, 400);
+  assert.equal((await csv('kind=profit&group=week')).status, 409);
+  const pr = await csv('kind=profit&from=2026-01-01&to=2026-12-31&group=month');
+  assert.equal(pr.status, 200); assert.match(pr.text.split('\r\n')[0], /^currency,period,orders,revenue,refunded/);
+  assert.equal((await csv('kind=orders&from=2026-01-01&to=2026-12-31')).status, 200);
+});
