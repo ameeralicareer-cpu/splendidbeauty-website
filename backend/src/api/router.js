@@ -4,6 +4,7 @@ import { checkEnv } from '../env.js';
 import { dispatchOutbox } from '../notifications.js';
 import { authRoute } from './auth.js';
 import { adminRoute, SENDS } from './admin.js';
+import { accountRoute } from './account.js';
 import { publicRoute } from './public.js';
 import { tradeRoute } from './trade.js';
 import { storefrontRoute, checkoutRoute, webhookRoute } from './shop.js';
@@ -47,6 +48,7 @@ export async function handle(request, env, deps = {}) {
     }
     if (area === 'public') return await publicRoute(action, request, ctx);
     if (area === 'trade') return await tradeRoute(action, request, ctx);
+    if (area === 'account') return await accountRoute(action, request, ctx);
     if (area === 'storefront') return await storefrontRoute(action, request, db);
     if (path === 'feeds/merchant.xml') return await merchantFeed(request, db);
     if (area === 'checkout') return await checkoutRoute(action, request, ctx);

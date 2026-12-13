@@ -456,3 +456,56 @@ test('owner refunds: owner only, fresh sign-in, reason, typed order number, neve
   assert.equal(sql(DB, `select count(*) from refund_requests where order_id = '${id}' and state = 'completed'`), '2');
   assert.ok(Number(sql(DB, `select count(*) from audit_events where entity = 'refund_requests'`)) >= 6, 'every step is in the activity log');
 });
+
+test('customer accounts: own orders only, no existence leak, profile, addresses, returns, consent, isolation between customers', async () => {
+  const pw = 'customer-password-123';
+  const signUp = async (email) => { assert.equal((await api('trade/register', { body: { email, password: pw } })).status, 200); const l = await api('trade/login', { body: { email, password: pw } }); assert.equal(l.status, 200, l.text); return cookieOf(l); };
+  const buyer = await signUp('buyer@example.test'), other = await signUp('other-customer@example.test');
+  const get = (cookie, path) => api('account/' + path, { cookie });
+  const post = (cookie, path, body) => api('account/' + path, { cookie, body });
+  assert.equal((await api('account/orders')).status, 401, 'no session');
+  assert.equal((await api('account/orders', { cookie: 'x=y' })).status, 401);
+  const mine = (await get(buyer, 'orders')).json.items;
+  assert.ok(mine.length >= 1 && mine.every((o) => o.status !== 'pending_payment'), 'the buyer sees paid orders, never unpaid baskets');
+  assert.deepEqual((await get(other, 'orders')).json.items, []);
+  const number = mine.find((o) => ['paid', 'fulfilled', 'partially_refunded'].includes(o.status)).number;
+  const detail = (await get(buyer, 'order?number=' + number)).json;
+  assert.equal(detail.number, number); assert.ok(detail.items.length >= 1 && 'total_minor' in detail);
+  for (const secret of ['access_token_hash', 'request_hash', 'idempotency_key', 'provider_order_id', 'email']) assert.ok(!(secret in detail), secret + ' is not returned');
+  const leak = await get(other, 'order?number=' + number);
+  assert.equal(leak.status, 404); assert.equal(leak.json.error, 'not_found');
+  assert.equal((await get(other, 'order?number=SB-999999')).status, 404, 'same answer for an order that does not exist');
+  // Profile and consent
+  assert.equal((await post(buyer, 'profile', { full_name: 'Test Buyer', phone: '0123' })).status, 200);
+  assert.equal((await get(buyer, 'overview')).json.full_name, 'Test Buyer');
+  assert.equal((await get(buyer, 'overview')).json.marketing, false, 'marketing is off until the person turns it on');
+  assert.equal((await post(buyer, 'marketing', { marketing: 'yes' })).status, 400);
+  assert.equal((await post(buyer, 'marketing', { marketing: true })).status, 200);
+  assert.equal(sql(DB, `select marketing from contact_preferences where email = 'buyer@example.test'`), 't');
+  assert.equal((await get(other, 'overview')).json.marketing, false, 'one person cannot change another person\'s consent');
+  // Addresses
+  const addr = { label: 'Home', full_name: 'Test Buyer', line1: '1 Test Street', city: 'London', postcode: 'E1 1AA', country: 'gb', is_default: true };
+  const saved = await post(buyer, 'address.save', addr); assert.equal(saved.status, 200, saved.text);
+  assert.equal((await post(buyer, 'address.save', { ...addr, country: 'Britain' })).json.error, 'invalid_value');
+  assert.equal((await post(buyer, 'address.save', { ...addr, line1: '' })).json.error, 'invalid_value');
+  assert.equal((await post(buyer, 'address.save', { ...addr, id: 'not-a-uuid' })).status, 400);
+  assert.equal((await get(buyer, 'addresses')).json.items.length, 1);
+  assert.deepEqual((await get(other, 'addresses')).json.items, []);
+  assert.equal((await post(other, 'address.delete', { id: saved.json.id })).status, 404, 'cannot delete another customer\'s address');
+  assert.equal((await post(other, 'address.save', { ...addr, id: saved.json.id })).status, 404, 'cannot overwrite another customer\'s address');
+  assert.equal((await get(buyer, 'addresses')).json.items[0].line1, '1 Test Street');
+  for (let i = 0; i < 9; i++) await post(buyer, 'address.save', addr);
+  assert.equal((await post(buyer, 'address.save', addr)).json.error, 'too_many_addresses');
+  assert.equal((await post(buyer, 'address.delete', { id: saved.json.id })).status, 200);
+  // Returns and warranty
+  assert.equal((await post(other, 'case', { order_number: number, kind: 'return', reason: 'Not mine to return' })).status, 404);
+  assert.equal((await post(buyer, 'case', { order_number: number, kind: 'chargeback', reason: 'Invalid kind here' })).status, 409);
+  const opened = await post(buyer, 'case', { order_number: number, kind: 'warranty', reason: 'The pivot screw is loose' });
+  assert.equal(opened.status, 200, opened.text);
+  assert.equal((await get(buyer, 'cases')).json.items.length >= 1, true); assert.deepEqual((await get(other, 'cases')).json.items, []);
+  // Cross-site writes are refused
+  assert.equal((await api('account/profile', { cookie: buyer, body: { full_name: 'X' }, origin: 'https://evil.example' })).status, 403);
+  // Unknown extra fields do not reach the database
+  assert.equal((await post(buyer, 'profile', { full_name: 'Test Buyer', user_id: '00000000-0000-0000-0000-000000000001' })).status, 200);
+  assert.equal(sql(DB, `select count(*) from profiles where user_id = '00000000-0000-0000-0000-000000000001' and full_name = 'Test Buyer'`), '0');
+});

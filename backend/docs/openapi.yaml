@@ -8,6 +8,7 @@ servers:
 components:
   securitySchemes:
     staffSession: { type: apiKey, in: cookie, name: __Host-sb_access, description: HttpOnly cookie; staff need a completed second factor (aal2). }
+    customerSession: { type: apiKey, in: cookie, name: __Host-sb_trade, description: HttpOnly cookie set by /trade/login (confirmed email, no staff role needed). }
 paths:
   /public/back-in-stock:
     post:
@@ -1334,6 +1335,106 @@ paths:
       tags: [admin]
       security: [{ staffSession: [] }]
       description: Owner only. PayPal refund (sandbox unless production). Body p_order, p_amount_minor (optional, whole remaining balance if omitted), p_reason (10+ chars), p_confirm (the order number). Needs a second-factor sign-in within 15 minutes. The amount is reserved first so it cannot be refunded twice; PayPal-Request-Id is the idempotency key.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/overview:
+    get:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/orders:
+    get:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/order:
+    get:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/cases:
+    get:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/addresses:
+    get:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/profile:
+    post:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/marketing:
+    post:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/address.save:
+    post:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/address.delete:
+    post:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /account/case:
+    post:
+      tags: [account]
+      security: [{ customerSession: [] }]
+      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.
       responses:
         '200': { description: OK }
         '400': { description: bad_request }

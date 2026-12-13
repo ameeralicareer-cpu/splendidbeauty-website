@@ -15,6 +15,7 @@ const out = [
   'components:',
   '  securitySchemes:',
   '    staffSession: { type: apiKey, in: cookie, name: __Host-sb_access, description: HttpOnly cookie; staff need a completed second factor (aal2). }',
+  '    customerSession: { type: apiKey, in: cookie, name: __Host-sb_trade, description: HttpOnly cookie set by /trade/login (confirmed email, no staff role needed). }',
   'paths:',
 ];
 const op = (path, method, tag, extra = []) => out.push(`  ${path}:`, `    ${method}:`, `      tags: [${tag}]`, ...extra, '      responses:', "        '200': { description: OK }", "        '400': { description: bad_request }", "        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }", "        '429': { description: rate limited }");
@@ -22,6 +23,8 @@ for (const a of publicActions) op(`/public/${a}`, 'post', 'public', ['      secu
 for (const a of storefront) op(`/storefront/${a}`, 'get', 'storefront', ['      security: []']);
 for (const a of Object.keys(ACTIONS).sort()) op(`/admin/${a}`, 'post', 'admin', ['      security: [{ staffSession: [] }]', `      description: Database function ${ACTIONS[a][0]}; role checks are enforced in the database.${SENSITIVE.has(a) ? ' Sensitive: needs a second-factor sign-in within the last 15 minutes.' : ''}`]);
 op('/admin/orders.refund', 'post', 'admin', ['      security: [{ staffSession: [] }]', '      description: Owner only. PayPal refund (sandbox unless production). Body p_order, p_amount_minor (optional, whole remaining balance if omitted), p_reason (10+ chars), p_confirm (the order number). Needs a second-factor sign-in within 15 minutes. The amount is reserved first so it cannot be refunded twice; PayPal-Request-Id is the idempotency key.']);
+for (const [a, m] of [['overview', 'get'], ['orders', 'get'], ['order', 'get'], ['cases', 'get'], ['addresses', 'get'], ['profile', 'post'], ['marketing', 'post'], ['address.save', 'post'], ['address.delete', 'post'], ['case', 'post']])
+  op(`/account/${a}`, m, 'account', ['      security: [{ customerSession: [] }]', '      description: Signed-in customer (same sign-in as /trade). Identity comes from the session; a customer can only ever see or change their own records. Unknown or other-customer records answer 404.']);
 const text = out.join('\n') + '\n';
 if (process.argv.includes('--check')) { if (readFileSync('docs/openapi.yaml', 'utf8') !== text) { console.error('docs/openapi.yaml is stale: run node tools/openapi.mjs'); process.exit(1); } console.log('openapi up to date'); }
 else { writeFileSync('docs/openapi.yaml', text); console.log('wrote docs/openapi.yaml', text.split('\n').length, 'lines'); }
