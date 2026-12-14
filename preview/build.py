@@ -37,10 +37,12 @@ def live_sections(path, drop_cta=True):
     return lead, secs, dropped
 
 DROPPED = {}
+REVIEW = {'about', 'shipping', 'returns', 'faq', 'wholesale'}
+REVIEW_NOTE = '<p class="pg-review" role="note"><strong>Draft wording for owner review.</strong> This page reuses the current website text while delivery, returns, warranty and trade terms are being finalised. It is not final policy.</p>'
 def prose(slug, src, title, lead_default, eyebrow, aside='', data=None):
     lead, secs, dropped = live_sections(src)
     DROPPED[slug] = dropped
-    body = '<div class="pg-prose">' + ''.join(f'<section class="pg-sec">{s}</section>' for s in secs) + '</div>'
+    body = (REVIEW_NOTE if slug in REVIEW else '') + '<div class="pg-prose">' + ''.join(f'<section class="pg-sec">{s}</section>' for s in secs) + '</div>'
     if aside: body += aside
     page(slug, title, lead or lead_default, body, eyebrow=eyebrow, data=data)
 
