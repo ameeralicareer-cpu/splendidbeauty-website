@@ -88,3 +88,10 @@ main p a,main li a,main td a,main dd a{text-decoration:underline;text-underline-
 .btn:disabled,.btn[disabled]{background:transparent;color:var(--muted);border:1px solid #ffffff30;opacity:.8;cursor:not-allowed}
 #country select{background:#111114;color:var(--ivory);border:1px solid #ffffff35;padding:10px 12px;min-height:44px;font:inherit;border-radius:0}
 @media(max-width:900px){.btn,.menu-toggle,.nav-panel a,.nav-group summary{min-height:44px;display:inline-flex;align-items:center}.nav-panel a{display:flex}.footgrid a{display:block;min-height:44px;padding:10px 0}}
+
+/* Layout stability and 44px touch targets (lab-tested). */
+main.pg{min-height:calc(100vh - 120px)}
+.nav-search,.brand-logo{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+.product-grid h3 a{display:block;padding:12px 0;min-height:44px;box-sizing:border-box}
+.pg-check{min-height:44px;align-items:center!important}.pg-check input{width:24px;height:24px;flex:none;margin:0}
+.catalog-controls select,.pg select{min-height:44px}
