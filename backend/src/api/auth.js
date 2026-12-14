@@ -3,6 +3,19 @@ import { ApiError, json, readJson, cookie, requireSameOrigin } from '../http.js'
 
 export const SESSION = '__Host-sb_admin';
 const setCookie = (/** @type {string} */ v, /** @type {number} */ age) => `${SESSION}=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+/** The short-lived access token expires within the hour. A second HttpOnly cookie holds the refresh token so a working session
+ *  continues quietly. It dies after 2 hours without use and 8 hours after sign-in, and never raises the two-step level:
+ *  the new token carries whatever level the session already had, and sensitive actions still need a fresh two-step code. */
+export const REFRESH = '__Host-sb_admin_rt';
+const IDLE = 2 * 3600, ABSOLUTE = 8 * 3600;
+const refreshCookie = (/** @type {string} */ v, /** @type {number} */ age) => `${REFRESH}=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
+const withCookies = (/** @type {Response} */ res, /** @type {string[]} */ cookies) => { for (const c of cookies) res.headers.append('Set-Cookie', c); return res; };
+/** Refresh cookie value: "<sign-in deadline, seconds>.<refresh token>". @param {string} token @param {number} deadline */
+const packRefresh = (token, deadline) => `${deadline}.${token}`;
+const sessionCookies = (/** @type {any} */ data, /** @type {number} */ deadline) => {
+  const left = Math.min(IDLE, deadline - Math.floor(Date.now() / 1000));
+  return [setCookie(data.access_token, Math.min(data.expires_in ?? 600, 3600)), ...(data.refresh_token && left > 0 ? [refreshCookie(packRefresh(data.refresh_token, deadline), left)] : [])];
+};
 
 /** Reads claims for routing only. The database verifies the signature on every call. @param {string} token */
 export function claims(token) {
@@ -21,6 +34,8 @@ export function notExpired(t) {
   if (Number.isFinite(exp) && exp > 0 && exp < Date.now() / 1000) throw new ApiError(401, 'sign_in_required');
   return t;
 }
+/** The sign-in deadline already stored in the refresh cookie, so two-step verification does not extend it. @param {Request} request */
+const packedDeadline = (request) => { const v = cookie(request, REFRESH) ?? ''; const d = Number(v.slice(0, v.indexOf('.'))); return Number.isFinite(d) && d > Date.now() / 1000 ? d : 0; };
 const verified = (/** @type {any} */ user) => (user?.factors ?? []).filter((/** @type {any} */ f) => f.factor_type === 'totp' && f.status === 'verified');
 
 /** @param {string} action @param {Request} request @param {any} db @param {(name: string, subject?: string) => Promise<void>} limit @param {(body: any) => Promise<void>} [bot] */
@@ -44,12 +59,26 @@ export async function authRoute(action, request, db, limit, bot = async (/** @ty
     const me = await db.asUser('admin_me', {}, token);
     if (!me?.roles?.some((/** @type {string} */ x) => ['owner', 'admin', 'staff_catalogue', 'staff_orders'].includes(x))) throw new ApiError(403, 'not_a_staff_account');
     const factor = verified(r.data.user)[0];
-    return json({ next: factor ? 'verify' : 'enroll', factor_id: factor?.id ?? null }, 200, { 'Set-Cookie': setCookie(token, Math.min(r.data.expires_in ?? 600, 3600)) });
+    return withCookies(json({ next: factor ? 'verify' : 'enroll', factor_id: factor?.id ?? null }), sessionCookies(r.data, Math.floor(Date.now() / 1000) + ABSOLUTE));
   }
   if (action === 'logout') {
     const token = cookie(request, SESSION);
     if (token) await db.auth('logout?scope=local', { token }).catch(() => {});
-    return json({ ok: true }, 200, { 'Set-Cookie': setCookie('', 0) });
+    return withCookies(json({ ok: true }), [setCookie('', 0), refreshCookie('', 0)]);
+  }
+  if (action === 'refresh') {
+    await limit('refresh');
+    const packed = cookie(request, REFRESH) ?? '', dot = packed.indexOf('.');
+    const deadline = Number(packed.slice(0, dot)), old = packed.slice(dot + 1);
+    const gone = () => withCookies(json({ error: 'sign_in_required' }, 401), [setCookie('', 0), refreshCookie('', 0)]);
+    if (dot < 1 || !/^[A-Za-z0-9_-]{6,200}$/.test(old) || !Number.isFinite(deadline) || deadline <= Date.now() / 1000) return gone();
+    const r = await db.auth('token?grant_type=refresh_token', { body: { refresh_token: old } });
+    if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
+    if (!r.ok || !r.data?.access_token) return gone();
+    // Staff status is checked again, so removing someone's role ends their session at the next refresh.
+    const me = await db.asUser('admin_me', {}, r.data.access_token);
+    if (!me?.roles?.some((/** @type {string} */ x) => ['owner', 'admin', 'staff_catalogue', 'staff_orders'].includes(x))) return gone();
+    return withCookies(json({ ok: true, aal: claims(r.data.access_token).aal ?? 'aal1' }), sessionCookies(r.data, deadline));
   }
   const token = sessionToken(request);
   if (action === 'mfa/enroll') {
@@ -72,7 +101,8 @@ export async function authRoute(action, request, db, limit, bot = async (/** @ty
     const v = await db.auth(`factors/${factor}/verify`, { token, body: { challenge_id: c.data.id, code } });
     if (v.status === 429) throw new ApiError(429, 'too_many_attempts');
     if (!v.ok || claims(v.data?.access_token ?? '').aal !== 'aal2') throw new ApiError(401, 'bad_code');
-    return json({ ok: true }, 200, { 'Set-Cookie': setCookie(v.data.access_token, Math.min(v.data.expires_in ?? 600, 3600)) });
+    const started = Number(packedDeadline(request)) || Math.floor(Date.now() / 1000) + ABSOLUTE;
+    return withCookies(json({ ok: true }), sessionCookies(v.data, started));
   }
   throw new ApiError(404, 'not_found');
 }

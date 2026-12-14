@@ -35,10 +35,14 @@ const WORDS = { category_too_deep: 'Categories can only go two levels deep. Choo
 
 /** A plain-English sentence for any error code, so a raw code never reaches the screen. */
 const plain = (code) => WORDS[code] ?? (typeof code === 'string' && /^[a-z0-9]+(_[a-z0-9]+)*$/.test(code) ? code.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) + '.' : (code ?? 'Request failed'));
-async function request(path, body) {
+let refreshing = null;
+/** Swaps the refresh cookie for a new access token (once at a time). Never raises the two-step level. */
+const refreshSession = () => (refreshing ??= fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.ok, () => false).finally(() => { refreshing = null; }));
+async function request(path, body, retried = false) {
   const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 401 && !retried && !/^auth\/(login|logout|refresh|mfa)/.test(path) && await refreshSession()) return request(path, body, true);
     if (res.status === 401 && me) { me = null; showLogin(); }
     throw new Error(plain(data.error));
   }

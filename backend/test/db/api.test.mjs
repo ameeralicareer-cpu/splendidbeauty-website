@@ -576,3 +576,31 @@ test('security: uploads are judged by their bytes, need a real product, and are 
   assert.equal(refused, 61, 'the 61st upload in ten minutes is refused');
   sql(DB, 'delete from app.rate_limits');
 });
+
+test('admin session continues quietly with a refresh cookie, and stays bounded', async () => {
+  const login = await api('auth/login', { body: { email: 'owner@example.test', password: PASSWORD } });
+  const cookies = login.headers.getSetCookie().map((c) => c.split(';')[0]);
+  const refresh = cookies.find((c) => c.startsWith('__Host-sb_admin_rt='));
+  assert.ok(refresh, 'a refresh cookie is issued at sign-in');
+  for (const c of login.headers.getSetCookie()) assert.match(c, /HttpOnly; Secure; SameSite=Strict/);
+  const idle = Number(/Max-Age=(\d+)/.exec(login.headers.getSetCookie().find((c) => c.startsWith('__Host-sb_admin_rt=')))[1]);
+  assert.ok(idle <= 7200, 'idle limit is two hours at most');
+  // Only the refresh cookie remains (the access cookie has expired): a new access token is issued.
+  const again = await api('auth/refresh', { body: {}, cookie: refresh });
+  assert.equal(again.status, 200, again.text);
+  assert.ok(again.headers.getSetCookie().some((c) => c.startsWith('__Host-sb_admin=') && /Max-Age=\d+/.test(c)));
+  assert.equal(again.json.aal, 'aal1', 'refresh never raises the two-step level');
+  const next = again.headers.getSetCookie().find((c) => c.startsWith('__Host-sb_admin_rt=')).split(';')[0];
+  assert.notEqual(next, refresh, 'the refresh token rotates');
+  assert.equal((await api('auth/refresh', { body: {}, cookie: refresh })).status, 401, 'an old refresh token is refused');
+  // A refreshed sign-in without the second step is still not an admin session.
+  const me = await api('auth/me', { cookie: again.headers.getSetCookie()[0].split(';')[0] });
+  assert.ok(!me.json?.mfa, 'no two-step level, so no admin access');
+  // Refusals: no cookie, wrong origin, past the eight-hour limit, forged token.
+  assert.equal((await api('auth/refresh', { body: {} })).status, 401);
+  assert.equal((await api('auth/refresh', { body: {}, cookie: next, origin: 'https://evil.example' })).status, 403);
+  const stale = '__Host-sb_admin_rt=' + (Math.floor(Date.now() / 1000) - 5) + '.' + next.split('.').slice(1).join('.');
+  assert.equal((await api('auth/refresh', { body: {}, cookie: stale })).status, 401, 'past the absolute limit');
+  assert.equal((await api('auth/refresh', { body: {}, cookie: '__Host-sb_admin_rt=9999999999.bad token!' })).status, 401);
+  assert.match((await api('auth/logout', { body: {}, cookie: next })).headers.getSetCookie().join(' '), /__Host-sb_admin_rt=; .*Max-Age=0/);
+});
