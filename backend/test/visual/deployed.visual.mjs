@@ -23,7 +23,7 @@ for (const [size, [w, h]] of Object.entries(SIZES)) {
     pg.on('pageerror', (e) => errs.push('pageerror ' + String(e).slice(0, 160)));
     pg.on('requestfailed', (r) => bad.push(r.url().slice(0, 120)));
     pg.on('response', (r) => { if (r.status() >= 400 && !/favicon/.test(r.url())) bad.push(r.status() + ' ' + r.url().slice(0, 120)); });
-    let res; try { res = await pg.goto(BASE + path, { waitUntil: 'networkidle', timeout: 45000 }); } catch (e) { note(size, path, 'load failed ' + String(e).slice(0, 80)); await pg.close(); continue; }
+    let res; try { res = await pg.goto(BASE + path, { waitUntil: 'load', timeout: 45000 }); await pg.waitForTimeout(2500); } catch (e) { note(size, path, 'load failed ' + String(e).slice(0, 80)); await pg.close(); continue; }
     report.pages++;
     if (res.status() !== 200) note(size, path, 'status ' + res.status());
     await pg.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); await new Promise((r) => setTimeout(r, 500)); });

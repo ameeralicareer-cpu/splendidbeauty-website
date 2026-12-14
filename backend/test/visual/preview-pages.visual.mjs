@@ -50,7 +50,7 @@ const srv = http.createServer(async (q, s) => {
 await new Promise((r) => srv.once('listening', r)); const base = 'http://localhost:' + srv.address().port;
 const out = process.env.OUT ?? '/tmp/sb-pages'; mkdirSync(out, { recursive: true });
 const browser = await chromium.launch(); const sizes = { desktop: [1440, 900], tablet: [834, 1112], mobile: [390, 844] };
-const pagesToCheck = ['shop', 'category', 'collection', 'category?c=hair-cutting-scissors', 'collection?c=nothing', 'product?code=SB-SC-031', 'account', 'contact', 'distributors', 'custom-branding', 'steel-quality', 'demonstrations', 'support', 'trade', 'academy', 'students', 'private-label', 'craftsmanship', 'ambassador', 'about', 'faq', 'shipping', 'returns', 'wholesale', 'guides', 'guide-scissor-care'];
+const pagesToCheck = ['shop', 'category', 'collection', 'category?c=hair-cutting-scissors', 'collection?c=nothing', 'product?code=SB-SC-031', 'account', 'contact', 'policy-delivery', 'policy-returns', 'policy-warranty', 'policy-privacy', 'policy-terms', 'distributors', 'custom-branding', 'steel-quality', 'demonstrations', 'support', 'trade', 'academy', 'students', 'private-label', 'craftsmanship', 'ambassador', 'about', 'faq', 'shipping', 'returns', 'wholesale', 'guides', 'guide-scissor-care'];
 let failures = 0; const bad = (m) => { failures++; console.log('FAIL', m); };
 for (const [name, [w, h]] of Object.entries(sizes)) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
