@@ -6,7 +6,6 @@
   'use strict';
   var BAG = 'sb_stage_bag', COUNTRY = 'sb_stage_country', ATTEMPT = 'sb_stage_attempt', ORDER = 'sb_stage_order';
   // A partner's referral link (?ref=CODE). It records who referred a sale and never changes a price.
-  var REF = 'sb_stage_ref', ref = (new URLSearchParams(location.search).get('ref') || '').toUpperCase();
   var NAMES = { GB: 'United Kingdom', US: 'United States', DE: 'Germany', FR: 'France', IT: 'Italy', CA: 'Canada', AU: 'Australia' };
   var STATUS = { in_stock: 'In stock', preorder: 'Pre-order (about 20 working days)', out_of_stock: 'Out of stock', unconfirmed: 'Stock being confirmed: not available to order yet', enquire: 'Price on enquiry' };
   var ERRORS = {
@@ -20,8 +19,8 @@
   var mem = {};
   function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return k in mem ? mem[k] : d; } }
   function save(k, v) { mem[k] = v; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  if (/^[A-Z0-9]{3,20}$/.test(ref)) save(REF, { code: ref, at: Date.now() });
-  function referral() { var r = load(REF, null); return r && Date.now() - r.at < 30 * 86400000 ? r.code : ''; }
+  // The referral link is remembered by store/attr.js, and only after the visitor accepts. Nothing is stored before that.
+  function referral() { return window.SBAttr ? window.SBAttr.referral() : ''; }
   function readBag() { var b = load(BAG, []); return Array.isArray(b) ? b : []; }
   function qty(n) { return Math.max(1, Math.min(10, Math.floor(+n) || 1)); }
   function add(item) {
@@ -220,6 +219,7 @@
       country: country, email: val('sbsEmail'), full_name: val('sbsName'), discount_code: val('sbsCode'), return_path: '/cart',
       shipping: { line1: val('sbsLine1'), line2: val('sbsLine2'), city: val('sbsCity'), region: val('sbsRegion'), postcode: val('sbsPost') },
       referral_code: referral(),
+      attribution: window.SBAttr ? window.SBAttr.get() : undefined,
       items: readBag().map(function (i) { return { sku: i.sku, quantity: i.qty }; })
     };
     // The same request keeps the same key, so a double click or retry cannot create two orders.

@@ -99,4 +99,4 @@ if('IntersectionObserver' in window){const observer=new IntersectionObserver(ent
 document.addEventListener('pointerdown',attempt,{passive:true});document.addEventListener('keydown',attempt);
 if(v.dataset.approvedVideo){const original=v.getAttribute('src');v.addEventListener('error',()=>{if(!fallback){fallback=true;started=false;v.src=original;v.load();attempt()}});v.src=v.dataset.approvedVideo;v.load()}
 if(reduced)v.pause();else attempt();
-});</script><script src="/store/catalogue-adapter.js" defer></script><script src="/store/store.js" defer></script></body></html>
+});</script><script src="/store/attr.js" defer></script><script src="/store/catalogue-adapter.js" defer></script><script src="/store/store.js" defer></script></body></html>

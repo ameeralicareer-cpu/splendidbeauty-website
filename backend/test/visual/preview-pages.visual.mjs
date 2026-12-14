@@ -12,14 +12,17 @@ const root = new URL('../../../', import.meta.url).pathname, fx = JSON.parse(rea
 const T = { '.webp': 'image/webp', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const slugOf = (n) => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const items = fx.search.items.map((i) => ({ ...i, category: { ...i.category, slug: slugOf(i.category.name) } }));
-const calls = [];
+const calls = []; let savedCart = null;
 const srv = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   if (p.startsWith('/api/v1/')) {
     const a = p.slice(8); calls.push(a + u.search); const send = (code, o) => { s.writeHead(code, { 'content-type': 'application/json' }); s.end(JSON.stringify(o)); };
     if (a === 'storefront/search') { let r = items; const k = u.searchParams.get('kind'), cat = u.searchParams.get('category'), t = (u.searchParams.get('q') || '').toLowerCase(); if (cat) r = r.filter((i) => i.category.slug === cat); if (k) r = r.filter((i) => i.kind === k); if (t) r = r.filter((i) => (i.title + i.code).toLowerCase().includes(t)); return send(200, { ...fx.search, items: r, total: r.length }); }
     if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); const cats = {}; items.forEach((i) => { cats[i.category.slug] = cats[i.category.slug] || { kind: i.kind, name: i.category.name, slug: i.category.slug, parent: null, products: 0 }; cats[i.category.slug].products++; }); return send(200, { categories: Object.values(cats), collections: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
-    if (a === 'storefront/catalogue') return send(200, fx.catalogue);
+    if (a === 'storefront/catalogue') return send(200, { ...fx.catalogue, products: fx.catalogue.products.map((pr) => ({ ...pr, variants: pr.variants.map((v) => (v.sku === 'SB-SC-001-J2' ? { ...v, price: { amount_minor: 12000, currency: 'GBP', exponent: 2 }, availability: 'in_stock' } : v)) })) });
+    if (a === 'cart/save') { let b = ''; for await (const c of q) b += c; const j = JSON.parse(b); savedCart = { country: j.country, items: j.items }; return send(200, { recovery_token: '11111111-2222-3333-4444-555555555555', expires_in_days: 30, reminders_requested: false }); }
+    if (a === 'cart/recover') { if (!savedCart) return send(404, { error: 'not_found' }); return send(200, savedCart); }
+    if (a === 'cart/delete') { savedCart = null; return send(200, { deleted: true }); }
     if (a === 'storefront/product') { const i = items.find((x) => x.code === u.searchParams.get('code')); if (!i) return send(404, { error: 'not_found' }); const base = i.image.replace('-1.jpg', ''); return send(200, { ...i, specs: { Size: '6" to 7"', Finish: 'Silver', Packing: 'Leather pouch included' }, gallery: [1, 2, 3, 4].map((n) => ({ path: `${base}-${n}.jpg`, alt: `${i.title}, image ${n}` })), variants: fx.catalogue.products.find((x) => x.code === i.code).variants, specs_verified: false, description: null }); }
     if (a === 'storefront/compare') { const cs = (u.searchParams.get('code') || '').split(',').reverse(); return send(200, { products: cs.map((c) => ({ code: c, title: 'T ' + c })), rows: [{ label: 'Category', values: cs.map((c) => 'Cat ' + c) }, { label: 'Availability', values: cs.map(() => 'enquire') }] }); }
     if (a.startsWith('account/') || a === 'trade/refresh') return send(401, { error: 'sign_in_required' });
@@ -61,6 +64,27 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     const rel = await pg.locator('.related .tiles a').count(); assert.ok(rel > 0 && rel <= 4, 'related products shown: ' + rel);
     assert.equal(await pg.locator('.related a[href*="SB-SC-031"]').count(), 0, 'product is not related to itself');
     await pg.close();
+  }
+  { // bag, saved bag, recovery, consent-aware attribution
+    const bp = await ctx.newPage(); await bp.goto(base + '/preview/bag?utm_source=test&utm_campaign=zz', { waitUntil: 'networkidle' });
+    assert.ok((await bp.locator('.pg-state').innerText()).includes('empty'), 'empty bag message');
+    assert.equal(await bp.evaluate(() => localStorage.getItem('sb_stage_attr')), null, 'nothing is stored before consent');
+    await bp.locator('#sbAttr .n').click(); assert.equal(await bp.evaluate(() => JSON.stringify([localStorage.getItem('sb_stage_attr'), localStorage.getItem('sb_cookie_consent'), window.SBAttr.get() ?? null])), '[null,"denied",null]', 'declining stores nothing');
+    await bp.evaluate(() => { localStorage.setItem('sb_stage_bag', JSON.stringify([{ sku: 'SB-SC-001-J2', code: 'SB-SC-001', title: 'Amethyst', label: 'J2', qty: 2 }, { sku: 'SB-SC-001-440C', code: 'SB-SC-001', title: 'Amethyst', label: '440C', qty: 1 }])); }); await bp.reload({ waitUntil: 'networkidle' });
+    assert.match(await bp.locator('.bag-total').innerText(), /Subtotal shown when every item has a price/, 'unpriced line blocks the subtotal');
+    assert.ok(await bp.locator('a:has-text("Continue to secure checkout")').count() === 0, 'checkout disabled while a line cannot be ordered');
+    await bp.locator('button:has-text("Remove")').nth(1).click(); await bp.waitForTimeout(400);
+    assert.match(await bp.locator('.bag-total').innerText(), /£240\.00/, 'server price x quantity: 2 x 120.00'); assert.ok(await bp.locator('a:has-text("Continue to secure checkout")').count() === 1, 'checkout link when all lines can be ordered');
+    await bp.locator('button:has-text("Save my bag")').click(); await bp.waitForSelector('.pg-note-box input'); assert.match(await bp.inputValue('.pg-note-box input'), /\/preview\/bag\?recover=11111111-2222-3333-4444-555555555555$/, 'recovery link shown');
+    assert.equal(JSON.stringify(savedCart.items), '[{"sku":"SB-SC-001-J2","quantity":2}]', 'only sku and quantity are sent, no prices');
+    await bp.evaluate(() => { localStorage.setItem('sb_stage_bag', '[]'); localStorage.removeItem('sb_stage_saved'); });
+    await bp.goto(base + '/preview/bag?recover=11111111-2222-3333-4444-555555555555', { waitUntil: 'networkidle' }); await bp.waitForSelector('.tbl.bag'); assert.match(await bp.locator('.bag-total').innerText(), /£240\.00/, 'recovered bag priced by the server');
+    await bp.locator('button:has-text("Delete saved bag")').click(); await bp.waitForTimeout(400); assert.equal(savedCart, null, 'saved bag deleted on the server');
+    // accepted consent keeps first touch only, and sends it
+    await bp.evaluate(() => localStorage.clear()); const ap = await ctx.newPage(); await ap.goto(base + '/preview/shop?utm_source=newsletter&utm_campaign=ZZ-test&ref=zzacademy', { waitUntil: 'networkidle' }); await ap.locator('#sbAttr .y').click();
+    assert.equal(await ap.evaluate(() => JSON.stringify(window.SBAttr.get())), '{"source":"newsletter","campaign":"ZZ-test","landing_path":"/preview/shop"}', 'first-touch campaign kept after consent'); assert.equal(await ap.evaluate(() => window.SBAttr.referral()), 'ZZACADEMY', 'referral kept after consent');
+    await ap.goto(base + '/preview/shop?utm_source=other', { waitUntil: 'networkidle' }); assert.equal(await ap.evaluate(() => window.SBAttr.get().source), 'newsletter', 'later visits do not overwrite first touch');
+    await bp.close(); await ap.close();
   }
   if (name !== 'tablet') {
     const page = await ctx.newPage(); await page.goto(base + '/preview/shop', { waitUntil: 'networkidle' });

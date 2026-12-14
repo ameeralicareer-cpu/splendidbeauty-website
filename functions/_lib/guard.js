@@ -52,4 +52,4 @@ export const usesStagingStore = (pathname) => /^\/(products\/[a-z0-9-]+|cart)(\.
 /** @param {string} html */
 export const withStagingStore = (html) => html
   .replace(/<script src="\/(cart|paypal-checkout|meta-pixel|cookie-consent)\.js[^"]*"[^>]*><\/script>/g, '')
-  .replace('</head>', '<script src="/store/store.js" defer></script></head>');
+  .replace('</head>', '<script src="/store/attr.js" defer></script><script src="/store/store.js" defer></script></head>');

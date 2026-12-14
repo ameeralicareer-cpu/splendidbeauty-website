@@ -248,5 +248,50 @@ async function cases(pane) { const d = await api('account/cases'); const box = h
 async function prefs(pane) { const d = await api('account/overview'); const box = h('p', { class: 'pg-msg', hidden: true, role: 'status' }); const name = input({ value: d.full_name || '' }), phone = input({ value: d.phone || '' }), mk = input({ type: 'checkbox' }); mk.checked = !!d.marketing;
   pane.replaceChildren(h('h2', {}, 'Preferences'), h('form', { class: 'pg-form', onsubmit: async (e) => { e.preventDefault(); try { await api('account/profile', { full_name: name.value, phone: phone.value }); await api('account/marketing', { marketing: mk.checked }); say(box, 'Saved.', false); } catch (er) { say(box, er.message, true); } } }, field('Full name', name), field('Phone', phone), h('label', { class: 'pg-check' }, mk, 'Send me product news and offers by email'), h('p', { class: 'hint' }, 'This is off unless you switch it on.'), h('button', { class: 'btn', type: 'submit' }, 'Save'), box)); }
 
-const PAGES = { shop, product, enquire, service, account };
+
+/* ---------- bag: server prices, saved bags, recovery ---------- */
+const BAGKEY = 'sb_stage_bag';
+const codeOfSku = (sku) => String(sku).replace(/-[^-]+$/, '');
+async function bag() {
+  const root = $('#bag'), msg = $('#bagMsg');
+  crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], ['Bag']]);
+  const rec = new URLSearchParams(location.search).get('recover');
+  let saved = store.get('sb_stage_saved', null); // { token } of the bag this browser saved
+  if (rec && /^[0-9a-f-]{36}$/i.test(rec)) {
+    try {
+      const c = await api('cart/recover', { token: rec });
+      const items = (c.items || []).map((i) => ({ sku: i.sku, code: codeOfSku(i.sku), qty: Math.max(1, Math.min(10, +i.quantity || 1)) }));
+      if (items.length) { store.set(BAGKEY, items); if (c.country && /^[A-Z]{2}$/.test(c.country)) store.set('sb_stage_country', c.country); saved = { token: rec }; store.set('sb_stage_saved', saved); say(msg, 'Your saved bag has been restored.', false); }
+    } catch { say(msg, 'That saved bag link is not valid or has expired.', true); }
+    history.replaceState(null, '', location.pathname);
+  }
+  const draw = async () => {
+    const items = store.get(BAGKEY, []).filter((x) => x && x.sku);
+    if (!items.length) { root.replaceChildren(h('div', { class: 'pg-state' }, h('h2', {}, 'Your bag is empty.'), h('p', {}, 'Instruments with a confirmed price can be added from their page.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Browse instruments'))); return; }
+    let cat; try { cat = await api(`storefront/catalogue?country=${country()}&code=${encodeURIComponent([...new Set(items.map((i) => i.code || codeOfSku(i.sku)))].join(','))}`); } catch { root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Your bag is temporarily unavailable.'), h('p', {}, 'Your items are kept on this device.'))); return; }
+    const find = (sku) => { for (const p of cat.products || []) for (const v of p.variants || []) if (v.sku === sku) return { p, v }; return null; };
+    let total = 0, cur = null, ok = true;
+    const rows = items.map((it, i) => {
+      const f = find(it.sku), line = f && f.v.price && (f.v.availability === 'in_stock' || f.v.availability === 'preorder');
+      if (!line) ok = false; else { total += f.v.price.amount_minor * it.qty; cur = f.v.price; }
+      const q = h('select', { 'aria-label': `Quantity for ${f ? f.p.title : it.sku}` }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => h('option', { value: n }, n)));
+      q.value = it.qty; q.addEventListener('change', () => { const b = store.get(BAGKEY, []); b[i].qty = +q.value; store.set(BAGKEY, b); draw(); });
+      return h('tr', {}, h('td', {}, h('strong', {}, f ? f.p.title : it.title || it.sku), h('br'), h('small', {}, f ? f.v.option_label : it.label || ''), !line ? h('p', { class: 'pg-msg err', role: 'status' }, 'This item cannot be ordered online at the moment. Remove it to continue.') : null), h('td', {}, q),
+        h('td', { class: 'num' }, line ? money(f.v.price.amount_minor * it.qty, f.v.price.currency, f.v.price.exponent) : '—'),
+        h('td', {}, h('button', { class: 'btn ghost mini', type: 'button', 'aria-label': `Remove ${f ? f.p.title : it.sku}`, onclick: () => { const b = store.get(BAGKEY, []); b.splice(i, 1); store.set(BAGKEY, b); draw(); } }, 'Remove')));
+    });
+    const saveBtn = h('button', { class: 'btn ghost', type: 'button' }, saved ? 'Update my saved bag' : 'Save my bag');
+    const out = h('div', { class: 'pg-note-box' });
+    const showLink = (token) => { const url = `${location.origin}/preview/bag?recover=${token}`; out.replaceChildren(h('p', {}, 'Your bag is saved for 30 days. Anyone with this link can open it, so keep it private. We will not email you about it.'), h('input', { readonly: true, value: url, 'aria-label': 'Link to your saved bag', onfocus: (e) => e.target.select() }), h('button', { class: 'btn ghost mini', type: 'button', onclick: async () => { try { await api('cart/delete', { token }); } catch { /* already gone */ } store.set('sb_stage_saved', null); saved = null; draw(); say(msg, 'Your saved bag has been deleted.', false); } }, 'Delete saved bag')); };
+    saveBtn.addEventListener('click', async () => { saveBtn.disabled = true; try { const r = await api('cart/save', { token: saved && saved.token, country: country(), items: items.map((i) => ({ sku: i.sku, quantity: i.qty })) }); saved = { token: r.recovery_token }; store.set('sb_stage_saved', saved); saveBtn.textContent = 'Update my saved bag'; showLink(r.recovery_token); say(msg, '', false); } catch (e) { say(msg, e.code === 'bad_request' || e.code === 'bad_items' ? 'This bag cannot be saved right now.' : e.message, true); } saveBtn.disabled = false; });
+    if (saved) showLink(saved.token);
+    root.replaceChildren(h('table', { class: 'tbl bag' }, h('thead', {}, h('tr', {}, h('th', {}, 'Item'), h('th', {}, 'Quantity'), h('th', { class: 'num' }, 'Price'), h('th', {}, h('span', { class: 'sr' }, 'Remove')))), h('tbody', {}, rows)),
+      h('p', { class: 'bag-total' }, ok && cur ? h('span', {}, 'Subtotal ', h('strong', {}, money(total, cur.currency, cur.exponent))) : 'Subtotal shown when every item has a price.', h('small', { style: 'display:block;color:var(--muted)' }, 'Delivery is free. The server confirms the final total, tax and any promotion at checkout.')),
+      h('div', { class: 'pg-cta' }, ok ? h('a', { class: 'btn', href: '/cart' }, 'Continue to secure checkout') : h('button', { class: 'btn', disabled: true, type: 'button' }, 'Continue to secure checkout'), saveBtn, h('a', { class: 'btn ghost', href: '/preview/shop' }, 'Keep browsing')), out);
+  };
+  await draw();
+  const cs = await countrySelect(() => draw()); if (cs) $('#country').replaceChildren(cs);
+}
+
+const PAGES = { shop, product, enquire, service, account, bag };
 const page = document.body.dataset.page; if (PAGES[page]) PAGES[page]().catch(() => { const r = $('main .wrap'); if (r) r.append(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'This page is temporarily unavailable.'), h('p', {}, 'Please try again shortly.'))); });
