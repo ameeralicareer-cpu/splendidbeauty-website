@@ -94,7 +94,7 @@ async function shop() {
     try {
       const d = await api(`storefront/compare?country=${country()}&code=${encodeURIComponent(l.join(','))}`);
       const rows = (d.rows || []).filter((r) => r.values.some((v) => v !== null && v !== undefined));
-      box.replaceChildren(h('h2', {}, 'Comparison'), h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Specification'), ...l.map((c) => h('th', {}, c)))),
+      box.replaceChildren(h('h2', {}, 'Comparison'), h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Specification'), ...(d.products || []).map((c) => h('th', { scope: 'col' }, c.code, c.title ? h('small', { style: 'display:block;font-weight:400' }, c.title) : '')))),
         h('tbody', {}, rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.label), ...r.values.map((v) => h('td', {}, v === null || v === undefined ? '—' : String(typeof v === 'object' ? (v.amount_minor ? money(v.amount_minor, v.currency, v.exponent) : '') : v))))))),
         h('p', { class: 'pd-note' }, 'Specifications marked "listing wording" are taken from the product pages and are not certificate-verified.'), h('button', { class: 'btn ghost mini', onclick: () => { box.hidden = true; } }, 'Close'));
       box.scrollIntoView({ block: 'nearest' });

@@ -87,7 +87,7 @@
       get('storefront/compare?country=' + encodeURIComponent(window.SB_CATALOGUE ? window.SB_CATALOGUE.country : 'GB') + '&code=' + encodeURIComponent(codes.join(','))).then(function (d) {
         var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
         var rows = (d.rows || []).filter(function (r) { return r.values.some(function (v) { return v != null; }); });
-        show('Compare instruments', '<table class="compare-table"><thead><tr><th>Specification</th>' + codes.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        show('Compare instruments', '<table class="compare-table"><thead><tr><th>Specification</th>' + (d.products || []).map(function (c) { return '<th>' + esc(c.code) + (c.title ? '<br><small>' + esc(c.title) + '</small>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' +
           rows.map(function (r) { return '<tr><th>' + esc(r.label) + '</th>' + r.values.map(function (v) { return '<td>' + esc(v == null ? '—' : v) + '</td>'; }).join('') + '</tr>'; }).join('') +
           '</tbody></table><p class="notice">Choose up to three products. Only existing listed specifications are shown.</p>');
       }).catch(function () { show('Compare instruments', '<p>Comparison is not available at the moment.</p>'); });

@@ -20,7 +20,7 @@ const srv = http.createServer(async (q, s) => {
     if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); return send(200, { categories: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
     if (a === 'storefront/catalogue') return send(200, fx.catalogue);
     if (a === 'storefront/product') { const i = items.find((x) => x.code === u.searchParams.get('code')); if (!i) return send(404, { error: 'not_found' }); const base = i.image.replace('-1.jpg', ''); return send(200, { ...i, specs: { Size: '6" to 7"', Finish: 'Silver', Packing: 'Leather pouch included' }, gallery: [1, 2, 3, 4].map((n) => ({ path: `${base}-${n}.jpg`, alt: `${i.title}, image ${n}` })), variants: fx.catalogue.products.find((x) => x.code === i.code).variants, specs_verified: false, description: null }); }
-    if (a === 'storefront/compare') { const cs = (u.searchParams.get('code') || '').split(','); return send(200, { rows: [{ label: 'Category', values: cs.map(() => 'Scissors') }, { label: 'Availability', values: cs.map(() => 'enquire') }] }); }
+    if (a === 'storefront/compare') { const cs = (u.searchParams.get('code') || '').split(',').reverse(); return send(200, { products: cs.map((c) => ({ code: c, title: 'T ' + c })), rows: [{ label: 'Category', values: cs.map((c) => 'Cat ' + c) }, { label: 'Availability', values: cs.map(() => 'enquire') }] }); }
     if (a.startsWith('account/') || a === 'trade/refresh') return send(401, { error: 'sign_in_required' });
     if (a === 'public/config') return send(200, {});
     if (a === 'public/enquiry') return send(200, { number: 'ENQ-TEST' });
@@ -54,7 +54,7 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     await page.fill('#search', 'nomatch'); await page.waitForSelector('#grid .pg-state');
     await page.fill('#search', ''); await page.locator('#filters input[name=kind][value=""]').check(); await page.waitForFunction(() => document.querySelectorAll('#grid .product').length === 12);
     await page.locator('#grid .product').nth(0).getByRole('button', { name: /Compare/ }).click(); await page.locator('#grid .product').nth(1).getByRole('button', { name: /Compare/ }).click();
-    await page.click('#cmp .btn:not(.ghost)'); await page.waitForSelector('#cmpView table'); await page.screenshot({ path: `${out}/${name}-shop-compare.png` });
+    await page.click('#cmp .btn:not(.ghost)'); await page.waitForSelector('#cmpView table'); { const al = await page.$$eval('#cmpView table', (t) => { const th = [...t[0].querySelectorAll('thead th')].slice(1).map((x) => x.textContent), td = [...t[0].querySelectorAll('tbody tr:first-child td')].map((x) => x.textContent); return th.every((h, i) => h.includes(td[i].replace('Cat ', ''))); }); if (!al) throw new Error('compare columns misaligned'); } await page.screenshot({ path: `${out}/${name}-shop-compare.png` });
     await page.goto(base + '/preview/product?code=SB-SC-031', { waitUntil: 'networkidle' });
     assert.equal(await page.locator('.pd-thumbs button').count(), 4, 'gallery thumbnails'); await page.locator('.pd-thumbs button').nth(2).click(); assert.match(await page.locator('.pd-main img').getAttribute('src'), /-3\.jpg/);
     await page.locator('.pd-main').click(); assert.ok(await page.locator('.pd-main.zoom').count(), 'zoom'); assert.ok(await page.locator('button:text("Add to bag")').isDisabled(), 'no price, so cannot be bought');
