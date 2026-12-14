@@ -1,6 +1,6 @@
 # Splendid Beauty — development checkpoint
 
-## CURRENT STATUS (authoritative; updated 14 Dec 2026, after commit b6f531c plus the follow-up commit)
+## CURRENT STATUS (authoritative; updated 14 Dec 2026 evening, after the layout-stability and notice-wording commits that follow 522c7d2)
 Everything below this section is dated history. Where it disagrees with this section, this section wins.
 
 Branch `luxury-redesign-preview` only. `main` is unchanged (de8f684802). Staging is noindex; GB is the only market; no product has an approved price; automated cart reminders are off.
@@ -12,6 +12,8 @@ Verification levels (kept separate):
 - Owner-dependent and not yet done: admin MFA sign-in, Catalogue admin tests, PayPal sandbox buyer approval and capture/refund/webhook checks, second customer and trade accounts, human Turnstile submissions, Resend delivery check, private storage backup, Supabase Auth redirect entry, policy and product-data decisions.
 
 Frontend: 40 preview pages under /preview/ (shop, category, collection, product with gallery and comparison, bag with saved bags, checkout, account, enquiry and business pages, five bespoke business pages, five draft policy pages, guides). The new checkout uses the existing server-side pricing and payment logic; it cannot place an order until a product has an approved price.
+
+Latest round (14 Dec, evening): staging counts re-verified (95 products, 12 published; test product is draft). Notification wording neutralised (staff return notice no longer states a fixed window; rejection notice preserves statutory rights). Staging test items are labelled on product pages. Layout shift and 44px touch targets measured in the lab and fixed (lab figures only, not real-user data). Remaining: full deployed suite re-run, manual screen-reader pass, lighter mobile hero video (needs approval), owner decisions listed in the private Project documents.
 
 Not accepted yet: neither the backend nor the frontend acceptance tests have been completed, so neither is declared accepted.
 
