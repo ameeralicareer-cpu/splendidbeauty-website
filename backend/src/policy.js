@@ -1,4 +1,4 @@
-// Owner-approved policy facts used in server messages. Legal wording needs review before release.
+// Working policy figures used in server messages. They are proposals until the owner's final written decision and legal review; they never limit statutory rights.
 export const POLICY = {
   returnsDays: 30,
   deliveryUk: '3 to 5 working days',

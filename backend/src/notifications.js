@@ -8,7 +8,7 @@ const STAGES = /** @type {Record<string,string>} */ ({ preparing: `Your sample i
   sample_preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`, dispatched: 'Your sample has been dispatched.',
   sample_dispatched: 'Your sample has been dispatched.', in_production: `Your order is in production. Manufacturing usually takes ${POLICY.bulkWeeks}.`, shipped: 'Your order has been shipped.' });
 const CASES = /** @type {Record<string,string>} */ ({ requested: 'We have received your request and will reply with the next step.',
-  authorised: 'Your return is authorised. We will confirm where to send the item.', rejected: 'We are not able to accept this request. Reply to this email if you have more information.',
+  authorised: 'Your return is authorised. We will confirm where to send the item.', rejected: 'We are not able to accept this request as it stands. Reply to this email if you have more information. This does not affect your statutory rights.',
   replacement_approved: 'A new replacement piece has been approved.', replacement_sent: 'Your replacement has been sent.',
   refund_approved: 'Your refund has been approved.', refund_recorded: 'Your refund has been issued.' });
 
@@ -27,7 +27,7 @@ export function renderMail(m, env) {
     case 'trade_decision': return out(p.status === 'approved' ? 'Your trade account is approved' : 'Your trade account application', [p.status === 'approved' ? `Your trade account is approved. Sign in at ${site}/portal/trade` : 'We are not able to approve a trade account at this time. Reply to this email if you have questions.', ...sign]);
     case 'quotation': return out(`Quotation ${p.number} from Splendid Beauty`, [`Hello ${p.quotation.customer.contact_name || p.quotation.customer.name},`, '', `Your quotation ${p.number} is attached. It is valid until ${p.quotation.valid_until}.`, 'Reply to this email to ask a question or to accept.', ...sign]);
     case 'trade_stage': return out(`${p.number}: ${p.title}`, [STAGES[p.stage] ?? '', p.carrier && `Carrier: ${p.carrier}`, p.tracking && `Tracking number: ${p.tracking}`, ...sign]);
-    case 'case_owner': return out(`${String(p.kind).toUpperCase()} REQUEST ${p.number} for ${p.order}`, [p.within_window ? 'Within the allowed period.' : 'OUTSIDE the 30-day return period: decide manually.', '', p.reason]);
+    case 'case_owner': return out(`${String(p.kind).toUpperCase()} REQUEST ${p.number} for ${p.order}`, [p.within_window ? 'Within the allowed period.' : 'OUTSIDE the configured return window: decide manually.', '', p.reason]);
     case 'case_update': return out(`Your ${p.kind} request ${p.number}`, [CASES[p.status] ?? '', p.tracking && p.status === 'replacement_sent' && `Tracking number: ${p.tracking}`, ...sign]);
     case 'marketing_confirm': return out('Please confirm your Splendid Beauty emails', ['You (or someone using this address) asked to receive offers and news from Splendid Beauty.', '', `To confirm, open: ${site}/api/v1/public/confirm-marketing?token=${p.confirm}`, '', 'If this was not you, ignore this email and nothing will be sent.', ...sign]);
     case 'cart_reminder': return out('You left something in your basket', ['You asked us to remind you about your saved basket.', '', `Return to it: ${site}/cart?recover=${p.recovery}`, ...sign, ...stop]);
