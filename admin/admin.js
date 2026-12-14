@@ -2,6 +2,7 @@
 // Data is always inserted as text, never as HTML.
 import businessScreens from './business.js';
 import operationsScreens from './operations.js';
+import catalogueScreens from './catalogue.js';
 import { botCheck, botToken } from '/portal/bot.js';
 const view = document.getElementById('view'), msg = document.getElementById('msg'), tabs = document.getElementById('tabs'), signout = document.getElementById('signout');
 let me = null, look = null;
@@ -158,13 +159,27 @@ function uploadCard(id, reload) {
 }
 
 async function product(id) {
-  const [d] = await Promise.all([call('products.get', { p_id: id }), lookups()]);
+  const [d, attrs] = await Promise.all([call('products.get', { p_id: id }), call('products.attributes', { p_product: id }), lookups()]);
   const p = d.product, reload = () => product(id);
   const title = input({ value: p.title }), series = input({ value: p.series ?? '' }), desc = h('textarea', { rows: 4, value: p.description ?? '' });
   const category = select([['', 'None'], ...look.categories.map((c) => [c.id, c.name])], p.category_id ?? '');
   const status = select([['draft', 'Draft'], ['published', 'Published'], ['archived', 'Archived']], p.status);
   const specs = h('textarea', { rows: 5, value: Object.entries(p.specs).map(([k, v]) => `${k}: ${v}`).join('\n') });
-  const media = h('textarea', { rows: 4, value: d.media.map((m) => m.alt ? `${m.path} | ${m.alt}` : m.path).join('\n') });
+  const items = d.media.map((m) => ({ path: m.path, alt: m.alt ?? '' }));
+  const galleryList = h('ul', { class: 'gallery' });
+  const paint = () => galleryList.replaceChildren(...items.map((m, i) => {
+    const alt = input({ value: m.alt, maxlength: 200, 'aria-label': `Description of picture ${i + 1}` }); alt.addEventListener('input', () => { m.alt = alt.value; });
+    const move = (by) => () => { const j = i + by; if (j < 0 || j >= items.length) return; [items[i], items[j]] = [items[j], items[i]]; paint(); };
+    return h('li', {}, h('img', { src: m.path, alt: m.alt || `Picture ${i + 1}` }), h('div', { class: 'hint' }, `Position ${i + 1}${i === 0 ? ' (main picture)' : ''}`), field('Description for screen readers and search engines', alt),
+      h('div', { class: 'row' }, button('Move earlier', move(-1), true), button('Move later', move(1), true), button('Remove', () => { items.splice(i, 1); paint(); }, true)));
+  }));
+  paint();
+  const attrOf = (k) => attrs.find((a) => a.key === k) ?? null;
+  const attrForm = (key, label, options) => {
+    const cur = attrOf(key), val = select([['', 'Not recorded'], ...options], cur?.value ?? ''), ver = input({ type: 'checkbox', checked: cur?.verified }), src = input({ value: cur?.source ?? '', maxlength: 200, placeholder: 'For example: checked on the stock in hand' });
+    return h('form', { class: 'row', onsubmit: act(async () => { await call('products.attribute', { p_product: id, p_key: key, p_value: val.value, p_verified: ver.checked, p_source: src.value }); await reload(); }, `${label} saved.`) },
+      field(label, val), h('label', {}, ver, 'Verified'), field('Where this was checked (needed to verify)', src), h('button', {}, `Save ${label.toLowerCase()}`));
+  };
   const inCollections = look.collections.map((c) => [c, input({ type: 'checkbox', checked: d.collections.includes(c.id) })]);
   const materials = [['', 'Not confirmed'], ...look.materials.map((m) => [m.code, `${m.name}, ${m.hrc_min}–${m.hrc_max} HRC`])];
 
@@ -191,10 +206,13 @@ async function product(id) {
     }, 'Product saved.') }, h('h2', {}, 'Details'), field('Name', title), field('Series', series), field('Category', category), field('Description', desc), field('Specifications, one "Name: value" per line', specs), field('Availability', status), h('div', { class: 'row' }, h('button', {}, 'Save product'))),
     h('section', {}, h('h2', {}, 'Variants'), d.variants.map(variantCard), variantCard(null)),
     h('form', { class: 'card', onsubmit: act(async () => {
-      await call('media.set', { p_product: id, p_media: media.value.split('\n').map((l) => l.split('|')).filter((x) => x[0].trim()).map((x) => ({ path: x[0].trim(), alt: (x[1] ?? '').trim() })) });
+      await call('media.set', { p_product: id, p_media: items.map((m) => ({ path: m.path, alt: m.alt.trim() })) });
       await reload();
-    }, 'Images saved.') }, h('h2', {}, 'Images'), h('p', { class: 'muted' }, 'One file per line, in display order. Optional description after |. Add new photographs below.'),
-      h('div', { class: 'row' }, d.media.slice(0, 6).map((m) => h('img', { src: m.path, alt: m.alt ?? '', width: 80, height: 80 }))), media, h('div', { class: 'row' }, h('button', {}, 'Save images'))),
+    }, 'Pictures saved.') }, h('h2', {}, 'Picture gallery'), h('p', { class: 'muted' }, 'The first picture is the main one. Describe each picture in a short plain sentence; a picture without a description gets the product name and its number.'),
+      items.length ? galleryList : h('p', { class: 'muted' }, 'No pictures yet. Add one below.'), h('div', { class: 'row' }, h('button', {}, 'Save pictures'))),
+    h('section', {}, h('h2', {}, 'Handedness and handle type'), h('p', { class: 'muted' }, 'Shown to customers only when marked verified with a written source. Leave as not recorded if unsure.'),
+      attrForm('handedness', 'Handedness', [['right', 'Right-handed'], ['left', 'Left-handed'], ['ambidextrous', 'Ambidextrous'], ['both', 'Both versions']]),
+      attrForm('handle_type', 'Handle type', [['offset', 'Offset'], ['straight', 'Straight (even)'], ['crane', 'Crane'], ['swivel', 'Swivel']])),
     uploadCard(id, reload),
     inCollections.length > 0 && h('section', {}, h('h2', {}, 'Collections'), inCollections.map(([c, box]) => h('label', {}, box, c.name)),
       h('div', { class: 'row' }, button('Save collections', act(async () => { await call('collections.set', { p_product: id, p_collections: inCollections.filter(([, b]) => b.checked).map(([c]) => c.id) }); }, 'Collections saved.')))));
@@ -317,7 +335,7 @@ async function team() {
 async function start() {
   me = await request('auth/me');
   if (!me.mfa) { me = null; return showLogin(); }
-  const screens = [['Overview', overview], ['Products', products], ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
+  const screens = [['Overview', overview], ['Products', products], ...catalogueScreens({ h, call, act, field, input, select, button, table, draw, can, openProduct: (id) => product(id) }), ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
     ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, exponentFor, lookups, say, can }), ...operationsScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, exponentFor, lookups, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
   tabs.replaceChildren(...screens.filter(([, , roles]) => !roles || can(...roles)).map(([name, fn]) => {
     const b = h('button', { type: 'button' }, name);

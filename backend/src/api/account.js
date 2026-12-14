@@ -1,6 +1,7 @@
 // Customer account area. Uses the same sign-in cookie as the trade portal. Identity always comes from the session inside the database.
 import { ApiError, json, readJson, cookie, requireSameOrigin } from '../http.js';
 import { TRADE_SESSION } from './trade.js';
+import { notExpired } from './auth.js';
 
 const text = (/** @type {unknown} */ v, /** @type {number} */ max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,6 +12,7 @@ export async function accountRoute(action, request, ctx) {
   const { db } = ctx;
   const token = cookie(request, TRADE_SESSION);
   if (!token) throw new ApiError(401, 'sign_in_required');
+  notExpired(token);
   await ctx.limit('account');
   const url = new URL(request.url);
   if (request.method === 'GET') {

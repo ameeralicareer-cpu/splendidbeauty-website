@@ -284,3 +284,56 @@ test('privileges: internal helpers are closed to browser roles; staff tools chec
   assert.equal(ok.status, 200, ok.text);
   assert.equal((await admin(owner, 'categories.save', { p: { name: 'x' } })).json.error, 'invalid_value');
 });
+
+test('catalogue administration: category and collection search text, certificate records drive verified steel, assignments list, permissions', async () => {
+  const cats = (await admin(owner, 'categories.list', {})).json.data;
+  const parent = cats.find((c) => c.slug === 'hair-cutting-scissors');
+  const saved = await admin(owner, 'categories.save', { p: { id: parent.id, name: 'Hair Cutting Scissors', kind: 'cutting', position: 10, seo_title: 'Hair cutting scissors', seo_description: 'Professional hair cutting scissors.' } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal((await admin(owner, 'categories.save', { p: { id: parent.id, name: 'Hair Cutting Scissors', seo_title: 'x'.repeat(71) } })).json.error, 'invalid_value');
+  const coll = await admin(owner, 'collections.save', { p: { name: 'Winter edit', status: 'published', description: 'A short note.', seo_title: 'Winter edit', seo_description: 'Selected pieces.' } });
+  assert.equal(coll.status, 200, coll.text);
+  assert.equal((await admin(owner, 'collections.save', { p: { name: 'Winter edit', status: 'published' } })).json.error, 'invalid_value', 'a duplicate link name is refused');
+  assert.equal((await admin(owner, 'collections.save', { p: { name: 'Bad', status: 'live' } })).json.error, 'invalid_value');
+  const list = (await admin(owner, 'collections.list', {})).json.data;
+  assert.deepEqual(list.find((c) => c.slug === 'winter-edit').products, 0);
+  const facets = (await api('storefront/facets?country=GB')).json;
+  assert.equal(facets.categories.find((c) => c.slug === 'hair-cutting-scissors').seo_title, 'Hair cutting scissors');
+  // certificate records: only the owner, only with a fresh sign-in, and the flag follows the records
+  assert.equal(sql(DB, `select certificate_on_file from materials where code = 'JP_C420'`), 'f');
+  const stock = await signIn('stock@example.test');
+  assert.equal((await admin(stock, 'certificates.add', { p: { material: 'JP_C420', reference: 'REF-1', issuer: 'Test lab' } })).status, 403);
+  assert.equal((await admin(stock, 'certificates.list', {})).status, 403, 'orders staff cannot open the register');
+  assert.equal((await admin(owner, 'certificates.add', { p: { material: 'NOPE', reference: 'REF-1', issuer: 'Test lab' } })).json.error, 'invalid_value');
+  assert.equal((await admin(owner, 'certificates.add', { p: { material: 'JP_C420', reference: 'R', issuer: 'Test lab' } })).json.error, 'invalid_value', 'a reference is needed');
+  const add = await admin(owner, 'certificates.add', { p: { material: 'JP_C420', reference: 'REF-TEST-1', issuer: 'Test lab', issued_on: '2026-01-05' } });
+  assert.equal(add.status, 200, add.text);
+  assert.equal(sql(DB, `select certificate_on_file from materials where code = 'JP_C420'`), 't');
+  const reg = (await admin(owner, 'certificates.list', {})).json.data;
+  assert.equal(reg.materials.find((m) => m.code === 'JP_C420').verified, true);
+  assert.equal((await admin(owner, 'certificates.revoke', { p_id: reg.certificates[0].id, p_reason: 'x' })).json.error, 'invalid_value');
+  assert.equal((await admin(owner, 'certificates.revoke', { p_id: reg.certificates[0].id, p_reason: 'Certificate withdrawn' })).status, 200);
+  assert.equal(sql(DB, `select certificate_on_file from materials where code = 'JP_C420'`), 'f', 'a revoked certificate no longer verifies the grade');
+  assert.throws(() => sql(DB, `set role authenticated; update materials set certificate_on_file = true`), /permission denied/, 'the flag cannot be flipped by hand');
+  const assign = (await admin(owner, 'assignments.list', { p_search: 'SB-T-001', p_limit: 5, p_offset: 0 })).json.data;
+  assert.equal(assign.items[0].images, 2); assert.equal(assign.items[0].images_without_text, 1);
+  assert.equal((await api('admin/assignments.list', { body: {} })).status, 401);
+});
+
+test('session expiry: an expired or malformed token is refused before any database call, and sensitive actions need a fresh second step', async () => {
+  const jwt = (c) => `test.${Buffer.from(JSON.stringify(c)).toString('base64url')}.unsigned`;
+  const ownerId = '00000000-0000-0000-0000-000000000001', now = Math.floor(Date.now() / 1000);
+  const call = (claims, action = 'lookups', body = {}) => api('admin/' + action, { body, cookie: '__Host-sb_admin=' + jwt(claims) });
+  assert.equal((await call({ sub: ownerId, aal: 'aal2', exp: now - 60 })).status, 401, 'expired a minute ago');
+  assert.equal((await call({ sub: ownerId, aal: 'aal2', exp: now - 60 })).json.error, 'sign_in_required');
+  assert.equal((await call({ sub: ownerId, aal: 'aal2', exp: now + 600 })).status, 200, 'still valid');
+  assert.equal((await call({ sub: ownerId, aal: 'aal1', exp: now + 600 })).status, 401, 'password only is not enough for the admin area');
+  assert.equal((await api('admin/lookups', { body: {}, cookie: '__Host-sb_admin=not-a-token' })).status, 401);
+  assert.equal((await api('admin/lookups', { body: {}, cookie: '__Host-sb_admin=a.b.c' })).status, 401);
+  // sensitive actions: second step completed more than 15 minutes ago is refused; a recent one is accepted past the API check
+  const sensitive = (ts) => call({ sub: ownerId, aal: 'aal2', exp: now + 600, amr: [{ method: 'totp', timestamp: ts }] }, 'certificates.add', { p: { material: 'JP_C440', reference: 'REF-EXPIRY-1', issuer: 'Test lab' } });
+  assert.equal((await sensitive(now - 1200)).json.error, 'recent_sign_in_required', 'twenty minutes old');
+  assert.notEqual((await sensitive(now - 60)).json?.error, 'recent_sign_in_required', 'one minute old');
+  const trade = await api('account/overview', { cookie: '__Host-sb_trade=' + jwt({ sub: '00000000-0000-0000-0000-000000000003', exp: now - 5 }) });
+  assert.equal(trade.status, 401, 'an expired trade session is refused too');
+});

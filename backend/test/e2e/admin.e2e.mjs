@@ -82,7 +82,7 @@ try {
   await card.getByLabel('Allow pre-order').check();
   await card.getByRole('button', { name: 'Save variant' }).click();
   await message('Variant saved');
-  await page.getByRole('heading', { name: 'Images' }).scrollIntoViewIfNeeded();
+  await page.getByRole('heading', { name: 'Picture gallery' }).scrollIntoViewIfNeeded();
   await page.locator('img[src^="/images/products/SB-SC-031"]').first().waitFor();
   assert.ok(await page.locator('img[src^="/images/products/SB-SC-031"]').first().evaluate((i) => i.decode().then(() => true)), 'photo loads');
   await page.screenshot({ path: shots + '/3-product.png' });
@@ -96,6 +96,55 @@ try {
   assert.equal(sql(DB, `select count(*) from product_media where path like '/media/SB-SC-031/%.webp'`), '1');
   assert.equal(server.db.files.size, 1);
   step('upload a photograph (resized in the browser, stored through the staff permission)');
+
+  // Gallery order, descriptions, and verified attributes.
+  const before = sql(DB, `select string_agg(position || ':' || path, ',' order by position) from product_media where product_id = (select id from products where code = 'SB-SC-031')`);
+  await page.getByRole('button', { name: 'Move earlier' }).nth(1).click();
+  await page.getByLabel('Description of picture 1').fill('Scissors on a pale background');
+  await press('Save pictures');
+  await message('Pictures saved');
+  const after = sql(DB, `select string_agg(position || ':' || path || ':' || coalesce(alt, ''), ',' order by position) from product_media where product_id = (select id from products where code = 'SB-SC-031')`);
+  assert.notEqual(before, after); assert.match(after, /^1:\/images\/products\/SB-SC-031-2\.jpg:Scissors on a pale background,2:\/images\/products\/SB-SC-031-1\.jpg/, 'the second picture moved first and kept its new description: ' + after);
+  await page.getByLabel(/^Handedness/).selectOption('left');
+  await page.getByRole('button', { name: 'Save handedness' }).click();
+  await message('Handedness saved');
+  await page.getByLabel(/^Handedness/).selectOption('left');
+  await page.locator('form', { has: page.getByRole('button', { name: 'Save handedness' }) }).getByLabel('Verified').check();
+  await page.getByRole('button', { name: 'Save handedness' }).click();
+  await message('A value is missing or not valid');
+  await page.locator('form', { has: page.getByRole('button', { name: 'Save handedness' }) }).getByLabel(/Where this was checked/).fill('checked on the stock in hand');
+  await page.getByRole('button', { name: 'Save handedness' }).click();
+  await message('Handedness saved');
+  assert.equal(sql(DB, `select value || ':' || verified from product_attributes where key = 'handedness'`), 'left:true');
+  step('reorder pictures with descriptions; record handedness (verification needs a written source)');
+
+  await tab('Catalogue');
+  await page.getByRole('heading', { name: 'Steel grades and certificates' }).waitFor();
+  await page.getByLabel('Name', { exact: true }).first().fill('Offset scissors');
+  await page.getByLabel('Page title (SEO)').first().fill('Offset scissors');
+  await page.getByRole('button', { name: 'Add category' }).click();
+  await message('Category saved');
+  assert.equal(sql(DB, `select count(*) from categories where slug = 'offset-scissors' and seo_title = 'Offset scissors'`), '1');
+  await page.getByLabel('Name', { exact: true }).nth(1).fill('Autumn edit');
+  await page.getByRole('button', { name: 'Add collection' }).click();
+  await message('Collection saved');
+  assert.equal(sql(DB, `select status from collections where slug = 'autumn-edit'`), 'draft');
+  await page.getByLabel('Certificate reference').fill('REF-E2E-1');
+  await page.getByLabel('Issued by').fill('Test laboratory');
+  await page.getByRole('button', { name: 'Record certificate' }).click();
+  await message('Certificate recorded');
+  assert.equal(sql(DB, `select count(*) from materials where certificate_on_file`), '1');
+  await page.getByLabel(/Reason for withdrawing certificate REF-E2E-1/).fill('Entered by mistake in test');
+  await page.getByRole('button', { name: 'Withdraw' }).click();
+  await message('Certificate withdrawn');
+  assert.equal(sql(DB, `select count(*) from materials where certificate_on_file`), '0');
+  await page.getByLabel('Find by code or name').fill('SB-SC-031');
+  await press('Search');
+  await page.getByLabel(/^Category for SB-SC-031/).waitFor();
+  await page.getByLabel(/^Category for SB-SC-031/).selectOption({ label: 'Offset scissors' });
+  await message('Category updated');
+  assert.equal(sql(DB, `select c.slug from products p join categories c on c.id = p.category_id where p.code = 'SB-SC-031'`), 'offset-scissors');
+  step('catalogue screen: category, collection, certificate record and withdrawal, category assignment');
 
   await tab('Prices');
   await page.getByLabel('Search').fill('SB-SC-031');

@@ -24,3 +24,9 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 img.qr{width:200px;height:200px;background:#fff}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:0}
 .card,li,p{overflow-wrap:anywhere}
+/* Links that act like buttons (downloads) get the same touch size as buttons. */
+#view a[href]{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #b07d12;outline-offset:2px}
+.hint{color:#57534e;font-size:12px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:8px 0;padding:0;list-style:none}
+.gallery li{border:1px solid #e3e1dc;border-radius:8px;padding:8px;background:#fafaf9}.gallery img{width:100%;height:140px;object-fit:cover;border-radius:6px;background:#eee}

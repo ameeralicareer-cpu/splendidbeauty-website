@@ -30,6 +30,8 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'notifications.retry': ['admin_retry_notification', ['p_id']],
   'roles.set': ['admin_set_role', ['p_email', 'p_role', 'p_grant']], 'categories.list': ['admin_categories', []], 'categories.save': ['admin_category_save', ['p']],
   'products.attribute': ['admin_product_attribute_set', ['p_product', 'p_key', 'p_value', 'p_verified', 'p_source']], 'products.attributes': ['admin_product_attributes', ['p_product']],
+  'collections.list': ['admin_collections', []], 'collections.save': ['admin_collection_save', ['p']], 'certificates.list': ['admin_certificates', []], 'certificates.add': ['admin_certificate_add', ['p']],
+  'certificates.revoke': ['admin_certificate_revoke', ['p_id', 'p_reason']], 'assignments.list': ['admin_catalogue_assignments', ['p_search', 'p_limit', 'p_offset']],
   audit: ['admin_audit', ['p_limit', 'p_before']],
   'crm.list': ['admin_crm_list', ['p_search', 'p_stage']], 'crm.get': ['admin_crm_get', ['p_id']], 'crm.save': ['admin_crm_save', ['p']],
   'crm.note': ['admin_crm_note', ['p_account', 'p_type', 'p_body', 'p_follow_up']], 'crm.followup.done': ['admin_follow_up_done', ['p_id']],
@@ -80,7 +82,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
 
 /** Sensitive actions: the second factor must have been completed in the last 15 minutes (the database checks again for the newest ones). */
 export const SENSITIVE = new Set(['prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
-  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void', 'marketing.setting', 'campaigns.spend', 'refunds.resolve']);
+  'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void', 'marketing.setting', 'campaigns.spend', 'refunds.resolve', 'certificates.add', 'certificates.revoke']);
 /** @param {string} token */
 export function freshSignIn(token) {
   const amr = /** @type {any[]} */ (claims(token).amr ?? []);

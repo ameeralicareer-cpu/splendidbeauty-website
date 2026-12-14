@@ -12,6 +12,13 @@ export function claims(token) {
 export function sessionToken(request) {
   const t = cookie(request, SESSION);
   if (!t) throw new ApiError(401, 'sign_in_required');
+  return notExpired(t);
+}
+/** Defence in depth: a token past its own expiry is refused without a database call. The database still verifies the signature and expiry on every call.
+ *  @param {string} t */
+export function notExpired(t) {
+  const exp = Number(claims(t).exp);
+  if (Number.isFinite(exp) && exp > 0 && exp < Date.now() / 1000) throw new ApiError(401, 'sign_in_required');
   return t;
 }
 const verified = (/** @type {any} */ user) => (user?.factors ?? []).filter((/** @type {any} */ f) => f.factor_type === 'totp' && f.status === 'verified');

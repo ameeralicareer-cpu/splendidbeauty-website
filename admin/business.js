@@ -209,7 +209,7 @@ export default function businessScreens(ui) {
     const owner = can('owner');
     const [rules, cfg, report] = await Promise.all([call('qtyrules.list', { p_check: owner }), owner ? call('pricing.config') : null,
       owner ? call('margins.report', { p_country: country || null, p_only_issues: onlyIssues, p_limit: 300, p_offset: 0 }) : []]);
-    const reason = input({ placeholder: 'reason, only if you approve below the margin target (min 10 characters)' });
+    const reason = input({ 'aria-label': 'Reason for approving below the margin target', placeholder: 'reason, only if you approve below the margin target (min 10 characters)' });
     const rc = input({ maxlength: 2, placeholder: 'all countries' }), rp = input({ placeholder: 'all products, or a product code' }), rmin = input({ type: 'number', min: 2, placeholder: 'from qty' }),
       rmax = input({ type: 'number', placeholder: 'to qty (optional)' }), rpct = input({ placeholder: 'discount %' });
     const fc = input({ value: country, maxlength: 2, placeholder: 'GB' }), only = input({ type: 'checkbox' });

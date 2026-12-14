@@ -1,5 +1,6 @@
 // Trade customer portal. A separate sign-in cookie from the admin; the database decides what each business sees.
 import { ApiError, json, readJson, cookie, requireSameOrigin } from '../http.js';
+import { notExpired } from './auth.js';
 import { pdfResponse } from './admin.js';
 import { quotationPdf } from '../quotation-pdf.js';
 
@@ -19,7 +20,7 @@ export async function tradeRoute(action, request, ctx) {
   const session = () => {
     const t = cookie(request, TRADE_SESSION);
     if (!t) throw new ApiError(401, 'sign_in_required');
-    return t;
+    return notExpired(t);
   };
   if (request.method === 'GET') {
     if (action === 'me') return json(await db.asUser('trade_me', {}, session()));

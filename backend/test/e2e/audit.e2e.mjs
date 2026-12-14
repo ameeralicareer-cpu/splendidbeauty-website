@@ -58,8 +58,9 @@ try {
       const r = el.getBoundingClientRect();
       if (r.width && r.right > vw + 1 && !scroller(el) && n++ < 3) out.push(`<${el.tagName.toLowerCase()}${el.className ? '.' + el.className : ''}> runs off the screen by ${Math.round(r.right - vw)}px`);
     }
-    const small = [...document.querySelectorAll('#view button, #view a, #view select, #view input')].filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.height && r.height < 28 && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'hidden'; }).length;
-    const unlabeled = [...document.querySelectorAll('#view input:not([type=hidden]):not([type=checkbox]), #view select, #view textarea')].filter((el) => !el.closest('label') && !el.getAttribute('aria-label') && !(el.id && document.querySelector(`label[for="${el.id}"]`))).length;
+    const who = (el) => `<${el.tagName.toLowerCase()}${el.type ? ' type=' + el.type : ''}> "${(el.innerText || el.value || el.getAttribute('aria-label') || el.name || el.placeholder || '').slice(0, 30)}" ${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`;
+    const small = [...document.querySelectorAll('#view button, #view a, #view select, #view input')].filter((el) => { const r = el.getBoundingClientRect(); return r.width && r.height && r.height < 28 && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'hidden'; }).map(who);
+    const unlabeled = [...document.querySelectorAll('#view input:not([type=hidden]):not([type=checkbox]), #view select, #view textarea')].filter((el) => !el.closest('label') && !el.getAttribute('aria-label') && !(el.id && document.querySelector(`label[for="${el.id}"]`))).map(who);
     return { problems: out, small, unlabeled, h1: document.querySelector('h1')?.textContent ?? '', msg: document.querySelector('#msg')?.textContent ?? '' };
   });
 
@@ -75,7 +76,9 @@ try {
       summary[label].screens++;
       if (!r.h1) note(`${name} (${label})`, 'no heading');
       for (const p of r.problems) { note(`${name} (${label})`, p); summary[label].sideways++; }
-      summary[label].small += r.small; summary[label].unlabeled += r.unlabeled;
+      summary[label].small += r.small.length; summary[label].unlabeled += r.unlabeled.length;
+      for (const x of r.small) console.log(`  small: ${name} (${label}) ${x}`);
+      for (const x of r.unlabeled) console.log(`  unlabeled: ${name} (${label}) ${x}`);
       if (label !== 'tablet') await page.screenshot({ path: `${shots}/${label}-${name.replace(/\W+/g, '_')}.png`, fullPage: false });
     }
   }
