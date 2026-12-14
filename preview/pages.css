@@ -95,5 +95,5 @@ main.pg{min-height:calc(100vh - 120px)}
 .product-grid h3 a{display:block;padding:12px 0;min-height:44px;box-sizing:border-box}
 .pg-check{min-height:44px;align-items:center!important}.pg-check input{width:24px;height:24px;flex:none;margin:0}
 .catalog-controls select,.pg select{min-height:44px}
-body[data-page=shop] main .wrap::before,body[data-page=product] main .wrap::before{content:"";display:block;height:41px}
-body[data-page=shop] main .wrap:has(>.crumbs)::before,body[data-page=product] main .wrap:has(>.crumbs)::before{display:none}
+@media(min-width:901px){body[data-page=shop] main .wrap::before,body[data-page=product] main .wrap::before{content:"";display:block;height:41px}body[data-page=shop] main .wrap:has(>.crumbs)::before,body[data-page=product] main .wrap:has(>.crumbs)::before{display:none}}
+#grid:not(:has(.product-body)){min-height:85vh}
