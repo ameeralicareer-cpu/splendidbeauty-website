@@ -48,10 +48,11 @@ for (const [size, [w, h]] of Object.entries(SIZES)) {
   const ok = (n, c) => report.interactions.push(`${c ? 'PASS' : 'FAIL'} ${size} ${n}`);
   const pg = await ctx.newPage();
   await pg.goto(BASE + '/preview/shop', { waitUntil: 'networkidle' });
-  const menuBtn = pg.locator('#menuBtn, .menu-btn, button[aria-controls]').first();
+  const menuBtn = pg.locator('#menu.menu-toggle').first();
   if (await menuBtn.isVisible().catch(() => false)) { await menuBtn.click(); await pg.waitForTimeout(300); const open = await pg.locator('nav a:visible').count(); ok('mobile menu opens with visible links', open > 3); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200); }
   const n0 = await pg.locator('#grid .product').count(); ok('shop shows 12 products', n0 === 12);
-  await pg.fill('#search', 'olive'); await pg.waitForTimeout(900); ok('search narrows', (await pg.locator('#grid .product').count()) === 1); await pg.fill('#search', '');
+  if (!(await pg.locator('#search').isVisible())) { await pg.locator('.filter-toggle').click(); await pg.waitForTimeout(200); ok('filters open from the toggle on small screens', await pg.locator('#search').isVisible()); }
+  await pg.fill('#search', 'olive'); await pg.waitForFunction(() => document.querySelectorAll('#grid .product').length === 1, null, { timeout: 8000 }).catch(() => {}); ok('search narrows', (await pg.locator('#grid .product').count()) === 1); await pg.fill('#search', '');
   await pg.waitForTimeout(900);
   const cb = pg.locator('#grid .product button:has-text("Compare")'); if (await cb.count() > 1) { await cb.nth(0).click(); await cb.nth(1).click(); await pg.locator('.cmp-bar .btn:not(.ghost), #cmp .btn:not(.ghost)').first().click(); await pg.waitForSelector('#cmpView table', { timeout: 8000 }).then(() => ok('comparison opens', true), () => ok('comparison opens', false)); }
   await pg.goto(BASE + '/preview/product?code=SB-SC-031', { waitUntil: 'networkidle' });

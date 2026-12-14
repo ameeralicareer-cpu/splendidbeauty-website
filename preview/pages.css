@@ -67,3 +67,6 @@
 .co-f{margin:0 0 16px}.co-f label{display:block;margin:0 0 6px;font-size:14px}.co-f .req{color:var(--gold,#d6b77c)}.co-f input{width:100%;box-sizing:border-box;min-height:46px;padding:10px 12px;background:transparent;color:inherit;border:1px solid var(--line,#ffffff40);font:inherit}.co-f input[aria-invalid=true]{border-color:#e08a7b}.co-err{margin:6px 0 0;font-size:13px;color:#f0a99c}
 .co-sum{border:1px solid var(--line,#ffffff1f);padding:24px;position:sticky;top:90px}.co-sum h2{margin:0 0 14px;font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:22px}.co-sum ul{list-style:none;margin:0 0 14px;padding:0}.co-sum li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#ffffff1f)}.co-sum li small{display:block;color:var(--muted,#bdb6a8)}.co-row{display:flex;justify-content:space-between;margin:8px 0}.co-total{font-size:20px;border-top:1px solid var(--line,#ffffff1f);padding-top:12px}
 @media(max-width:860px){.co{grid-template-columns:1fr;gap:28px}.co-sum{position:static;order:-1}}
+
+.footgrid h2.fh{font:13px Arial;color:var(--gold);margin:0 0 12px}
+main p a,main li a,main td a,main dd a{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}

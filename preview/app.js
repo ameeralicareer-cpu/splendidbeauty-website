@@ -131,8 +131,8 @@ function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTi
 /* ---------- product ---------- */
 async function product() {
   const root = $('#product'), code = (new URLSearchParams(location.search).get('code') || '').toUpperCase();
-  let p; try { p = await api(`storefront/product?country=${country()}&code=${encodeURIComponent(code)}`); } catch (e) {
-    root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, e.status === 404 ? 'This instrument is not available.' : 'This page is temporarily unavailable.'), h('p', {}, 'It may not be published yet.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Back to the collection'))); return;
+  let p; try { if (!code) { const e = new Error('no code'); e.status = 404; throw e; } p = await api(`storefront/product?country=${country()}&code=${encodeURIComponent(code)}`); } catch (e) {
+    root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h1', {}, e.status === 404 ? 'This instrument is not available.' : 'This page is temporarily unavailable.'), h('p', {}, 'It may not be published yet.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Back to the collection'))); return;
   }
   document.title = `${p.title} | Splendid Beauty`;
   const gallery = (p.gallery && p.gallery.length ? p.gallery : [{ path: p.image, alt: p.title }]);
