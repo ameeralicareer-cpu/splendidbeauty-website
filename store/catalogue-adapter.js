@@ -17,13 +17,14 @@
     var a = +s.min_inches, b = +s.max_inches;
     return (a === b ? a : a + '–' + b) + ' in';
   }
+  var KIND = { cutting: 'Cutting scissors', thinning: 'Thinning scissors', set: 'Scissor set', kit: 'Grooming kit', razor: 'Razor' };
   function shape(item) {
     var name = item.title || item.code;
     if (/ Line$/.test(item.series || '') && name.toLowerCase().indexOf(item.series.toLowerCase()) < 0) name = item.series + ' ' + name;
     var steel = item.steel && item.steel.listed && item.steel.listed.length ? item.steel.listed.join(' / ') : 'As listed';
     return {
       id: item.code, name: name, cat: CAT[item.kind] || 'Scissors', kind: item.kind,
-      size: inches(item.size_listed), finish: steel,
+      size: inches(item.size_listed), finish: steel + ' · ' + (KIND[item.kind] || 'Instrument'),
       variants: [['As listed', null]], stock: false,
       img: String(item.image || '').split('/').pop(), fromCatalogue: true
     };
