@@ -32,6 +32,14 @@ const field = (label, el) => h('label', {}, label, el);
 const input = (p = {}) => h('input', p);
 const priceText = (p, c) => (p.from_price ? 'From ' + money(p.from_price.amount_minor, p.from_price.currency, p.from_price.exponent) : 'Price on enquiry');
 
+/* ---------- breadcrumbs ---------- */
+function crumbs(items) {
+  const last = items.length - 1;
+  const nav = h('nav', { class: 'crumbs', 'aria-label': 'Breadcrumb' }, h('ol', {}, items.map(([label, href], i) => h('li', i === last ? { 'aria-current': 'page' } : {}, i === last || !href ? label : h('a', { href }, label)))));
+  const old = $('main .wrap > .crumbs'); if (old) old.remove();
+  $('main .wrap').prepend(nav);
+}
+
 /* ---------- country picker ---------- */
 async function countrySelect(onchange) {
   let data; try { data = await api('storefront/catalogue?country=' + country() + '&code=NONE'); } catch { return null; }
@@ -45,9 +53,23 @@ async function countrySelect(onchange) {
 async function shop() {
   const root = $('#shop'), grid = $('#grid'), count = $('#count'), cmp = $('#cmp');
   const q = new URLSearchParams(location.search);
-  const st = { q: q.get('q') || '', kind: q.get('kind') || '', category: q.get('category') || '', listed_steel: q.get('steel') || '', size: q.get('size') || '', sort: q.get('sort') || '', page: +(q.get('page') || 1) };
+  const mode = document.body.dataset.mode || '', slug = (q.get('c') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const st = { q: q.get('q') || '', kind: q.get('kind') || '', category: mode === 'category' ? slug : (q.get('category') || ''), collection: mode === 'collection' ? slug : '', listed_steel: q.get('steel') || '', size: q.get('size') || '', sort: q.get('sort') || '', page: +(q.get('page') || 1) };
   let facets; try { facets = await api('storefront/facets?country=' + country()); } catch { return unavailable(grid, count); }
   const sidebar = $('#filters');
+  if (mode && !slug) {
+    const list = mode === 'category' ? (facets.categories || []) : (facets.collections || []);
+    crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], [mode === 'category' ? 'Categories' : 'Collections']]);
+    $('main .wrap .shop').replaceChildren(list.length ? h('ul', { class: 'tiles' }, list.map((c) => h('li', {}, h('a', { href: `/preview/${mode === 'category' ? 'category' : 'collection'}?c=${encodeURIComponent(c.slug)}` }, h('span', { class: 'eyebrow' }, KIND[c.kind] || ''), h('strong', {}, c.name), h('span', { class: 'pd-note' }, `${c.products} instrument${c.products === 1 ? '' : 's'}`))))) : h('div', { class: 'pg-state' }, h('h2', {}, mode === 'category' ? 'No categories yet.' : 'No collections are published yet.'), h('p', {}, 'Browse all instruments instead.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'All instruments')));
+    const cm = $('.cmp-bar'); if (cm) cm.remove();
+    return;
+  }
+  if (mode && slug) {
+    const list = mode === 'category' ? (facets.categories || []) : (facets.collections || []), it = list.find((c) => c.slug === slug);
+    if (!it) { crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], [mode === 'category' ? 'Categories' : 'Collections', `/preview/${mode}`], ['Not found']]); $('main .wrap .shop').replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, mode === 'category' ? 'This category is not available.' : 'This collection is not available.'), h('a', { class: 'btn ghost mini', href: `/preview/${mode}` }, 'See all'))); return; }
+    crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], [mode === 'category' ? 'Categories' : 'Collections', `/preview/${mode}`], [it.name]]);
+    $('.pg-head h1').textContent = it.name; if (it.seo_description) $('.pg-head .pg-lead').textContent = it.seo_description; document.title = (it.seo_title || it.name) + ' | Splendid Beauty';
+  } else crumbs([['Home', '/preview-04'], ['Shop']]);
   const search = input({ type: 'search', id: 'search', placeholder: 'Name or code', value: st.q, 'aria-label': 'Search instruments' });
   const kinds = h('fieldset', {}, h('legend', {}, 'Type'), radio('kind', '', 'All instruments'), ...(facets.kinds || []).map((k) => radio('kind', k.kind, `${KIND[k.kind] || k.kind} (${k.products})`)));
   const steels = h('fieldset', {}, h('legend', {}, 'Steel as listed'), radio('steel', '', 'Any'), ...(facets.steel_listed || []).map((s) => radio('steel', s.label, `${s.label} (${s.products})`)));
@@ -63,9 +85,9 @@ async function shop() {
   let seq = 0;
   async function run() {
     const my = ++seq, p = new URLSearchParams({ country: country(), limit: '24', offset: String((st.page - 1) * 24) });
-    for (const k of ['q', 'kind', 'category', 'size', 'sort']) if (st[k]) p.set(k, st[k]);
+    for (const k of ['q', 'kind', 'category', 'collection', 'size', 'sort']) if (st[k]) p.set(k, st[k]);
     if (st.listed_steel) p.set('listed_steel', st.listed_steel);
-    const keep = new URLSearchParams(); for (const k of ['q', 'kind', 'size', 'sort']) if (st[k]) keep.set(k, st[k]); if (st.listed_steel) keep.set('steel', st.listed_steel); if (st.page > 1) keep.set('page', st.page);
+    const keep = new URLSearchParams(); if (mode && slug) keep.set('c', slug); for (const k of ['q', 'kind', 'size', 'sort']) if (st[k]) keep.set(k, st[k]); if (st.listed_steel) keep.set('steel', st.listed_steel); if (st.page > 1) keep.set('page', st.page);
     history.replaceState(null, '', location.pathname + (keep.toString() ? '?' + keep : ''));
     grid.setAttribute('aria-busy', 'true');
     let d; try { d = await api('storefront/search?' + p); } catch { if (my === seq) unavailable(grid, count); return; }
@@ -141,7 +163,15 @@ async function product() {
       h('div', { class: 'pd-actions' }, add, cmpBtn, h('a', { class: 'btn ghost', href: '/preview/enquire?type=wholesale&code=' + encodeURIComponent(p.code) }, 'Trade enquiry')), msg,
       dl, h('p', { class: 'pd-note' }, 'Specifications are taken from the existing product listing. Anything not shown has not been verified.'), p.description ? h('p', {}, p.description) : null,
       h('p', { class: 'pd-note' }, h('a', { href: '/preview/shop' }, '← All instruments'), ' · ', h('a', { href: '/preview/returns' }, 'Returns and warranty'), ' · ', h('a', { href: '/preview/shipping' }, 'Shipping')))));
+  crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], ...(p.category ? [[p.category.name, '/preview/category?c=' + encodeURIComponent(p.category.slug)]] : []), [p.title]]);
   const cs = await countrySelect(() => location.reload()); if (cs) $('#country').replaceChildren(cs);
+  if (p.category) {
+    try {
+      const rel = await api(`storefront/search?country=${country()}&category=${encodeURIComponent(p.category.slug)}&limit=5`);
+      const others = (rel.items || []).filter((x) => x.code !== p.code).slice(0, 4);
+      if (others.length) root.parentElement.append(h('section', { class: 'pg-sec related', 'aria-labelledby': 'relh' }, h('h2', { id: 'relh' }, 'More in ' + p.category.name), h('ul', { class: 'tiles thumbs' }, others.map((x) => h('li', {}, h('a', { href: '/preview/product?code=' + encodeURIComponent(x.code) }, h('img', { src: img(x.image), alt: '', loading: 'lazy' }), h('strong', {}, x.title), h('span', { class: 'pd-note' }, x.code)))))));
+    } catch { /* related products are optional */ }
+  }
 }
 
 /* ---------- enquiries (contact, wholesale, academy, private label, samples) ---------- */

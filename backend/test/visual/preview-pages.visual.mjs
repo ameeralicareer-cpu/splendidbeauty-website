@@ -10,14 +10,15 @@ const require = createRequire('/opt/npm-tools/node_modules/x.js');
 const { chromium } = require('playwright');
 const root = new URL('../../../', import.meta.url).pathname, fx = JSON.parse(readFileSync(new URL('./fixtures.json', import.meta.url)));
 const T = { '.webp': 'image/webp', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
-const items = fx.search.items;
+const slugOf = (n) => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const items = fx.search.items.map((i) => ({ ...i, category: { ...i.category, slug: slugOf(i.category.name) } }));
 const calls = [];
 const srv = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   if (p.startsWith('/api/v1/')) {
     const a = p.slice(8); calls.push(a + u.search); const send = (code, o) => { s.writeHead(code, { 'content-type': 'application/json' }); s.end(JSON.stringify(o)); };
-    if (a === 'storefront/search') { let r = items; const k = u.searchParams.get('kind'), t = (u.searchParams.get('q') || '').toLowerCase(); if (k) r = r.filter((i) => i.kind === k); if (t) r = r.filter((i) => (i.title + i.code).toLowerCase().includes(t)); return send(200, { ...fx.search, items: r, total: r.length }); }
-    if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); return send(200, { categories: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
+    if (a === 'storefront/search') { let r = items; const k = u.searchParams.get('kind'), cat = u.searchParams.get('category'), t = (u.searchParams.get('q') || '').toLowerCase(); if (cat) r = r.filter((i) => i.category.slug === cat); if (k) r = r.filter((i) => i.kind === k); if (t) r = r.filter((i) => (i.title + i.code).toLowerCase().includes(t)); return send(200, { ...fx.search, items: r, total: r.length }); }
+    if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); const cats = {}; items.forEach((i) => { cats[i.category.slug] = cats[i.category.slug] || { kind: i.kind, name: i.category.name, slug: i.category.slug, parent: null, products: 0 }; cats[i.category.slug].products++; }); return send(200, { categories: Object.values(cats), collections: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
     if (a === 'storefront/catalogue') return send(200, fx.catalogue);
     if (a === 'storefront/product') { const i = items.find((x) => x.code === u.searchParams.get('code')); if (!i) return send(404, { error: 'not_found' }); const base = i.image.replace('-1.jpg', ''); return send(200, { ...i, specs: { Size: '6" to 7"', Finish: 'Silver', Packing: 'Leather pouch included' }, gallery: [1, 2, 3, 4].map((n) => ({ path: `${base}-${n}.jpg`, alt: `${i.title}, image ${n}` })), variants: fx.catalogue.products.find((x) => x.code === i.code).variants, specs_verified: false, description: null }); }
     if (a === 'storefront/compare') { const cs = (u.searchParams.get('code') || '').split(',').reverse(); return send(200, { products: cs.map((c) => ({ code: c, title: 'T ' + c })), rows: [{ label: 'Category', values: cs.map((c) => 'Cat ' + c) }, { label: 'Availability', values: cs.map(() => 'enquire') }] }); }
@@ -32,7 +33,7 @@ const srv = http.createServer(async (q, s) => {
 await new Promise((r) => srv.once('listening', r)); const base = 'http://localhost:' + srv.address().port;
 const out = process.env.OUT ?? '/tmp/sb-pages'; mkdirSync(out, { recursive: true });
 const browser = await chromium.launch(); const sizes = { desktop: [1440, 900], tablet: [834, 1112], mobile: [390, 844] };
-const pagesToCheck = ['shop', 'product?code=SB-SC-031', 'account', 'contact', 'trade', 'academy', 'students', 'private-label', 'craftsmanship', 'ambassador', 'about', 'faq', 'shipping', 'returns', 'wholesale', 'guides', 'guide-scissor-care'];
+const pagesToCheck = ['shop', 'category', 'collection', 'category?c=hair-cutting-scissors', 'collection?c=nothing', 'product?code=SB-SC-031', 'account', 'contact', 'trade', 'academy', 'students', 'private-label', 'craftsmanship', 'ambassador', 'about', 'faq', 'shipping', 'returns', 'wholesale', 'guides', 'guide-scissor-care'];
 let failures = 0; const bad = (m) => { failures++; console.log('FAIL', m); };
 for (const [name, [w, h]] of Object.entries(sizes)) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
@@ -44,6 +45,22 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     const m = await page.evaluate(() => ({ side: document.documentElement.scrollWidth > innerWidth, h1: document.querySelector('h1')?.textContent, skip: !!document.querySelector('.skip'), emptyMain: document.querySelector('main').innerText.trim().length < 40, brokenImg: [...document.images].filter((i) => i.complete && i.naturalWidth === 0 && !i.hidden && !i.closest('[hidden]') && /\/images\/products/.test(i.src)).length }));
     if (m.side) bad(`${name} ${path} scrolls sideways`); if (m.emptyMain) bad(`${name} ${path} has an empty main`); if (m.brokenImg) bad(`${name} ${path} broken product images`); if (errs.length) bad(`${name} ${path} console: ${errs.join(' | ')}`);
     await page.screenshot({ path: `${out}/${name}-${path.replace(/[^a-z0-9]+/gi, '-')}.png`, fullPage: false }); await page.close();
+  }
+  { // categories, breadcrumbs, related products
+    const pg = await ctx.newPage(); await pg.goto(base + '/preview/category', { waitUntil: 'networkidle' });
+    const tiles = await pg.locator('.tiles a').count(); assert.ok(tiles >= 3, 'category index lists categories: ' + tiles);
+    await pg.goto(base + '/preview/category?c=hair-cutting-scissors', { waitUntil: 'networkidle' });
+    assert.equal((await pg.locator('.pg-head h1').innerText()).trim(), 'Hair Cutting Scissors', 'category heading');
+    const nCat = await pg.locator('#grid .product').count(); assert.ok(nCat > 0 && nCat < 12, 'category filters the grid: ' + nCat);
+    assert.equal((await pg.locator('.crumbs li').allInnerTexts()).join('>'), 'Home>Shop>Categories>Hair Cutting Scissors', 'category breadcrumb');
+    assert.equal(await pg.locator('.crumbs [aria-current=page]').count(), 1, 'one current crumb');
+    await pg.goto(base + '/preview/category?c=nope', { waitUntil: 'networkidle' }); assert.ok((await pg.locator('.pg-state').innerText()).includes('not available'), 'unknown category message');
+    await pg.goto(base + '/preview/collection', { waitUntil: 'networkidle' }); assert.ok((await pg.locator('.pg-state').innerText()).includes('No collections'), 'empty collections message');
+    await pg.goto(base + '/preview/product?code=SB-SC-031', { waitUntil: 'networkidle' });
+    { const c = await pg.locator('.crumbs li').allInnerTexts(); assert.deepEqual(c.slice(0, 3), ['Home', 'Shop', 'Hair Cutting Scissors'], 'product breadcrumb'); }
+    const rel = await pg.locator('.related .tiles a').count(); assert.ok(rel > 0 && rel <= 4, 'related products shown: ' + rel);
+    assert.equal(await pg.locator('.related a[href*="SB-SC-031"]').count(), 0, 'product is not related to itself');
+    await pg.close();
   }
   if (name !== 'tablet') {
     const page = await ctx.newPage(); await page.goto(base + '/preview/shop', { waitUntil: 'networkidle' });
