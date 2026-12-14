@@ -23,7 +23,7 @@ const items = fx.search.items.map((i) => ({ ...i, category: { ...i.category, slu
   if (missing.length) { console.log('FAIL pages call API paths that are not in openapi.yaml:', missing.join(', ')); process.exit(1); }
   console.log('API contract: ' + used.size + ' paths used by the pages are all documented');
 }
-const calls = []; let savedCart = null; const orders = [], captures = [];
+const calls = []; let savedCart = null; const orders = [], captures = [], resets = [];
 const srv = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   if (p.startsWith('/api/v1/')) {
@@ -31,6 +31,7 @@ const srv = http.createServer(async (q, s) => {
     if (a === 'storefront/search') { let r = items; const k = u.searchParams.get('kind'), cat = u.searchParams.get('category'), t = (u.searchParams.get('q') || '').toLowerCase(); if (cat) r = r.filter((i) => i.category.slug === cat); if (k) r = r.filter((i) => i.kind === k); if (t) r = r.filter((i) => (i.title + i.code).toLowerCase().includes(t)); return send(200, { ...fx.search, items: r, total: r.length }); }
     if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); const cats = {}; items.forEach((i) => { cats[i.category.slug] = cats[i.category.slug] || { kind: i.kind, name: i.category.name, slug: i.category.slug, parent: null, products: 0 }; cats[i.category.slug].products++; }); return send(200, { categories: Object.values(cats), collections: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
     if (a === 'storefront/catalogue') return send(200, { ...fx.catalogue, products: fx.catalogue.products.map((pr) => ({ ...pr, variants: pr.variants.map((v) => (v.sku === 'SB-SC-001-J2' ? { ...v, price: { amount_minor: 12000, currency: 'GBP', exponent: 2 }, availability: 'in_stock' } : v)) })) });
+    if (a === 'trade/reset') { let b = ''; for await (const c of q) b += c; resets.push(JSON.parse(b)); return send(200, { ok: true }); }
     if (a === 'checkout/orders') { let b = ''; for await (const c of q) b += c; orders.push(JSON.parse(b)); return send(200, { number: 'SB-ZZ-1', tracking_token: 't', paypal_order_id: 'PP1', currency: 'GBP', exponent: 2, subtotal_minor: 24000, discount_minor: 0, total_minor: 24000, has_preorder: false, approve_url: 'https://www.sandbox.paypal.com/checkoutnow?token=PP1' }); }
     if (a === 'checkout/capture') { let b = ''; for await (const c of q) b += c; captures.push(JSON.parse(b)); return send(200, { number: 'SB-ZZ-1', status: 'paid' }); }
     if (a === 'public/cart/save') { let b = ''; for await (const c of q) b += c; const j = JSON.parse(b); savedCart = { country: j.country, items: j.items }; return send(200, { recovery_token: '11111111-2222-3333-4444-555555555555', expires_in_days: 30, reminders_requested: false }); }
@@ -49,7 +50,7 @@ const srv = http.createServer(async (q, s) => {
 await new Promise((r) => srv.once('listening', r)); const base = 'http://localhost:' + srv.address().port;
 const out = process.env.OUT ?? '/tmp/sb-pages'; mkdirSync(out, { recursive: true });
 const browser = await chromium.launch(); const sizes = { desktop: [1440, 900], tablet: [834, 1112], mobile: [390, 844] };
-const pagesToCheck = ['shop', 'category', 'collection', 'category?c=hair-cutting-scissors', 'collection?c=nothing', 'product?code=SB-SC-031', 'account', 'contact', 'trade', 'academy', 'students', 'private-label', 'craftsmanship', 'ambassador', 'about', 'faq', 'shipping', 'returns', 'wholesale', 'guides', 'guide-scissor-care'];
+const pagesToCheck = ['shop', 'category', 'collection', 'category?c=hair-cutting-scissors', 'collection?c=nothing', 'product?code=SB-SC-031', 'account', 'contact', 'distributors', 'custom-branding', 'steel-quality', 'demonstrations', 'support', 'trade', 'academy', 'students', 'private-label', 'craftsmanship', 'ambassador', 'about', 'faq', 'shipping', 'returns', 'wholesale', 'guides', 'guide-scissor-care'];
 let failures = 0; const bad = (m) => { failures++; console.log('FAIL', m); };
 for (const [name, [w, h]] of Object.entries(sizes)) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
@@ -107,6 +108,12 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     await cp.click('#coGo'); await cp.waitForSelector('#coPay'); assert.equal(orders[1].idempotency_key, o.idempotency_key, 'same details reuse the same key');
     await cp.goto(base + '/preview/checkout?paypal=return&token=PP1', { waitUntil: 'networkidle' }); await cp.waitForSelector('.pg-state h2'); assert.ok((await cp.locator('.pg-state h2').innerText()).includes('Test payment received')); assert.equal(captures[0].paypal_order_id, 'PP1'); assert.equal(await cp.evaluate(() => localStorage.getItem('sb_stage_bag')), '[]', 'bag cleared after payment');
     await cp.close();
+    // email links: recovery form, confirmed address, expired link; the token never stays in the address bar
+    const ep = await ctx.newPage(); await ep.goto(base + '/preview/account#access_token=tok123&type=recovery', { waitUntil: 'networkidle' });
+    assert.equal(new URL(ep.url()).hash, '', 'token removed from the address'); await ep.fill('input >> nth=0', 'a-long-password-1'); await ep.fill('input >> nth=1', 'different-password-2'); await ep.click('button[type=submit]');
+    assert.ok((await ep.locator('.pg-msg').innerText()).includes('do not match')); await ep.fill('input >> nth=1', 'a-long-password-1'); await ep.click('button[type=submit]'); await ep.waitForSelector('.pg-state h2');
+    assert.deepEqual(resets[0], { access_token: 'tok123', password: 'a-long-password-1' }); await ep.goto('about:blank'); await ep.goto(base + '/preview/account#access_token=t&type=signup', { waitUntil: 'networkidle' }); assert.ok((await ep.locator('.pg-state h2').innerText()).includes('confirmed'));
+    await ep.goto('about:blank'); await ep.goto(base + '/preview/account#error=access_denied&error_code=otp_expired', { waitUntil: 'networkidle' }); assert.ok((await ep.locator('.pg-state h2').innerText()).includes('expired')); await ep.close();
     await bp.close(); await ap.close();
   }
   if (name !== 'tablet') {

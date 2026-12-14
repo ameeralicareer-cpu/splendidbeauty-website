@@ -206,8 +206,24 @@ async function service() {
 }
 
 /* ---------- customer account ---------- */
+// Links in confirmation and recovery emails arrive with the details in the part of the address after "#".
+function emailLanding(root) {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (!q.has('access_token') && !q.has('error_code') && !q.has('error')) return false;
+  const type = q.get('type'), tok = q.get('access_token') || '', failed = q.has('error') || q.has('error_code');
+  history.replaceState(null, '', location.pathname); // the token never stays in the address bar or history
+  if (failed) { root.replaceChildren(h('div', { class: 'pg-state', role: 'alert' }, h('h2', {}, 'That link has expired or was already used.'), h('p', {}, 'Request a new one from the sign-in page.'), h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'Back to sign in'))); return true; }
+  if (type === 'recovery' && tok) {
+    const box = h('p', { class: 'pg-msg', hidden: true, role: 'alert' }), pw = input({ type: 'password', required: true, minlength: 12, autocomplete: 'new-password' }), pw2 = input({ type: 'password', required: true, minlength: 12, autocomplete: 'new-password' });
+    root.replaceChildren(h('form', { class: 'pg-form', onsubmit: async (e) => { e.preventDefault(); if (pw.value !== pw2.value) return say(box, 'The two passwords do not match.', true); e.submitter.disabled = true; try { await api('trade/reset', { access_token: tok, password: pw.value }); root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Your password has been changed.'), h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'Sign in'))); } catch { say(box, 'We could not change the password. The link may have expired. Request a new one.', true); e.submitter.disabled = false; } } }, h('h2', {}, 'Choose a new password'), field('New password (12 characters or more)', pw), field('Repeat the password', pw2), h('button', { class: 'btn', type: 'submit' }, 'Change password'), box));
+    return true;
+  }
+  root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Your email address is confirmed.'), h('p', {}, 'You can now sign in.'), h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'Sign in')));
+  return true;
+}
 async function account() {
   const root = $('#account');
+  if (emailLanding(root)) return;
   try { await api('account/overview'); } catch (e) { if (e.status === 401) return signedOut(root); }
   return dashboard(root);
 }
@@ -314,6 +330,12 @@ async function checkout() {
     h('fieldset', {}, h('legend', {}, 'Promotion'), f('coCode', 'Promotion code (optional)', { autocomplete: 'off' })),
     h('p', { id: 'coMsg2', class: 'pg-msg', hidden: true, role: 'alert' }), h('button', { class: 'btn', type: 'submit', id: 'coGo' }, 'Review order'));
   root.replaceChildren(h('div', { class: 'co' }, form, summary));
+  // A signed-in customer gets their details and saved addresses offered; guests are never asked to register.
+  api('account/overview').then(async (me) => {
+    if (me.email && !$('#coEmail').value) $('#coEmail').value = me.email; if (me.full_name && !$('#coName').value) $('#coName').value = me.full_name;
+    const a = await api('account/addresses'), list = (a.items || []).filter((x) => x.country === country());
+    if (list.length) { const sel = h('select', { id: 'coSaved', 'aria-label': 'Use a saved address' }, h('option', { value: '' }, 'Choose a saved address'), list.map((x, i) => h('option', { value: i }, [x.label, x.line1, x.city, x.postcode].filter(Boolean).join(', ')))); sel.addEventListener('change', () => { const x = list[+sel.value]; if (!x) return; $('#coName').value = x.full_name || $('#coName').value; $('#coLine1').value = x.line1 || ''; $('#coLine2').value = x.line2 || ''; $('#coCity').value = x.city || ''; $('#coRegion').value = x.region || ''; $('#coPost').value = x.postcode || ''; }); form.querySelectorAll('fieldset')[1].insertBefore(sel, form.querySelectorAll('fieldset')[1].children[1]); }
+  }).catch(() => {}); // signed out or unavailable: guest checkout carries on
   const val = (id) => $('#' + id).value.trim(), errs = {};
   const flag = (id, text) => { const e = $('#' + id + 'E'), i = $('#' + id); e.textContent = text; e.hidden = !text; if (text) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', id + 'E'); } else { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); } return !text; };
   form.addEventListener('submit', async (e) => {
