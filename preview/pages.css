@@ -82,3 +82,4 @@ main p a,main li a,main td a,main dd a{text-decoration:underline;text-underline-
 .bz-film video{display:block;width:100%;max-height:70vh;background:#000}.bz-film{margin:0 0 34px}.bz-list{padding-left:18px;line-height:1.8;color:#d9d4c9}
 .bz-form{border-top:1px solid var(--line);padding-top:30px;max-width:720px}.bz-form h2{font:400 26px Georgia,serif;margin:0 0 8px}
 @media(max-width:860px){.bz-split,.bz-split.rev{grid-template-columns:1fr;gap:28px}.bz-split.rev .bz-text{order:0}.bz-dl{grid-template-columns:1fr;gap:0}.bz-dl dt{border-top:1px solid var(--line);padding-bottom:0}.bz-dl dd{border-top:0;padding-top:4px}.bz-fig img{aspect-ratio:4/3}.bz-fig.bz-wide img{aspect-ratio:16/9}}
+@media(max-width:900px){.footgrid a{display:inline-block;padding:6px 0;min-height:32px;box-sizing:border-box}}
