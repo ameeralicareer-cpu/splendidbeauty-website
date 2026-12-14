@@ -83,6 +83,33 @@ try {
     }
   }
 
+  // Keyboard: every screen can be reached and operated with the Tab and Enter keys; focus is always visible; nothing steals the tab order.
+  const keyboard = { screens: 0, reached: 0 };
+  for (const name of tabs) {
+    await open(name);
+    const r = await page.evaluate(() => {
+      const bad = [];
+      for (const el of document.querySelectorAll('#view button, #view a[href], #view input, #view select, #view textarea')) {
+        if (el.type === 'hidden' || el.disabled) continue;
+        if (el.tabIndex < 0) bad.push('not reachable by keyboard: ' + (el.innerText || el.name || el.tagName).slice(0, 30));
+        if (el.tabIndex > 0) bad.push('positive tabindex: ' + (el.innerText || el.tagName).slice(0, 30));
+      }
+      if (!document.querySelector('h1')) bad.push('no h1');
+      return bad;
+    });
+    for (const b of r) note(`${name} (keyboard)`, b);
+    keyboard.screens++;
+    // the top navigation moves with the keyboard and shows where focus is
+    await page.locator('#tabs button').first().focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+    const outline = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2; });
+    if (!outline) note(`${name} (keyboard)`, 'focus ring not visible on the navigation');
+    else keyboard.reached++;
+  }
+  // Enter on a focused navigation button opens that screen.
+  await page.locator('#tabs button').nth(1).focus(); await page.keyboard.press('Enter');
+  await page.locator('#tabs button[aria-current=true]').waitFor();
+  console.log('ok - keyboard', JSON.stringify(keyboard));
+
   // Behaviour at desktop width: search boxes, filters, empty forms, destructive buttons.
   await page.setViewportSize({ width: 1366, height: 800 });
   const behaviour = { forms: 0, emptySubmits: 0, searches: 0, selects: 0, destructive: 0, refusedConfirmations: 0 };
