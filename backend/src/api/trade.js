@@ -12,6 +12,13 @@ const withCookies = (res, cookies) => { for (const c of cookies) res.headers.app
 const setCookie = (/** @type {string} */ v, /** @type {number} */ age) => `${TRADE_SESSION}=${v}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text = (/** @type {unknown} */ v, /** @type {number} */ max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** Where an email link lands. Only these fixed paths on this site's own address are ever sent; anything else is ignored and the project's default applies.
+ *  @param {Request} request @param {any} body */
+export function landingQuery(request, body) {
+  const ok = new Set(['/portal/trade', '/preview/account']);
+  const path = typeof body?.return_to === 'string' ? body.return_to : '';
+  return ok.has(path) ? '?redirect_to=' + encodeURIComponent(new URL(request.url).origin + path) : '';
+}
 
 /** @param {string} action @param {Request} request @param {{db: any, bot: (body: any) => Promise<void>, limit: (name: string, subject?: string) => Promise<void>, after: (p: Promise<any>) => void, dispatch: () => Promise<any>, loadImage: (path: string) => Promise<Uint8Array|null>}} ctx */
 export async function tradeRoute(action, request, ctx) {
@@ -43,7 +50,7 @@ export async function tradeRoute(action, request, ctx) {
     await ctx.limit('register');
     const password = String(body.password ?? '');
     if (password.length < 12 || password.length > 100) throw new ApiError(400, 'weak_password');
-    const r = await db.auth('signup', { body: { email: text(body.email, 200), password } });
+    const r = await db.auth('signup' + landingQuery(request, body), { body: { email: text(body.email, 200), password } });
     if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
     // The same answer whether or not the address already has an account.
     if (!r.ok && r.status >= 500) throw new ApiError(502, 'sign_up_failed');
@@ -53,7 +60,7 @@ export async function tradeRoute(action, request, ctx) {
     await ctx.bot(body);
     await ctx.limit('forgot');
     await ctx.limit('forgot-email', text(body.email, 200));
-    const r = await db.auth('recover', { body: { email: text(body.email, 200) } });
+    const r = await db.auth('recover' + landingQuery(request, body), { body: { email: text(body.email, 200) } });
     if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
     return json({ ok: true }); // the same answer whether or not the address has a login
   }
