@@ -123,9 +123,10 @@ export function compareRows(products) {
 const pick = (/** @type {any} */ o, /** @type {string[]} */ keys) =>
   Object.fromEntries(keys.filter((k) => typeof o?.[k] === 'string' || typeof o?.[k] === 'number').map((k) => [k, String(o[k])]));
 
-/** Where PayPal sends the buyer afterwards: only pages on this site that know how to finish a payment.
- *  @param {string} origin @param {string} path */
-const returnPage = (origin, path) => origin + (path === '/preview-04' ? path : '/cart');
+/** Where PayPal sends the customer back to. Only these pages are accepted; anything else falls back to the older bag page. */
+export const RETURN_PAGES = new Set(['/preview-04', '/preview/checkout']);
+/** @param {string} origin @param {string} path */
+export const returnPage = (origin, path) => origin + (RETURN_PAGES.has(path) ? path : '/cart');
 
 /** @param {string} action @param {Request} request @param {{env: any, db: any, fetcher: typeof fetch, after: (p: Promise<any>) => void, dispatch: () => Promise<any>, limit: (name: string, subject?: string) => Promise<void>}} ctx */
 export async function checkoutRoute(action, request, ctx) {

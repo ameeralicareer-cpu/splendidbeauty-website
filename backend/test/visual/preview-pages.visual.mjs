@@ -16,13 +16,14 @@ const items = fx.search.items.map((i) => ({ ...i, category: { ...i.category, slu
 {
   const spec = readFileSync(new URL('../../docs/openapi.yaml', import.meta.url), 'utf8'), known = new Set([...spec.matchAll(/^ {2}\/([^:\s]+):/gm)].map((m) => m[1]));
   for (const m of readFileSync(new URL('../../src/api/trade.js', import.meta.url), 'utf8').matchAll(/action === '([a-z.]+)'/g)) known.add('trade/' + m[1]); // customer sign-in routes are not in the OpenAPI document
+  for (const m of readFileSync(new URL('../../src/api/shop.js', import.meta.url), 'utf8').slice(readFileSync(new URL('../../src/api/shop.js', import.meta.url), 'utf8').indexOf('export async function checkoutRoute')).matchAll(/action === '(orders|capture|track)'/g)) known.add('checkout/' + m[1]); // checkout routes are not in the OpenAPI document
   const used = new Set();
   for (const [f, re] of [['../../../preview/app.js', /\bapi\(\s*[`']([a-z][a-z0-9/.-]+)/g], ['../../../store/catalogue-adapter.js', /(?<![.\w])get\(\s*'([a-z][a-z0-9/.-]+)/g]]) for (const m of readFileSync(new URL(f, import.meta.url), 'utf8').matchAll(re)) used.add(m[1].replace(/\/$/, ''));
   const missing = [...used].filter((u) => !known.has(u) && !known.has(u.replace(/^(.*)\/[^/]+$/, '$1/{id}')));
   if (missing.length) { console.log('FAIL pages call API paths that are not in openapi.yaml:', missing.join(', ')); process.exit(1); }
   console.log('API contract: ' + used.size + ' paths used by the pages are all documented');
 }
-const calls = []; let savedCart = null;
+const calls = []; let savedCart = null; const orders = [], captures = [];
 const srv = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   if (p.startsWith('/api/v1/')) {
@@ -30,6 +31,8 @@ const srv = http.createServer(async (q, s) => {
     if (a === 'storefront/search') { let r = items; const k = u.searchParams.get('kind'), cat = u.searchParams.get('category'), t = (u.searchParams.get('q') || '').toLowerCase(); if (cat) r = r.filter((i) => i.category.slug === cat); if (k) r = r.filter((i) => i.kind === k); if (t) r = r.filter((i) => (i.title + i.code).toLowerCase().includes(t)); return send(200, { ...fx.search, items: r, total: r.length }); }
     if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); const cats = {}; items.forEach((i) => { cats[i.category.slug] = cats[i.category.slug] || { kind: i.kind, name: i.category.name, slug: i.category.slug, parent: null, products: 0 }; cats[i.category.slug].products++; }); return send(200, { categories: Object.values(cats), collections: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
     if (a === 'storefront/catalogue') return send(200, { ...fx.catalogue, products: fx.catalogue.products.map((pr) => ({ ...pr, variants: pr.variants.map((v) => (v.sku === 'SB-SC-001-J2' ? { ...v, price: { amount_minor: 12000, currency: 'GBP', exponent: 2 }, availability: 'in_stock' } : v)) })) });
+    if (a === 'checkout/orders') { let b = ''; for await (const c of q) b += c; orders.push(JSON.parse(b)); return send(200, { number: 'SB-ZZ-1', tracking_token: 't', paypal_order_id: 'PP1', currency: 'GBP', exponent: 2, subtotal_minor: 24000, discount_minor: 0, total_minor: 24000, has_preorder: false, approve_url: 'https://www.sandbox.paypal.com/checkoutnow?token=PP1' }); }
+    if (a === 'checkout/capture') { let b = ''; for await (const c of q) b += c; captures.push(JSON.parse(b)); return send(200, { number: 'SB-ZZ-1', status: 'paid' }); }
     if (a === 'public/cart/save') { let b = ''; for await (const c of q) b += c; const j = JSON.parse(b); savedCart = { country: j.country, items: j.items }; return send(200, { recovery_token: '11111111-2222-3333-4444-555555555555', expires_in_days: 30, reminders_requested: false }); }
     if (a === 'public/cart/recover') { if (!savedCart) return send(404, { error: 'not_found' }); return send(200, savedCart); }
     if (a === 'public/cart/delete') { savedCart = null; return send(200, { deleted: true }); }
@@ -84,7 +87,7 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     assert.match(await bp.locator('.bag-total').innerText(), /Subtotal shown when every item has a price/, 'unpriced line blocks the subtotal');
     assert.ok(await bp.locator('a:has-text("Continue to secure checkout")').count() === 0, 'checkout disabled while a line cannot be ordered');
     await bp.locator('button:has-text("Remove")').nth(1).click(); await bp.waitForTimeout(400);
-    assert.match(await bp.locator('.bag-total').innerText(), /£240\.00/, 'server price x quantity: 2 x 120.00'); assert.ok(await bp.locator('a:has-text("Continue to secure checkout")').count() === 1, 'checkout link when all lines can be ordered');
+    assert.match(await bp.locator('.bag-total').innerText(), /£240\.00/, 'server price x quantity: 2 x 120.00'); assert.ok(await bp.locator('a[href="/preview/checkout"]').count() === 1, 'checkout link when all lines can be ordered');
     await bp.locator('button:has-text("Save my bag")').click(); await bp.waitForSelector('.pg-note-box input'); assert.match(await bp.inputValue('.pg-note-box input'), /\/preview\/bag\?recover=11111111-2222-3333-4444-555555555555$/, 'recovery link shown');
     assert.equal(JSON.stringify(savedCart.items), '[{"sku":"SB-SC-001-J2","quantity":2}]', 'only sku and quantity are sent, no prices');
     await bp.evaluate(() => { localStorage.setItem('sb_stage_bag', '[]'); localStorage.removeItem('sb_stage_saved'); });
@@ -94,6 +97,16 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     await bp.evaluate(() => localStorage.clear()); const ap = await ctx.newPage(); await ap.goto(base + '/preview/shop?utm_source=newsletter&utm_campaign=ZZ-test&ref=zzacademy', { waitUntil: 'networkidle' }); await ap.locator('#sbAttr .y').click();
     assert.equal(await ap.evaluate(() => JSON.stringify(window.SBAttr.get())), '{"source":"newsletter","campaign":"ZZ-test","landing_path":"/preview/shop"}', 'first-touch campaign kept after consent'); assert.equal(await ap.evaluate(() => window.SBAttr.referral()), 'ZZACADEMY', 'referral kept after consent');
     await ap.goto(base + '/preview/shop?utm_source=other', { waitUntil: 'networkidle' }); assert.equal(await ap.evaluate(() => window.SBAttr.get().source), 'newsletter', 'later visits do not overwrite first touch');
+    // checkout
+    const cp = await ctx.newPage(); await cp.goto(base + '/preview/checkout', { waitUntil: 'networkidle' }); assert.ok((await cp.locator('.pg-state').innerText()).includes('empty'), 'checkout with an empty bag');
+    await cp.evaluate(() => localStorage.setItem('sb_stage_bag', JSON.stringify([{ sku: 'SB-SC-001-J2', code: 'SB-SC-001', title: 'Amethyst', label: 'J2', qty: 2 }]))); await cp.reload({ waitUntil: 'networkidle' });
+    await cp.click('#coGo'); assert.equal(await cp.evaluate(() => document.activeElement.id), 'coEmail', 'focus moves to the first invalid field'); assert.equal(await cp.getAttribute('#coEmail', 'aria-invalid'), 'true'); assert.ok((await cp.locator('#coEmailE').innerText()).includes('email address'), 'plain-language error');
+    await cp.fill('#coEmail', 'zz@example.test'); await cp.fill('#coName', 'ZZ Test'); await cp.fill('#coLine1', '1 Test Street'); await cp.fill('#coCity', 'Testville'); await cp.fill('#coPost', 'ZZ1 1ZZ');
+    await cp.click('#coGo'); await cp.waitForSelector('#coPay'); assert.match(await cp.locator('#coTotals').innerText(), /Total\s*£240\.00/, 'server total shown'); assert.match(await cp.getAttribute('#coPay', 'href'), /sandbox\.paypal\.com/);
+    const o = orders[0]; assert.equal(o.return_path, '/preview/checkout'); assert.deepEqual(o.items, [{ sku: 'SB-SC-001-J2', quantity: 2 }]); assert.ok(!JSON.stringify(o).match(/price|amount|total/i), 'no price is sent to the server'); assert.ok(/^[0-9a-f]{48}$/.test(o.idempotency_key), 'idempotency key');
+    await cp.click('#coGo'); await cp.waitForSelector('#coPay'); assert.equal(orders[1].idempotency_key, o.idempotency_key, 'same details reuse the same key');
+    await cp.goto(base + '/preview/checkout?paypal=return&token=PP1', { waitUntil: 'networkidle' }); await cp.waitForSelector('.pg-state h2'); assert.ok((await cp.locator('.pg-state h2').innerText()).includes('Test payment received')); assert.equal(captures[0].paypal_order_id, 'PP1'); assert.equal(await cp.evaluate(() => localStorage.getItem('sb_stage_bag')), '[]', 'bag cleared after payment');
+    await cp.close();
     await bp.close(); await ap.close();
   }
   if (name !== 'tablet') {

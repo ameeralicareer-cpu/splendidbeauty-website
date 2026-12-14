@@ -287,11 +287,64 @@ async function bag() {
     if (saved) showLink(saved.token);
     root.replaceChildren(h('table', { class: 'tbl bag' }, h('thead', {}, h('tr', {}, h('th', {}, 'Item'), h('th', {}, 'Quantity'), h('th', { class: 'num' }, 'Price'), h('th', {}, h('span', { class: 'sr' }, 'Remove')))), h('tbody', {}, rows)),
       h('p', { class: 'bag-total' }, ok && cur ? h('span', {}, 'Subtotal ', h('strong', {}, money(total, cur.currency, cur.exponent))) : 'Subtotal shown when every item has a price.', h('small', { style: 'display:block;color:var(--muted)' }, 'Delivery is free. The server confirms the final total, tax and any promotion at checkout.')),
-      h('div', { class: 'pg-cta' }, ok ? h('a', { class: 'btn', href: '/cart' }, 'Continue to secure checkout') : h('button', { class: 'btn', disabled: true, type: 'button' }, 'Continue to secure checkout'), saveBtn, h('a', { class: 'btn ghost', href: '/preview/shop' }, 'Keep browsing')), out);
+      h('div', { class: 'pg-cta' }, ok ? h('a', { class: 'btn', href: '/preview/checkout' }, 'Continue to secure checkout') : h('button', { class: 'btn', disabled: true, type: 'button' }, 'Continue to secure checkout'), saveBtn, h('a', { class: 'btn ghost', href: '/preview/shop' }, 'Keep browsing')), out);
   };
   await draw();
   const cs = await countrySelect(() => draw()); if (cs) $('#country').replaceChildren(cs);
 }
 
-const PAGES = { shop, product, enquire, service, account, bag };
+/* ---------- checkout: server prices, one idempotent order, PayPal sandbox ---------- */
+async function checkout() {
+  const root = $('#checkout'), msg = $('#coMsg'), qs = new URLSearchParams(location.search);
+  crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], ['Bag', '/preview/bag'], ['Checkout']]);
+  if (qs.get('paypal') === 'return') return finish(qs.get('token'));
+  const items = store.get(BAGKEY, []).filter((x) => x && x.sku);
+  if (!items.length) { root.replaceChildren(h('div', { class: 'pg-state' }, h('h2', {}, 'Your bag is empty.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Browse instruments'))); return; }
+  let cat; try { cat = await api(`storefront/catalogue?country=${country()}&code=${encodeURIComponent([...new Set(items.map((i) => i.code || codeOfSku(i.sku)))].join(','))}`); } catch { root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Checkout is temporarily unavailable.'), h('p', {}, 'Your bag is kept on this device.'))); return; }
+  const find = (sku) => { for (const p of cat.products || []) for (const v of p.variants || []) if (v.sku === sku) return { p, v }; return null; };
+  if (!(cat.markets || []).some((m) => m.country === country())) { root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'We cannot deliver to this country yet.'), h('a', { class: 'btn ghost mini', href: '/preview/bag' }, 'Change country in the bag'))); return; }
+  let subtotal = 0, cur = null, ok = true;
+  const lines = items.map((it) => { const f = find(it.sku), live = f && f.v.price && (f.v.availability === 'in_stock' || f.v.availability === 'preorder'); if (!live) ok = false; else { subtotal += f.v.price.amount_minor * it.qty; cur = f.v.price; } return h('li', {}, h('span', {}, h('strong', {}, f ? f.p.title : it.sku), h('small', {}, `${f ? f.v.option_label : ''} × ${it.qty}`)), h('span', {}, live ? money(f.v.price.amount_minor * it.qty, f.v.price.currency, f.v.price.exponent) : 'Unavailable')); });
+  if (!ok) { root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Some items cannot be ordered online.'), h('p', {}, 'Please remove them in your bag to continue.'), h('a', { class: 'btn ghost mini', href: '/preview/bag' }, 'Back to the bag'))); return; }
+  const summary = h('aside', { class: 'co-sum', 'aria-label': 'Order summary' }, h('h2', {}, 'Order summary'), h('ul', {}, lines), h('p', { class: 'co-row' }, h('span', {}, 'Subtotal'), h('span', { id: 'coSub' }, money(subtotal, cur.currency, cur.exponent))), h('p', { class: 'co-row' }, h('span', {}, 'Delivery'), h('span', {}, 'Free')), h('div', { id: 'coTotals', 'aria-live': 'polite' }, h('p', { class: 'pd-note' }, 'The server confirms the final total, tax and any promotion when you review the order.')), h('p', { class: 'pd-note' }, 'Test checkout: PayPal sandbox only. No real money is taken.'));
+  const f = (id, label, attrs = {}) => h('div', { class: 'co-f' }, h('label', { for: id }, label, attrs.required ? h('span', { class: 'req', 'aria-hidden': 'true' }, ' *') : ''), h('input', { id, name: id, ...attrs }), h('p', { class: 'co-err', id: id + 'E', hidden: true }));
+  const form = h('form', { id: 'coForm', novalidate: true, class: 'co-form' },
+    h('fieldset', {}, h('legend', {}, 'Contact'), f('coEmail', 'Email', { type: 'email', required: true, autocomplete: 'email', inputmode: 'email' }), f('coName', 'Full name', { required: true, autocomplete: 'name' })),
+    h('fieldset', {}, h('legend', {}, 'Delivery address'), h('p', { class: 'pd-note' }, `Delivering to ${new Intl.DisplayNames(['en-GB'], { type: 'region' }).of(country())}. `, h('a', { href: '/preview/bag' }, 'Change country')), f('coLine1', 'Address', { required: true, autocomplete: 'address-line1' }), f('coLine2', 'Address line 2 (optional)', { autocomplete: 'address-line2' }), f('coCity', 'Town or city', { required: true, autocomplete: 'address-level2' }), f('coRegion', 'County or state (optional)', { autocomplete: 'address-level1' }), f('coPost', 'Postcode', { required: true, autocomplete: 'postal-code' })),
+    h('fieldset', {}, h('legend', {}, 'Promotion'), f('coCode', 'Promotion code (optional)', { autocomplete: 'off' })),
+    h('p', { id: 'coMsg2', class: 'pg-msg', hidden: true, role: 'alert' }), h('button', { class: 'btn', type: 'submit', id: 'coGo' }, 'Review order'));
+  root.replaceChildren(h('div', { class: 'co' }, form, summary));
+  const val = (id) => $('#' + id).value.trim(), errs = {};
+  const flag = (id, text) => { const e = $('#' + id + 'E'), i = $('#' + id); e.textContent = text; e.hidden = !text; if (text) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', id + 'E'); } else { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); } return !text; };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault(); const box = $('#coMsg2'); say(box, '', false);
+    const checks = [['coEmail', /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val('coEmail')), 'Enter an email address such as name@example.com.'], ['coName', val('coName').length > 1, 'Enter your full name.'], ['coLine1', val('coLine1').length > 2, 'Enter the first line of your address.'], ['coCity', val('coCity').length > 1, 'Enter your town or city.'], ['coPost', val('coPost').length > 2, 'Enter your postcode.']];
+    let first = null; for (const [id, good, text] of checks) { if (!flag(id, good ? '' : text) && !first) first = id; }
+    if (first) { $('#' + first).focus(); return; }
+    const body = { country: country(), email: val('coEmail'), full_name: val('coName'), discount_code: val('coCode'), return_path: '/preview/checkout', shipping: { line1: val('coLine1'), line2: val('coLine2'), city: val('coCity'), region: val('coRegion'), postcode: val('coPost') }, referral_code: window.SBAttr ? window.SBAttr.referral() || undefined : undefined, attribution: window.SBAttr ? window.SBAttr.get() : undefined, items: items.map((i) => ({ sku: i.sku, quantity: i.qty })) };
+    // The same request keeps the same key, so a double click or retry cannot create two orders.
+    const fp = JSON.stringify(body); let att = store.get('sb_stage_attempt', null);
+    if (!att || att.fingerprint !== fp || Date.now() - att.at > 25 * 60000) { att = { fingerprint: fp, at: Date.now(), key: [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('') }; store.set('sb_stage_attempt', att); }
+    body.idempotency_key = att.key; const go = $('#coGo'); go.disabled = true; go.textContent = 'Checking prices and stock…';
+    try {
+      const o = await api('checkout/orders', body); store.set('sb_stage_order', { number: o.number, token: o.tracking_token, paypal: o.paypal_order_id });
+      const m = (n) => money(n, o.currency, o.exponent);
+      $('#coTotals').replaceChildren(o.discount_minor ? h('p', { class: 'co-row' }, h('span', {}, 'Discount'), h('span', {}, '−' + m(o.discount_minor))) : '', h('p', { class: 'co-row co-total' }, h('strong', {}, 'Total'), h('strong', {}, m(o.total_minor))), h('p', { class: 'pd-note' }, `Order ${o.number}` + (o.has_preorder ? '. Includes a pre-order item.' : '')), h('a', { class: 'btn', href: o.approve_url, id: 'coPay' }, 'Pay with PayPal sandbox'));
+      go.textContent = 'Review order again'; go.disabled = false; $('#coPay').focus();
+    } catch (er) { if (er.code === 'idempotency_conflict' || er.code === 'order_not_open') store.set('sb_stage_attempt', null); say(box, er.message || 'We could not review this order. Please check your details and try again.', true); go.textContent = 'Review order'; go.disabled = false; box.focus?.(); }
+  });
+  if (qs.get('paypal') === 'cancel') say($('#coMsg2'), 'Payment was cancelled. You have not been charged.', false);
+  async function finish(pid) {
+    root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('p', {}, 'Confirming your payment…')));
+    const order = store.get('sb_stage_order', null);
+    try {
+      const r = await api('checkout/capture', { paypal_order_id: pid || '' }), paid = r.status === 'paid' || r.status === 'fulfilled';
+      if (paid) { store.set(BAGKEY, []); store.set('sb_stage_attempt', null); }
+      root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, paid ? 'Test payment received' : 'Payment is being checked'), h('p', {}, `Order ${r.number}` + (paid ? ' is paid. No real money was taken.' : ' is not confirmed yet. Please do not pay again.')), h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'View your orders'), ' ', h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Continue browsing')));
+      history.replaceState(null, '', '/preview/checkout');
+    } catch (er) { root.replaceChildren(h('div', { class: 'pg-state', role: 'alert' }, h('h2', {}, 'We could not confirm the payment.'), h('p', {}, er.message || 'Please try again.'), order ? h('p', {}, 'Order reference ' + order.number) : '', h('a', { class: 'btn ghost mini', href: '/preview/bag' }, 'Back to the bag'))); }
+  }
+}
+
+const PAGES = { shop, product, enquire, service, account, bag, checkout };
 const page = document.body.dataset.page; if (PAGES[page]) PAGES[page]().catch(() => { const r = $('main .wrap'); if (r) r.append(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'This page is temporarily unavailable.'), h('p', {}, 'Please try again shortly.'))); });
