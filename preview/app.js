@@ -155,7 +155,7 @@ async function product() {
   const verified = (p.steel && p.steel.verified) || [];
   const dl = h('table', { class: 'pd-spec' }, h('tbody', {},
     [['Category', p.category && p.category.name], ['Steel', verified.length ? verified.join(', ') + ' (certificate checked)' : null], ['Steel as listed', (p.steel && p.steel.listed || []).join(', ') || null], ['Handedness', p.attributes && p.attributes.handedness], ['Handle type', p.attributes && p.attributes.handle_type]]
-      .concat(specs.map(([k, v]) => [k, v])).filter(([, v]) => v).map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, String(v))))));
+      .concat(specs.filter(([k]) => !/^steel( options)?$/i.test(k)).map(([k, v]) => [k, v])).filter(([, v]) => v).map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, String(v))))));
   root.replaceChildren(h('div', { class: 'pd' }, h('div', { class: 'pd-gallery' }, main, thumbs, h('p', { class: 'pd-note' }, 'Select the photograph to zoom. Original product photographs.')),
     h('div', {}, h('span', { class: 'pd-code' }, p.code), h('h1', {}, p.title), p.series ? h('p', { class: 'pg-lead' }, p.series) : null,
       h('p', {}, verified.length ? h('span', { class: 'badge' }, 'Steel certificate on file') : h('span', { class: 'badge plain' }, 'Steel as listed, not certificate-verified'), p.attributes && p.attributes.handedness ? h('span', { class: 'badge plain' }, p.attributes.handedness) : null),
