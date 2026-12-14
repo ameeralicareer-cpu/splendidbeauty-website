@@ -12,6 +12,16 @@ const root = new URL('../../../', import.meta.url).pathname, fx = JSON.parse(rea
 const T = { '.webp': 'image/webp', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const slugOf = (n) => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const items = fx.search.items.map((i) => ({ ...i, category: { ...i.category, slug: slugOf(i.category.name) } }));
+// Contract check: every API path the pages call must exist in the OpenAPI document (mocks cannot hide a wrong path).
+{
+  const spec = readFileSync(new URL('../../docs/openapi.yaml', import.meta.url), 'utf8'), known = new Set([...spec.matchAll(/^ {2}\/([^:\s]+):/gm)].map((m) => m[1]));
+  for (const m of readFileSync(new URL('../../src/api/trade.js', import.meta.url), 'utf8').matchAll(/action === '([a-z.]+)'/g)) known.add('trade/' + m[1]); // customer sign-in routes are not in the OpenAPI document
+  const used = new Set();
+  for (const [f, re] of [['../../../preview/app.js', /\bapi\(\s*[`']([a-z][a-z0-9/.-]+)/g], ['../../../store/catalogue-adapter.js', /(?<![.\w])get\(\s*'([a-z][a-z0-9/.-]+)/g]]) for (const m of readFileSync(new URL(f, import.meta.url), 'utf8').matchAll(re)) used.add(m[1].replace(/\/$/, ''));
+  const missing = [...used].filter((u) => !known.has(u) && !known.has(u.replace(/^(.*)\/[^/]+$/, '$1/{id}')));
+  if (missing.length) { console.log('FAIL pages call API paths that are not in openapi.yaml:', missing.join(', ')); process.exit(1); }
+  console.log('API contract: ' + used.size + ' paths used by the pages are all documented');
+}
 const calls = []; let savedCart = null;
 const srv = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
@@ -20,9 +30,9 @@ const srv = http.createServer(async (q, s) => {
     if (a === 'storefront/search') { let r = items; const k = u.searchParams.get('kind'), cat = u.searchParams.get('category'), t = (u.searchParams.get('q') || '').toLowerCase(); if (cat) r = r.filter((i) => i.category.slug === cat); if (k) r = r.filter((i) => i.kind === k); if (t) r = r.filter((i) => (i.title + i.code).toLowerCase().includes(t)); return send(200, { ...fx.search, items: r, total: r.length }); }
     if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); const cats = {}; items.forEach((i) => { cats[i.category.slug] = cats[i.category.slug] || { kind: i.kind, name: i.category.name, slug: i.category.slug, parent: null, products: 0 }; cats[i.category.slug].products++; }); return send(200, { categories: Object.values(cats), collections: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
     if (a === 'storefront/catalogue') return send(200, { ...fx.catalogue, products: fx.catalogue.products.map((pr) => ({ ...pr, variants: pr.variants.map((v) => (v.sku === 'SB-SC-001-J2' ? { ...v, price: { amount_minor: 12000, currency: 'GBP', exponent: 2 }, availability: 'in_stock' } : v)) })) });
-    if (a === 'cart/save') { let b = ''; for await (const c of q) b += c; const j = JSON.parse(b); savedCart = { country: j.country, items: j.items }; return send(200, { recovery_token: '11111111-2222-3333-4444-555555555555', expires_in_days: 30, reminders_requested: false }); }
-    if (a === 'cart/recover') { if (!savedCart) return send(404, { error: 'not_found' }); return send(200, savedCart); }
-    if (a === 'cart/delete') { savedCart = null; return send(200, { deleted: true }); }
+    if (a === 'public/cart/save') { let b = ''; for await (const c of q) b += c; const j = JSON.parse(b); savedCart = { country: j.country, items: j.items }; return send(200, { recovery_token: '11111111-2222-3333-4444-555555555555', expires_in_days: 30, reminders_requested: false }); }
+    if (a === 'public/cart/recover') { if (!savedCart) return send(404, { error: 'not_found' }); return send(200, savedCart); }
+    if (a === 'public/cart/delete') { savedCart = null; return send(200, { deleted: true }); }
     if (a === 'storefront/product') { const i = items.find((x) => x.code === u.searchParams.get('code')); if (!i) return send(404, { error: 'not_found' }); const base = i.image.replace('-1.jpg', ''); return send(200, { ...i, specs: { Size: '6" to 7"', Finish: 'Silver', Packing: 'Leather pouch included' }, gallery: [1, 2, 3, 4].map((n) => ({ path: `${base}-${n}.jpg`, alt: `${i.title}, image ${n}` })), variants: fx.catalogue.products.find((x) => x.code === i.code).variants, specs_verified: false, description: null }); }
     if (a === 'storefront/compare') { const cs = (u.searchParams.get('code') || '').split(',').reverse(); return send(200, { products: cs.map((c) => ({ code: c, title: 'T ' + c })), rows: [{ label: 'Category', values: cs.map((c) => 'Cat ' + c) }, { label: 'Availability', values: cs.map(() => 'enquire') }] }); }
     if (a.startsWith('account/') || a === 'trade/refresh') return send(401, { error: 'sign_in_required' });
