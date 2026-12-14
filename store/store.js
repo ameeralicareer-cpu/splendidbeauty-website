@@ -262,8 +262,14 @@
     /* global products, bag:writable, byId, update, render, show, drawer, detail:writable, openBag:writable */
     if (typeof products === 'undefined') return;
     var saved = load(COUNTRY, '');
-    var codes = products.map(function (p) { return p.id; });
-    catalogue(saved, codes).then(function (data) {
+    /* the catalogue adapter (when loaded) replaces the static list with published products first */
+    (window.SBCatalogueReady || Promise.resolve()).then(function () {
+      var codes = products.map(function (p) { return p.id; });
+      if (!codes.length) return null;
+      return catalogue(saved, codes);
+    }).then(function (data) {
+      if (!data) return;
+      var country = data.country;
       var country = data.country;
       if (!supported(data, country)) return supported(data, 'GB') && country !== 'GB' ? (save(COUNTRY, 'GB'), previewPage()) : undefined;
       if (!data.products.length) return; // catalogue not imported yet
