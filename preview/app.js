@@ -1,0 +1,222 @@
+/* Preview 04 pages: shop, product, account, enquiries. Real catalogue data only; the server decides prices and availability. */
+import { botCheck, botToken, NEEDS_BOT } from '/portal/bot.js';
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'value') el.value = v; else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return el;
+}
+const WORDS = { bad_email: 'Please check the email address.', bad_request: 'Please check the details and try again.', too_many_requests: 'Too many attempts. Please wait a few minutes.', too_many_attempts: 'Too many attempts. Please wait a few minutes.',
+  not_found: 'We could not find that.', weak_password: 'Use at least 12 characters for the password.', wrong_email_or_password: 'The email or password is not right.', sign_in_required: 'Please sign in.',
+  bot_check_failed: 'Please complete the security check and try again.', database_not_configured: 'This test site is not connected yet.', bad_filter: 'That search could not be understood.', country_not_supported: 'We do not sell to that country online yet.' };
+const say = (box, text, bad) => { if (!box) return; box.textContent = text; box.className = 'pg-msg ' + (bad ? 'err' : 'ok'); box.hidden = !text; };
+async function api(path, body, retried = false) {
+  if (body !== undefined && NEEDS_BOT.has(path)) body = { ...body, turnstile_token: botToken() };
+  const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (res.status === 401 && path.startsWith('account/') && !retried && (await fetch('/api/v1/trade/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).ok) return api(path, body, true);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(WORDS[data.error] ?? 'Something went wrong. Please try again.'); e.status = res.status; e.code = data.error; throw e; }
+  return data;
+}
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
+const money = (m, cur, exp) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur }).format(m / 10 ** exp);
+const country = () => { const c = store.get('sb_stage_country', 'GB'); return /^[A-Z]{2}$/.test(c) ? c : 'GB'; };
+const KIND = { cutting: 'Cutting scissors', thinning: 'Thinning and texturising scissors', set: 'Scissor sets', kit: 'Kits', razor: 'Razors', other: 'Other' };
+const AVAIL = { in_stock: 'In stock', preorder: 'Made to order', enquire: 'Available on enquiry', out_of_stock: 'Out of stock' };
+const img = (p) => String(p || '');
+const field = (label, el) => h('label', {}, label, el);
+const input = (p = {}) => h('input', p);
+const priceText = (p, c) => (p.from_price ? 'From ' + money(p.from_price.amount_minor, p.from_price.currency, p.from_price.exponent) : 'Price on enquiry');
+
+/* ---------- country picker ---------- */
+async function countrySelect(onchange) {
+  let data; try { data = await api('storefront/catalogue?country=' + country() + '&code=NONE'); } catch { return null; }
+  const names = { GB: 'United Kingdom', US: 'United States', DE: 'Germany', FR: 'France', IE: 'Ireland', NL: 'Netherlands' };
+  const s = h('select', { 'aria-label': 'Delivery country' }, (data.markets || []).map((m) => h('option', { value: m.country }, `${names[m.country] || m.country} (${m.currency})`)));
+  s.value = country(); s.addEventListener('change', () => { store.set('sb_stage_country', s.value); onchange(); });
+  return s;
+}
+
+/* ---------- shop ---------- */
+async function shop() {
+  const root = $('#shop'), grid = $('#grid'), count = $('#count'), cmp = $('#cmp');
+  const q = new URLSearchParams(location.search);
+  const st = { q: q.get('q') || '', kind: q.get('kind') || '', category: q.get('category') || '', listed_steel: q.get('steel') || '', size: q.get('size') || '', sort: q.get('sort') || '', page: +(q.get('page') || 1) };
+  let facets; try { facets = await api('storefront/facets?country=' + country()); } catch { return unavailable(grid, count); }
+  const sidebar = $('#filters');
+  const search = input({ type: 'search', id: 'search', placeholder: 'Name or code', value: st.q, 'aria-label': 'Search instruments' });
+  const kinds = h('fieldset', {}, h('legend', {}, 'Type'), radio('kind', '', 'All instruments'), ...(facets.kinds || []).map((k) => radio('kind', k.kind, `${KIND[k.kind] || k.kind} (${k.products})`)));
+  const steels = h('fieldset', {}, h('legend', {}, 'Steel as listed'), radio('steel', '', 'Any'), ...(facets.steel_listed || []).map((s) => radio('steel', s.label, `${s.label} (${s.products})`)));
+  const sizes = h('select', { 'aria-label': 'Size' }, h('option', { value: '' }, 'Any size'), ...((facets.sizes_listed && facets.sizes_listed.values) || []).map((v) => h('option', { value: v }, v + ' in')));
+  sizes.value = st.size;
+  function radio(name, value, label) { const i = input({ type: 'radio', name, value }); i.checked = (name === 'kind' ? st.kind : st.listed_steel) === value; i.addEventListener('change', () => { if (name === 'kind') st.kind = value; else st.listed_steel = value; st.page = 1; run(); }); return h('label', {}, i, label); }
+  search.addEventListener('input', debounce(() => { st.q = search.value.trim(); st.page = 1; run(); }, 250));
+  sizes.addEventListener('change', () => { st.size = sizes.value; st.page = 1; run(); });
+  sidebar.replaceChildren(h('fieldset', {}, h('legend', {}, 'Search'), search), kinds, steels, h('fieldset', {}, h('legend', {}, 'Size as listed'), sizes), h('button', { class: 'btn ghost mini', type: 'button', onclick: () => { Object.assign(st, { q: '', kind: '', listed_steel: '', size: '', page: 1 }); search.value = ''; sizes.value = ''; sidebar.querySelectorAll('input[type=radio]').forEach((r) => { r.checked = r.value === ''; }); run(); } }, 'Clear filters'));
+  const sort = $('#sort'); sort.value = st.sort; sort.addEventListener('change', () => { st.sort = sort.value; run(); });
+  const cs = await countrySelect(run); if (cs) $('#country').replaceChildren(cs);
+  $('#filterToggle').addEventListener('click', (e) => { const o = sidebar.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', o); });
+  let seq = 0;
+  async function run() {
+    const my = ++seq, p = new URLSearchParams({ country: country(), limit: '24', offset: String((st.page - 1) * 24) });
+    for (const k of ['q', 'kind', 'category', 'size', 'sort']) if (st[k]) p.set(k, st[k]);
+    if (st.listed_steel) p.set('listed_steel', st.listed_steel);
+    const keep = new URLSearchParams(); for (const k of ['q', 'kind', 'size', 'sort']) if (st[k]) keep.set(k, st[k]); if (st.listed_steel) keep.set('steel', st.listed_steel); if (st.page > 1) keep.set('page', st.page);
+    history.replaceState(null, '', location.pathname + (keep.toString() ? '?' + keep : ''));
+    grid.setAttribute('aria-busy', 'true');
+    let d; try { d = await api('storefront/search?' + p); } catch { if (my === seq) unavailable(grid, count); return; }
+    if (my !== seq) return;
+    grid.removeAttribute('aria-busy');
+    count.textContent = d.total ? `${d.total} instrument${d.total === 1 ? '' : 's'}` : '';
+    grid.replaceChildren(...(d.items.length ? d.items.map(card) : [h('div', { class: 'pg-state' }, h('h2', {}, 'No instruments match.'), h('p', {}, 'Try fewer filters or a different search.'))]));
+    $('#pager').replaceChildren(...[st.page > 1 && h('button', { class: 'btn ghost mini', onclick: () => { st.page--; run(); scrollTo(0, 0); } }, '← Previous'), d.has_more && h('button', { class: 'btn ghost mini', onclick: () => { st.page++; run(); scrollTo(0, 0); } }, 'Next →')].filter(Boolean));
+    cmpBar();
+  }
+  function card(p) {
+    const inCmp = store.get('sb_cmp', []).includes(p.code);
+    const b = h('button', { class: 'btn ghost mini', type: 'button', 'aria-pressed': inCmp }, inCmp ? '✓ Comparing' : '+ Compare');
+    b.addEventListener('click', () => { let l = store.get('sb_cmp', []); if (l.includes(p.code)) l = l.filter((x) => x !== p.code); else if (l.length < 3) l.push(p.code); else return say($('#shopMsg'), 'You can compare up to three instruments.', true); store.set('sb_cmp', l); b.textContent = l.includes(p.code) ? '✓ Comparing' : '+ Compare'; b.setAttribute('aria-pressed', l.includes(p.code)); cmpBar(); });
+    return h('article', { class: 'product' }, h('a', { class: 'product-img', href: '/preview/product?code=' + encodeURIComponent(p.code), 'aria-label': p.title }, h('img', { src: img(p.image), alt: p.title, loading: 'lazy' })),
+      h('div', { class: 'product-body' }, h('span', { class: 'code' }, p.code), h('h3', {}, h('a', { href: '/preview/product?code=' + encodeURIComponent(p.code), style: 'color:inherit;text-decoration:none' }, p.title)),
+        h('p', {}, [sizeText(p), (p.steel && p.steel.listed || []).join(' / ')].filter(Boolean).join(' · ')), h('span', { class: 'price' }, priceText(p)), h('span', { class: 'status' }, AVAIL[p.availability] || ''),
+        h('div', { class: 'actions' }, h('a', { class: 'btn', href: '/preview/product?code=' + encodeURIComponent(p.code) }, 'Details'), b)));
+  }
+  function cmpBar() {
+    const l = store.get('sb_cmp', []); cmp.classList.toggle('on', l.length > 0);
+    cmp.querySelector('.wrap').replaceChildren(h('span', {}, `${l.length} selected to compare`), h('button', { class: 'btn mini', disabled: l.length < 2, onclick: openCompare }, 'Compare now'), h('button', { class: 'btn ghost mini', onclick: () => { store.set('sb_cmp', []); run(); } }, 'Clear'));
+  }
+  async function openCompare() {
+    const l = store.get('sb_cmp', []), box = $('#cmpView'); box.hidden = false; box.replaceChildren(h('p', {}, 'Loading comparison…'));
+    try {
+      const d = await api(`storefront/compare?country=${country()}&code=${encodeURIComponent(l.join(','))}`);
+      const rows = (d.rows || []).filter((r) => r.values.some((v) => v !== null && v !== undefined));
+      box.replaceChildren(h('h2', {}, 'Comparison'), h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, h('th', {}, 'Specification'), ...l.map((c) => h('th', {}, c)))),
+        h('tbody', {}, rows.map((r) => h('tr', {}, h('th', { scope: 'row' }, r.label), ...r.values.map((v) => h('td', {}, v === null || v === undefined ? '—' : String(typeof v === 'object' ? (v.amount_minor ? money(v.amount_minor, v.currency, v.exponent) : '') : v))))))),
+        h('p', { class: 'pd-note' }, 'Specifications marked "listing wording" are taken from the product pages and are not certificate-verified.'), h('button', { class: 'btn ghost mini', onclick: () => { box.hidden = true; } }, 'Close'));
+      box.scrollIntoView({ block: 'nearest' });
+    } catch { box.replaceChildren(h('p', {}, 'The comparison is not available at the moment.')); }
+  }
+  run();
+}
+const sizeText = (p) => (p.size_listed && p.size_listed.min_inches != null ? (p.size_listed.min_inches === p.size_listed.max_inches ? p.size_listed.min_inches : p.size_listed.min_inches + '–' + p.size_listed.max_inches) + ' in' : '');
+function unavailable(grid, count) { count.textContent = ''; grid.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'The collection is temporarily unavailable.'), h('p', {}, 'We could not reach the catalogue just now. Please try again in a moment.'), h('button', { class: 'btn ghost mini', onclick: () => location.reload() }, 'Try again'))); }
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+/* ---------- product ---------- */
+async function product() {
+  const root = $('#product'), code = (new URLSearchParams(location.search).get('code') || '').toUpperCase();
+  let p; try { p = await api(`storefront/product?country=${country()}&code=${encodeURIComponent(code)}`); } catch (e) {
+    root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, e.status === 404 ? 'This instrument is not available.' : 'This page is temporarily unavailable.'), h('p', {}, 'It may not be published yet.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Back to the collection'))); return;
+  }
+  document.title = `${p.title} | Splendid Beauty`;
+  const gallery = (p.gallery && p.gallery.length ? p.gallery : [{ path: p.image, alt: p.title }]);
+  const main = h('div', { class: 'pd-main', tabindex: 0, role: 'button', 'aria-label': 'Zoom the photograph' }, h('img', { src: img(gallery[0].path), alt: gallery[0].alt }));
+  const thumbs = h('div', { class: 'pd-thumbs' }, gallery.map((g, i) => { const b = h('button', { type: 'button', 'aria-label': `Photograph ${i + 1} of ${gallery.length}`, 'aria-current': i === 0 }, h('img', { src: img(g.path), alt: '' })); b.addEventListener('click', () => { main.querySelector('img').src = img(g.path); main.querySelector('img').alt = g.alt; thumbs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-current', x === b)); main.classList.remove('zoom'); }); return b; }));
+  const toggleZoom = (e) => { if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); main.classList.toggle('zoom'); };
+  main.addEventListener('click', toggleZoom); main.addEventListener('keydown', toggleZoom);
+  main.addEventListener('mousemove', (e) => { if (!main.classList.contains('zoom')) return; const r = main.getBoundingClientRect(); main.querySelector('img').style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`; });
+  const sel = h('select', { id: 'variant', 'aria-label': 'Steel option' }, p.variants.map((v, i) => h('option', { value: i }, v.option_label + (v.price ? ' — ' + money(v.price.amount_minor, v.price.currency, v.price.exponent) : ' — price on enquiry'))));
+  const qty = input({ type: 'number', min: 1, max: 10, value: 1, id: 'qty', 'aria-label': 'Quantity', style: 'width:90px' });
+  const msg = h('p', { class: 'pg-msg', hidden: true, role: 'status' });
+  const add = h('button', { class: 'btn', type: 'button' }, 'Add to bag');
+  const av = h('p', { class: 'pd-note' });
+  const buyable = (v) => v && v.price && (v.availability === 'in_stock' || v.availability === 'preorder');
+  const update = () => { const v = p.variants[+sel.value]; add.disabled = !buyable(v); av.textContent = AVAIL[v.availability] || ''; };
+  sel.addEventListener('change', update); update();
+  add.addEventListener('click', () => { const v = p.variants[+sel.value]; if (!buyable(v)) return; const bag = store.get('sb_stage_bag', []); const n = Math.max(1, Math.min(10, +qty.value || 1)); const ex = bag.find((x) => x.sku === v.sku); if (ex) ex.qty = Math.min(10, ex.qty + n); else bag.push({ sku: v.sku, code: p.code, title: p.title, label: v.option_label, qty: n }); store.set('sb_stage_bag', bag); $('#ccount').textContent = bag.reduce((a, x) => a + x.qty, 0); say(msg, 'Added to your bag.', false); });
+  const cmpBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Compare'); cmpBtn.addEventListener('click', () => { const l = store.get('sb_cmp', []); if (!l.includes(p.code)) { if (l.length >= 3) return say(msg, 'You can compare up to three instruments.', true); l.push(p.code); store.set('sb_cmp', l); } location.href = '/preview/shop'; });
+  const specs = Object.entries(p.specs || {}).filter(([k]) => !['MOQ'].includes(k));
+  const verified = (p.steel && p.steel.verified) || [];
+  const dl = h('table', { class: 'pd-spec' }, h('tbody', {},
+    [['Category', p.category && p.category.name], ['Steel', verified.length ? verified.join(', ') + ' (certificate checked)' : null], ['Steel as listed', (p.steel && p.steel.listed || []).join(', ') || null], ['Handedness', p.attributes && p.attributes.handedness], ['Handle type', p.attributes && p.attributes.handle_type]]
+      .concat(specs.map(([k, v]) => [k, v])).filter(([, v]) => v).map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, String(v))))));
+  root.replaceChildren(h('div', { class: 'pd' }, h('div', { class: 'pd-gallery' }, main, thumbs, h('p', { class: 'pd-note' }, 'Select the photograph to zoom. Original product photographs.')),
+    h('div', {}, h('span', { class: 'pd-code' }, p.code), h('h1', {}, p.title), p.series ? h('p', { class: 'pg-lead' }, p.series) : null,
+      h('p', {}, verified.length ? h('span', { class: 'badge' }, 'Steel certificate on file') : h('span', { class: 'badge plain' }, 'Steel as listed, not certificate-verified'), p.attributes && p.attributes.handedness ? h('span', { class: 'badge plain' }, p.attributes.handedness) : null),
+      h('p', { class: 'price', style: 'font-size:22px' }, priceText(p)), h('div', { class: 'pg-form', style: 'max-width:420px' }, field('Steel option', sel), field('Quantity', qty), av),
+      h('div', { class: 'pd-actions' }, add, cmpBtn, h('a', { class: 'btn ghost', href: '/preview/enquire?type=wholesale&code=' + encodeURIComponent(p.code) }, 'Trade enquiry')), msg,
+      dl, h('p', { class: 'pd-note' }, 'Specifications are taken from the existing product listing. Anything not shown has not been verified.'), p.description ? h('p', {}, p.description) : null,
+      h('p', { class: 'pd-note' }, h('a', { href: '/preview/shop' }, '← All instruments'), ' · ', h('a', { href: '/preview/returns' }, 'Returns and warranty'), ' · ', h('a', { href: '/preview/shipping' }, 'Shipping')))));
+  const cs = await countrySelect(() => location.reload()); if (cs) $('#country').replaceChildren(cs);
+}
+
+/* ---------- enquiries (contact, wholesale, academy, private label, samples) ---------- */
+const KINDS = [['general', 'A question'], ['wholesale', 'Wholesale or trade'], ['quote', 'A quotation'], ['oem', 'Private label or OEM'], ['sample', 'A sample'], ['academy', 'An academy partnership'], ['distributor', 'Becoming a distributor'], ['rep', 'Sales representation'], ['ambassador', 'Ambassador collaboration'], ['affiliate', 'Affiliate partnership']];
+const EXTRA = { oem: [['instrument', 'Instrument type'], ['steel', 'Steel'], ['size', 'Size'], ['finish', 'Finish'], ['branding', 'Logo and branding'], ['packaging', 'Packaging'], ['quantity', 'Quantity'], ['timeline', 'When you need it']], sample: [['instrument', 'Which instruments'], ['quantity', 'Quantity']], academy: [['students', 'Students per year'], ['branding', 'Academy branding wanted']], distributor: [['territory', 'Countries or regions']], rep: [['territory', 'Countries or regions']], ambassador: [['social', 'Social media accounts']], affiliate: [['social', 'Website or social accounts']] };
+async function enquire() {
+  const root = $('#form'), want = new URLSearchParams(location.search), box = h('p', { class: 'pg-msg', hidden: true, role: 'alert' });
+  const kind = h('select', { id: 'kind' }, KINDS.map(([v, t]) => h('option', { value: v }, t))); const w = want.get('type') || root.dataset.kind || 'general'; kind.value = KINDS.some(([v]) => v === w) ? w : 'general';
+  if (root.dataset.kind) kind.disabled = false;
+  const f = { name: input({ required: true, autocomplete: 'name' }), company: input({ autocomplete: 'organization' }), email: input({ type: 'email', required: true, autocomplete: 'email' }), phone: input({ type: 'tel', autocomplete: 'tel' }), country: input({ maxlength: 2, placeholder: 'GB', autocomplete: 'country' }), message: h('textarea', { rows: 5 }) };
+  if (want.get('code')) f.message.value = 'About ' + want.get('code').replace(/[^A-Za-z0-9-]/g, '') + ': ';
+  const consent = input({ type: 'checkbox', id: 'consent' }), trap = input({ tabindex: -1, autocomplete: 'off', 'aria-hidden': 'true', style: 'position:absolute;left:-9999px' });
+  let details = {}; const extra = h('div', { class: 'pg-form', style: 'max-width:none' });
+  const fields = () => { details = Object.fromEntries((EXTRA[kind.value] || []).map(([k]) => [k, input()])); extra.replaceChildren(...(EXTRA[kind.value] || []).map(([k, l]) => field(l, details[k]))); };
+  kind.addEventListener('change', fields); fields();
+  const form = h('form', { class: 'pg-form', novalidate: false }, field('What is this about?', kind), field('Your name', f.name), field('Company (optional)', f.company), field('Email', f.email), field('Phone (optional)', f.phone), field('Country code, for example GB', f.country), extra, field('Message', f.message),
+    h('label', { class: 'pg-check' }, consent, 'Send me product news and offers by email (optional, you can stop at any time).'), trap, h('button', { class: 'btn', type: 'submit' }, 'Send'), box);
+  form.addEventListener('submit', async (e) => { e.preventDefault(); const b = form.querySelector('button[type=submit]'); b.disabled = true; say(box, '', false);
+    try { const r = await api('public/enquiry', { kind: kind.value, ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])), details: Object.fromEntries(Object.entries(details).map(([k, el]) => [k, el.value])), consent_marketing: consent.checked, website_url: trap.value });
+      root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Thank you.'), h('p', {}, r.number ? `Your reference is ${r.number}. We will reply by email.` : 'We will reply by email.'))); } catch (err) { say(box, err.message, true); b.disabled = false; } });
+  root.replaceChildren(form); botCheck(form);
+}
+
+/* ---------- warranty and returns request ---------- */
+async function service() {
+  const root = $('#form'), box = h('p', { class: 'pg-msg', hidden: true, role: 'alert' });
+  const kind = h('select', {}, h('option', { value: 'return' }, 'A return'), h('option', { value: 'warranty' }, 'A warranty claim')), order = input({ required: true, placeholder: 'SB-100001' }), email = input({ type: 'email', required: true, autocomplete: 'email' }), reason = h('textarea', { rows: 4, required: true, minlength: 5 });
+  const form = h('form', { class: 'pg-form' }, field('Request type', kind), field('Order number', order), field('Email used on the order', email), field('What happened?', reason), h('button', { class: 'btn', type: 'submit' }, 'Send request'), box);
+  form.addEventListener('submit', async (e) => { e.preventDefault(); const b = form.querySelector('button'); b.disabled = true; say(box, '', false);
+    try { const r = await api('public/case', { kind: kind.value, order_number: order.value, email: email.value, reason: reason.value }); root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Request received.'), h('p', {}, `Reference ${r.number}. We will email the next step.`))); } catch (err) { say(box, err.message === WORDS.not_found || err.code === 'not_found' ? 'We could not match that order number and email address.' : err.message, true); b.disabled = false; } });
+  root.replaceChildren(form); botCheck(form);
+}
+
+/* ---------- customer account ---------- */
+async function account() {
+  const root = $('#account');
+  try { await api('account/overview'); } catch (e) { if (e.status === 401) return signedOut(root); }
+  return dashboard(root);
+}
+function signedOut(root) {
+  const box = h('p', { class: 'pg-msg', hidden: true, role: 'alert' });
+  const em = input({ type: 'email', required: true, autocomplete: 'username' }), pw = input({ type: 'password', required: true, autocomplete: 'current-password' });
+  const em2 = input({ type: 'email', required: true, autocomplete: 'username' }), pw2 = input({ type: 'password', required: true, minlength: 12, autocomplete: 'new-password' });
+  const wrap = async (fn, b) => { b.disabled = true; say(box, '', false); try { await fn(); } catch (e) { say(box, e.message, true); } finally { b.disabled = false; } };
+  const login = h('form', { class: 'pg-form', onsubmit: (e) => { e.preventDefault(); wrap(async () => { await api('trade/login', { email: em.value, password: pw.value }); account(); }, e.submitter); } }, h('h2', {}, 'Sign in'), field('Email', em), field('Password', pw), h('button', { class: 'btn', type: 'submit' }, 'Sign in'),
+    h('button', { class: 'btn ghost', type: 'button', onclick: (e) => wrap(async () => { if (!em.value) throw new Error('Enter your email first.'); await api('trade/forgot', { email: em.value }); say(box, 'If that address has an account, we have emailed a reset link.', false); }, e.currentTarget) }, 'Forgotten password'));
+  const reg = h('form', { class: 'pg-form', onsubmit: (e) => { e.preventDefault(); wrap(async () => { await api('trade/register', { email: em2.value, password: pw2.value }); pw2.value = ''; say(box, 'Check your email to confirm the address, then sign in.', false); }, e.submitter); } }, h('h2', {}, 'Create an account'), field('Email', em2), field('Password (12 characters or more)', pw2), h('p', { class: 'hint' }, 'Your account lets you follow orders and shipments, keep addresses and make returns requests. Marketing email is never switched on for you.'), h('button', { class: 'btn', type: 'submit' }, 'Create account'));
+  root.replaceChildren(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:56px' }, login, reg), box); botCheck(login);
+}
+async function dashboard(root) {
+  const views = { Overview: overview, Orders: orders, Addresses: addresses, 'Returns and warranty': cases, Preferences: prefs };
+  const nav = h('nav', { class: 'acct-nav', 'aria-label': 'Account' }), pane = h('div', { 'aria-live': 'polite' });
+  const go = async (name) => { nav.querySelectorAll('button').forEach((b) => b.setAttribute('aria-current', b.textContent === name)); pane.replaceChildren(h('p', {}, 'Loading…')); try { await views[name](pane, go); } catch (e) { if (e.status === 401) return signedOut(root); pane.replaceChildren(h('p', { class: 'pg-msg err' }, e.message)); } };
+  nav.append(...Object.keys(views).map((n) => h('button', { type: 'button', onclick: () => go(n) }, n)), h('button', { type: 'button', onclick: async () => { await api('trade/logout', {}); account(); } }, 'Sign out'));
+  root.replaceChildren(h('div', { class: 'acct' }, nav, pane)); go('Overview');
+}
+async function overview(pane, go) { const d = await api('account/overview'); pane.replaceChildren(h('h2', {}, d.full_name ? `Welcome, ${d.full_name}` : 'Welcome'), h('p', { class: 'pd-note' }, d.email), h('p', {}, `${d.orders ?? 0} order${d.orders === 1 ? '' : 's'} · ${d.addresses ?? 0} saved address${d.addresses === 1 ? '' : 'es'}`), h('div', { class: 'pg-cta' }, h('button', { class: 'btn', onclick: () => go('Orders') }, 'View orders'), h('a', { class: 'btn ghost', href: '/preview/shop' }, 'Browse instruments'))); }
+async function orders(pane) {
+  const d = await api('account/orders'); const list = d.items || [];
+  if (!list.length) return pane.replaceChildren(h('h2', {}, 'Orders'), h('p', {}, 'You have no orders yet.'));
+  const detail = h('div');
+  pane.replaceChildren(h('h2', {}, 'Orders'), h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Order', 'Date', 'Status', 'Total', 'Tracking'].map((t) => h('th', {}, t)))), h('tbody', {}, list.map((o) => h('tr', {}, h('td', {}, h('button', { class: 'btn ghost mini', onclick: () => open(o.number) }, o.number)), h('td', {}, new Date(o.created_at).toLocaleDateString('en-GB')), h('td', {}, String(o.status).replace(/_/g, ' ')), h('td', {}, money(o.total_minor, o.currency, o.exponent)), h('td', {}, o.tracking ? `${o.tracking.carrier} ${o.tracking.tracking_number}` : '—'))))), detail);
+  async function open(n) { const o = await api('account/order?number=' + encodeURIComponent(n)); detail.replaceChildren(h('h3', {}, 'Order ' + o.number), h('table', { class: 'tbl' }, h('tbody', {}, (o.items || []).map((i) => h('tr', {}, h('td', {}, `${i.title} (${i.option})`), h('td', {}, '× ' + i.quantity), h('td', {}, money(i.line_minor, o.currency, o.exponent)))))), h('p', {}, 'Total ' + money(o.total_minor, o.currency, o.exponent)), ...(o.shipments || []).map((s) => h('p', {}, `Shipped with ${s.carrier}, tracking ${s.tracking_number}${s.shipped_at ? ' on ' + new Date(s.shipped_at).toLocaleDateString('en-GB') : ''}.`)), (o.shipments || []).length ? null : h('p', { class: 'pd-note' }, 'Not dispatched yet. Tracking appears here once it ships.')); detail.scrollIntoView({ block: 'nearest' }); }
+}
+async function addresses(pane) {
+  const d = await api('account/addresses'); const box = h('p', { class: 'pg-msg', hidden: true, role: 'status' }); const f = Object.fromEntries(['label', 'full_name', 'line1', 'line2', 'city', 'region', 'postcode', 'country', 'phone'].map((k) => [k, input({ autocomplete: 'off', required: ['full_name', 'line1', 'city', 'postcode', 'country'].includes(k) })])); f.country.value = 'GB'; f.country.maxLength = 2;
+  const L = { label: 'Label (home, shop…)', full_name: 'Full name', line1: 'Address line 1', line2: 'Address line 2', city: 'Town or city', region: 'County or region', postcode: 'Postcode', country: 'Country code', phone: 'Phone' };
+  const form = h('form', { class: 'pg-form', onsubmit: async (e) => { e.preventDefault(); try { await api('account/address.save', Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]))); addresses(pane); } catch (er) { say(box, er.message, true); } } }, h('h3', {}, 'Add an address'), ...Object.entries(f).map(([k, el]) => field(L[k], el)), h('button', { class: 'btn', type: 'submit' }, 'Save address'), box);
+  pane.replaceChildren(h('h2', {}, 'Addresses'), ...((d.items || []).length ? d.items.map((a) => h('p', {}, [a.label, a.full_name, a.line1, a.line2, a.city, a.postcode, a.country].filter(Boolean).join(', '), ' ', h('button', { class: 'btn ghost mini', onclick: async () => { await api('account/address.delete', { id: a.id }); addresses(pane); } }, 'Remove'))) : [h('p', {}, 'No saved addresses.')]), form);
+}
+async function cases(pane) { const d = await api('account/cases'); const box = h('p', { class: 'pg-msg', hidden: true }); const kind = h('select', {}, h('option', { value: 'return' }, 'A return'), h('option', { value: 'warranty' }, 'A warranty claim')), order = input({ required: true, placeholder: 'SB-100001' }), reason = h('textarea', { rows: 4, required: true, minlength: 5 });
+  pane.replaceChildren(h('h2', {}, 'Returns and warranty'), ...((d.items || []).length ? [h('table', { class: 'tbl' }, h('tbody', {}, d.items.map((c) => h('tr', {}, h('td', {}, c.number), h('td', {}, c.kind), h('td', {}, String(c.status).replace(/_/g, ' '))))))] : [h('p', {}, 'No requests yet.')]),
+    h('form', { class: 'pg-form', onsubmit: async (e) => { e.preventDefault(); try { await api('account/case', { order_number: order.value, kind: kind.value, reason: reason.value }); cases(pane); } catch (er) { say(box, er.message, true); } } }, h('h3', {}, 'Open a request'), field('Type', kind), field('Order number', order), field('What happened?', reason), h('button', { class: 'btn', type: 'submit' }, 'Send request'), box)); }
+async function prefs(pane) { const d = await api('account/overview'); const box = h('p', { class: 'pg-msg', hidden: true, role: 'status' }); const name = input({ value: d.full_name || '' }), phone = input({ value: d.phone || '' }), mk = input({ type: 'checkbox' }); mk.checked = !!d.marketing;
+  pane.replaceChildren(h('h2', {}, 'Preferences'), h('form', { class: 'pg-form', onsubmit: async (e) => { e.preventDefault(); try { await api('account/profile', { full_name: name.value, phone: phone.value }); await api('account/marketing', { marketing: mk.checked }); say(box, 'Saved.', false); } catch (er) { say(box, er.message, true); } } }, field('Full name', name), field('Phone', phone), h('label', { class: 'pg-check' }, mk, 'Send me product news and offers by email'), h('p', { class: 'hint' }, 'This is off unless you switch it on.'), h('button', { class: 'btn', type: 'submit' }, 'Save'), box)); }
+
+const PAGES = { shop, product, enquire, service, account };
+const page = document.body.dataset.page; if (PAGES[page]) PAGES[page]().catch(() => { const r = $('main .wrap'); if (r) r.append(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'This page is temporarily unavailable.'), h('p', {}, 'Please try again shortly.'))); });

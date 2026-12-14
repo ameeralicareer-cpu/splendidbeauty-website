@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Builds the Preview 04 content pages (run from the repository root: python3 preview/build.py).
+Page bodies come from (a) sections of the approved preview-04.html and (b) the existing live pages' own text.
+Anything with a price, a manufacturing location or an unreviewed claim is dropped, never rewritten.
+Dynamic pages (shop, product, account, trade, contact) are hand-written HTML in preview/."""
+import re, html, os
+
+P4 = open('preview-04.html').read()
+CSS = re.search(r'<style[^>]*>(.*?)</style>', P4, re.S).group(1)
+open('preview/preview.css', 'w').write(CSS)
+
+NAV = '''<header class="nav"><div class="wrap navin"><a class="logo brand-logo" href="/preview-04" aria-label="Splendid Beauty home"><img src="/images/logo.png" alt="Splendid Beauty" width="150" height="60" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>SPLENDID BEAUTY<small>PROFESSIONAL INSTRUMENTS</small></span></a><nav aria-label="Main navigation" id="nav"><details class="nav-group"><summary>Shop</summary><div class="nav-panel"><a href="/preview/shop">All instruments</a><a href="/preview/shop?kind=cutting">Cutting scissors</a><a href="/preview/shop?kind=thinning">Thinning &amp; texturising</a><a href="/preview/shop?kind=set">Scissor sets</a><a href="/preview/shop?kind=kit">Kits</a><a href="/preview/shop?kind=razor">Razors</a><a href="/preview/students">Student kits</a></div></details><details class="nav-group"><summary>For business</summary><div class="nav-panel"><a href="/preview/wholesale">Wholesale &amp; distribution</a><a href="/preview/private-label">Private label &amp; OEM</a><a href="/preview/academy">Academy partnerships</a><a href="/preview/trade">Trade account &amp; quotation</a></div></details><details class="nav-group"><summary>Our brand</summary><div class="nav-panel"><a href="/preview/about">About Splendid Beauty</a><a href="/preview/craftsmanship">Craftsmanship &amp; quality</a><a href="/preview/ambassador">Our ambassador</a><a href="/preview/guides">Guides &amp; care</a></div></details><details class="nav-group"><summary>Support</summary><div class="nav-panel"><a href="/preview/faq">FAQs</a><a href="/preview/shipping">Shipping</a><a href="/preview/returns">Returns &amp; warranty</a><a href="/preview/contact">Contact</a></div></details></nav><div class="tools"><a class="nav-search" href="/preview/shop#search" aria-label="Search instruments">Search</a><button aria-controls="nav" aria-expanded="false" class="btn ghost mini menu-toggle" id="menu">Menu</button><a class="btn ghost mini" href="/preview/account">Account</a><a class="btn ghost mini" href="/cart" id="bagLink">Bag <span id="ccount">0</span></a></div></div></header>'''
+
+FOOT = '''<footer class="footer"><div class="wrap"><div class="footgrid"><div><a class="logo" href="/preview-04">SPLENDID BEAUTY</a><p>Professional instruments. Global partnerships.</p><p><a href="mailto:sales@splendidbeauty.co.uk">sales@splendidbeauty.co.uk</a><a href="https://wa.me/447946633362" target="_blank" rel="noopener noreferrer">WhatsApp +44 7946 633362 ↗</a></p></div><div><h3>Discover</h3><a href="/preview/shop">Collections</a><a href="/preview/wholesale">Trade partnerships</a><a href="/preview/ambassador">Our ambassador</a><a href="/preview/craftsmanship">Craftsmanship</a><a href="/preview/guides">Guides &amp; care</a></div><div><h3>Customer support</h3><a href="/preview/faq">FAQs</a><a href="/preview/shipping">Shipping</a><a href="/preview/returns">Returns &amp; warranty</a><a href="/preview/contact">Contact</a><a href="/preview/account">Your account</a><a href="/privacy">Privacy</a></div></div><p class="footnote">Test site. Product information is from the existing listings; prices are not yet approved and nothing here takes real payment.</p></div></footer>'''
+
+def page(slug, title, lead, body, extra_head='', extra_body='', eyebrow='', data=None, head=True):
+    HEAD = f'<header class="pg-head"><span class="eyebrow">{html.escape(eyebrow)}</span><h1>{html.escape(title)}</h1><p class="pg-lead">{html.escape(lead)}</p></header>' if head else ''
+    out = f'''<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>{html.escape(title)} | Splendid Beauty</title><meta name="description" content="{html.escape(lead)}"><link rel="stylesheet" href="/preview/preview.css"><link rel="stylesheet" href="/preview/pages.css">{extra_head}</head><body{(' data-page="'+data+'"') if data else ''}><a class="skip" href="#main">Skip to content</a><div class="preview">Test site · product information from existing listings · prices not yet approved</div>{NAV}<main id="main" class="pg"><div class="wrap">{HEAD}{body}</div></main>{FOOT}<script src="/preview/shell.js" defer></script>{('<script type="module" src="/preview/app.js"></script>') if data else ''}{extra_body}</body></html>'''
+    open(f'preview/{slug}.html', 'w').write(out)
+
+# ---------- reuse of live-page prose, conservative -------------
+BAD = re.compile(r'confirm availability|arrange payment|£|\$|€|sialkot|pakistan|from our (own|modern) factory|our own factory|years of experience|lifetime|100%|⭐|🔒|manufactur', re.I)
+def live_sections(path, drop_cta=True):
+    h = open(path).read()
+    m = re.search(r'<main[^>]*>(.*?)</main>', h, re.S) or re.search(r'<body[^>]*>(.*?)</body>', h, re.S)
+    main = m.group(1)
+    main = re.sub(r'<script.*?</script>|<div class="cta">.*?</div>', '', main, flags=re.S)
+    parts = re.split(r'(?=<h2)', main)
+    lead = ''
+    first = parts[0]
+    s = re.search(r'<p class="sub">(.*?)</p>', first, re.S)
+    if s: lead = re.sub(r'<[^>]+>', '', s.group(1)).strip()
+    secs, dropped = [], []
+    for part in parts[1:]:
+        if BAD.search(re.sub(r'<[^>]+>', ' ', part)): dropped.append(re.sub(r'<[^>]+>', '', part)[:60].strip()); continue
+        secs.append(part)
+    return lead, secs, dropped
+
+DROPPED = {}
+def prose(slug, src, title, lead_default, eyebrow, aside='', data=None):
+    lead, secs, dropped = live_sections(src)
+    DROPPED[slug] = dropped
+    body = '<div class="pg-prose">' + ''.join(f'<section class="pg-sec">{s}</section>' for s in secs) + '</div>'
+    if aside: body += aside
+    page(slug, title, lead or lead_default, body, eyebrow=eyebrow, data=data)
+
+CTA = '<div class="pg-cta"><a class="btn" href="/preview/contact">Contact us</a><a class="btn ghost" href="https://wa.me/447946633362" target="_blank" rel="noopener noreferrer">WhatsApp +44 7946 633362 ↗</a></div>'
+prose('about', 'about.html', 'About Splendid Beauty', 'Professional instruments for barbers, hairdressers and salons.', 'Our brand', CTA)
+prose('shipping', 'shipping.html', 'Shipping and delivery', 'How orders reach you.', 'Customer support', CTA)
+prose('returns', 'returns.html', 'Returns, cancellation and warranty', 'Your rights and how to use them.', 'Customer support', '<section class="pg-sec"><h2>Start a return or warranty request</h2><div id="form"></div></section>', data='service')
+prose('faq', 'faq.html', 'Frequently asked questions', 'Answers about ordering, delivery and returns.', 'Customer support', CTA)
+prose('wholesale', 'wholesale.html', 'Wholesale and distribution', 'Supply for salons, barbershops, retailers and distributors.', 'For business',
+      '<div class="pg-cta"><a class="btn" href="/preview/trade">Apply for a trade account</a><a class="btn ghost" href="/preview/contact">Ask a question</a></div>')
+for g, t in [('guide-choose-barber-scissors', 'How to choose barber scissors'), ('guide-scissor-care', 'Oiling and caring for scissors'),
+             ('guide-cutting-vs-thinning-scissors', 'Thinning and texturising scissors'), ('guide-hairdressing-scissors-size', 'Which size of scissors'),
+             ('guide-left-handed-barber-scissors-uk', 'Left-handed scissors'), ('guide-barber-scissor-set-uk', 'Scissor sets and kits explained'),
+             ('guide-shavette-razor-uk', 'Shavette razors explained')]:
+    prose(g, g + '.html', t, '', 'Guides & care', '<p class="pg-back"><a href="/preview/guides">← All guides</a></p>')
+
+# ---------- pages built from approved Preview 04 sections -------------
+def section(i):
+    m = re.search(r'<section[^>]*id="%s"[^>]*>.*?</section>' % i, P4, re.S)
+    s = m.group(0)
+    s = re.sub(r'\s(hidden|data-detail-view)(?=[\s>])', '', s)
+    s = re.sub(r'<button[^>]*>\s*←[^<]*</button>', '', s)   # focused-view back buttons need the single page
+    s = re.sub(r'<(button|a)[^>]*(data-trade|data-category|data-detail)[^>]*>(.*?)</\1>', r'<a class="btn ghost" href="/preview/trade">\3</a>', s, flags=re.S)
+    return s
+for slug, ids, title, lead, eb in [('ambassador', ['professionals'], 'Our ambassador', 'The professionals behind our brand.', 'Our brand'),
+                                   ('private-label', ['craft'], 'Private label and OEM', 'Made by us. Branded for you.', 'For business'),
+                                   ('craftsmanship', ['details', 'steel'], 'Craftsmanship and materials', 'Materials, finishing and care.', 'Our brand')]:
+    body = ''.join(section(i) for i in ids)
+    page(slug, title, lead, '</div>' + body + '<div class="wrap">', eyebrow=eb)
+open('preview/.dropped.txt', 'w').write('\n'.join(f'{k}: {v}' for k, v in DROPPED.items()))
+print('built; dropped sections per page:', {k: len(v) for k, v in DROPPED.items()})
+
+# ---------- hand-written dynamic and bespoke pages ----------
+page('shop', 'The collection', 'Original instruments, shown as listed. Search, filter and compare.', '''<div class="shop"><aside><button class="btn ghost mini filter-toggle" id="filterToggle" aria-expanded="false" aria-controls="filters" type="button">Filters</button><div class="shop-filters" id="filters" aria-label="Filters"></div></aside><section aria-labelledby="gridh"><h2 id="gridh" class="sr">Instruments</h2><div class="shop-bar"><span id="count" role="status"></span><span><label>Sort <select id="sort"><option value="">Name</option><option value="size">Size</option><option value="newest">Newest</option></select></label> <span id="country"></span></span></div><p id="shopMsg" class="pg-msg" hidden role="status"></p><div class="product-grid" id="grid" aria-busy="true"><div class="pg-state">Loading the collection…</div></div><div class="pager" id="pager"></div><div id="cmpView" class="pg-state" hidden style="max-width:none;margin-top:30px"></div></section></div><div class="cmp-bar" id="cmp"><div class="wrap"></div></div>''', eyebrow='Shop', data='shop')
+page('product', 'Instrument', 'Product details from the existing listing.', '<div id="product" aria-live="polite"><div class="pg-state">Loading…</div></div><p id="country" style="margin-top:30px"></p>', eyebrow='Shop', data='product', head=False)
+page('account', 'Your account', 'Orders, shipment tracking, addresses, returns and preferences.', '<div id="account"><div class="pg-state">Loading…</div></div>', eyebrow='Account', data='account')
+def enq(slug, title, lead, eb, kind, intro=''):
+    page(slug, title, lead, intro + '<div id="form" data-kind="%s" class="pg-sec" style="display:block;border:0;padding-top:0"></div>' % kind, eyebrow=eb, data='enquire')
+enq('contact', 'Contact', 'Questions about instruments, orders or trade. We reply by email.', 'Customer support', 'general', '<p class="pg-lead" style="margin-bottom:26px">Or message us on <a href="https://wa.me/447946633362" target="_blank" rel="noopener noreferrer">WhatsApp +44 7946 633362 ↗</a> or email <a href="mailto:sales@splendidbeauty.co.uk">sales@splendidbeauty.co.uk</a>.</p>')
+enq('enquire', 'Make an enquiry', 'Trade, private label, samples and partnerships.', 'For business', 'wholesale')
+enq('trade', 'Trade accounts and quotations', 'Wholesale buyers, distributors and retailers: tell us about your business and we will reply with the next step.', 'For business', 'wholesale', '<p class="pg-lead" style="margin-bottom:12px">Already approved? <a href="/portal/trade">Open your trade account</a>. Trade prices are only shown to approved accounts.</p>')
+enq('academy', 'Academy and student partnerships', 'For barber academies and colleges: supply for students, and ways to work together.', 'For business', 'academy', '<div class="pg-prose"><section class="pg-sec"><h2>How it can work</h2><p>We can supply academies in bulk, offer a direct discount code for students, and discuss academy-branded instruments. Terms are agreed with each academy; nothing is fixed until we have spoken.</p></section></div>')
+enq('students', 'Student kits', 'Instruments for students starting out. Tell us what your course needs.', 'Shop', 'academy', '<div class="pg-prose"><section class="pg-sec"><h2>Starting out</h2><p>Our kits combine a cutting scissor, a thinning scissor and, in some kits, a razor and tweezers. Browse the <a href="/preview/shop?kind=kit">kits</a> and <a href="/preview/shop?kind=set">two-piece sets</a>, or tell us what your course requires.</p></section></div>')
+page('guides', 'Guides and care', 'Practical advice on choosing, using and looking after your instruments.', '<div class="pg-grid">' + ''.join(f'<a href="/preview/{g}"><strong>{t}</strong><span>Read the guide →</span></a>' for g, t in [('guide-choose-barber-scissors','How to choose barber scissors'),('guide-hairdressing-scissors-size','Which size of scissors'),('guide-cutting-vs-thinning-scissors','Thinning and texturising scissors'),('guide-barber-scissor-set-uk','Scissor sets and kits explained'),('guide-left-handed-barber-scissors-uk','Left-handed scissors'),('guide-shavette-razor-uk','Shavette razors explained'),('guide-scissor-care','Oiling and caring for scissors')]) + '</div>', eyebrow='Our brand')
