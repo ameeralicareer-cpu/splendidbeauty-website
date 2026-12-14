@@ -1,6 +1,6 @@
 # Splendid Beauty — development checkpoint
 
-## CURRENT STATUS (authoritative; updated 14 Dec 2026 evening, after the layout-stability and notice-wording commits that follow 522c7d2)
+## CURRENT STATUS (authoritative; updated 14 Dec 2026 late evening, commit after 3793962)
 Everything below this section is dated history. Where it disagrees with this section, this section wins.
 
 Branch `luxury-redesign-preview` only. `main` is unchanged (de8f684802). Staging is noindex; GB is the only market; no product has an approved price; automated cart reminders are off.
@@ -14,6 +14,8 @@ Verification levels (kept separate):
 Frontend: 40 preview pages under /preview/ (shop, category, collection, product with gallery and comparison, bag with saved bags, checkout, account, enquiry and business pages, five bespoke business pages, five draft policy pages, guides). The new checkout uses the existing server-side pricing and payment logic; it cannot place an order until a product has an approved price.
 
 Latest round (14 Dec, evening): staging counts re-verified (95 products, 12 published; test product is draft). Notification wording neutralised (staff return notice no longer states a fixed window; rejection notice preserves statutory rights). Staging test items are labelled on product pages. Layout shift and 44px touch targets measured in the lab and fixed (lab figures only, not real-user data). Remaining: full deployed suite re-run, manual screen-reader pass, lighter mobile hero video (needs approval), owner decisions listed in the private Project documents.
+
+Late-evening round: owner approvals received (Auth redirect URL added, admin MFA signed in, temporary publish of the labelled test item SB-ZZ-TEST-A for a PayPal sandbox test, optimised video). The test item is PUBLISHED on staging until the owner finishes the sandbox payment; it must be set back to draft afterwards. Optimised OEM video, poster and inline images are versioned files (originals untouched); Preview 04 first load is about 1.4 MB in the lab. Email links now carry an allow-listed redirect (backend landingQuery). Full five-viewport deployed regression: 43 passed, 5 failed only because the shop showed 13 products during the test window (test now tolerates that); axe clean. Admin catalogue, collection create and edit, and session refresh verified. Not accepted: design, frontend, backend.
 
 Not accepted yet: neither the backend nor the frontend acceptance tests have been completed, so neither is declared accepted.
 
