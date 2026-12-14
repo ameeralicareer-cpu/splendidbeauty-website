@@ -19,7 +19,7 @@
   }
   function shape(item) {
     var name = item.title || item.code;
-    if (item.series && name.toLowerCase().indexOf(item.series.toLowerCase()) < 0) name = item.series + ' ' + name;
+    if (/ Line$/.test(item.series || '') && name.toLowerCase().indexOf(item.series.toLowerCase()) < 0) name = item.series + ' ' + name;
     var steel = item.steel && item.steel.listed && item.steel.listed.length ? item.steel.listed.join(' / ') : 'As listed';
     return {
       id: item.code, name: name, cat: CAT[item.kind] || 'Scissors', kind: item.kind,
@@ -34,20 +34,46 @@
       return d.has_more ? pages(country, offset + 48, acc) : acc;
     });
   }
+  var STYLE = '.sb-state{grid-column:1/-1;padding:46px 24px;border:1px solid var(--line);text-align:center;color:var(--muted)}.sb-state h3{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:24px;color:var(--ivory);margin:0 0 10px}.sb-state p{margin:0 auto 18px;max-width:46ch;line-height:1.6}.sb-state .btn{display:inline-block}.sb-skel{min-height:260px;background:linear-gradient(100deg,#ffffff08 30%,#ffffff12 50%,#ffffff08 70%);background-size:200% 100%;animation:sbsk 1.6s linear infinite}@keyframes sbsk{to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.sb-skel{animation:none}}';
+  function box(html) { var g = document.getElementById('products'); if (g) g.innerHTML = html; }
+  function style() { if (document.getElementById('sbCatStyle')) return; var t = document.createElement('style'); t.id = 'sbCatStyle'; t.textContent = STYLE; document.head.appendChild(t); }
+  function loading() {
+    style(); var c = document.getElementById('resultCount'); if (c) c.textContent = 'Loading the collection…';
+    box('<div class="sb-skel" aria-hidden="true"></div><div class="sb-skel" aria-hidden="true"></div><div class="sb-skel" aria-hidden="true"></div>');
+  }
+  function unavailable() {
+    style(); var c = document.getElementById('resultCount'); if (c) c.textContent = '';
+    box('<div class="sb-state" role="status"><h3>The collection is temporarily unavailable.</h3><p>We could not reach the catalogue just now. Please try again in a moment, or browse the full catalogue below.</p><button class="btn ghost mini" type="button" id="sbRetry">Try again</button></div>');
+    var r = document.getElementById('sbRetry'); if (r) r.onclick = function () { location.reload(); };
+  }
+  function empty() {
+    style(); var c = document.getElementById('resultCount'); if (c) c.textContent = '';
+    box('<div class="sb-state" role="status"><h3>New instruments are being added.</h3><p>The collection is being prepared for this country. For the current range, please send a trade enquiry.</p></div>');
+  }
+  /* Display clean-ups after each render: no "From" before a price that is not shown; products without a price are on enquiry, not "out of stock". */
+  function tidy() {
+    var g = document.getElementById('products'); if (!g) return;
+    g.querySelectorAll('.price').forEach(function (n) { if (/^From Price on enquiry/.test(n.textContent)) n.textContent = 'Price on enquiry'; });
+    g.querySelectorAll('.status.out').forEach(function (n) { var card = n.closest('.product'), pr = card && card.querySelector('.price'); if (pr && /on enquiry/.test(pr.textContent)) n.textContent = 'Available on enquiry · trade and retail'; });
+  }
   function start() {
     if (typeof products === 'undefined') return done([]);
+    var inner = window.render;
+    if (typeof inner === 'function') window.render = function () { if (document.querySelector('#products .sb-state,#products .sb-skel')) return; var r = inner.apply(this, arguments); tidy(); return r; };
+    loading();
     var country = 'GB';
     try { var v = JSON.parse(localStorage.getItem('sb_stage_country') || '"GB"'); if (/^[A-Z]{2}$/.test(v)) country = v; } catch (e) { /* storage unavailable: GB */ }
     pages(country, 0, []).then(function (items) {
       products.splice(0, products.length);
       items.map(shape).forEach(function (p) { products.push(p); });
       window.SB_CATALOGUE = { country: country, count: products.length };
+      if (!products.length) { empty(); return done(items); }
+      box(''); window.render ? window.render() : null;
       done(items);
     }).catch(function (e) {
       /* Backend not reachable: show nothing rather than unapproved static data. */
       products.splice(0, products.length);
-      if (typeof render === 'function') try { render(); } catch (x) { /* page not ready */ }
-      var c = document.getElementById('resultCount'); if (c) c.textContent = 'The catalogue is not available at the moment.';
+      unavailable();
       fail(e);
     });
   }
