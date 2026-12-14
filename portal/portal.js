@@ -78,9 +78,9 @@ function photoForm({ number, upload }) {
 }
 
 function service() {
-  const kind = select([['return', 'Return within 30 days'], ['warranty', 'Manufacturing defect (lifetime warranty)']]);
+  const kind = select([['return', 'A return'], ['warranty', 'A faulty or defective item']]);
   const order = input({ required: true, placeholder: 'SB-100001' }), email = input({ type: 'email', required: true }), reason = h('textarea', { rows: 4, required: true, minlength: 5 });
-  draw(h('p', {}, 'Retail items can be returned within 30 days. Manufacturing defects are covered for life and replaced with a new piece.'),
+  draw(h('p', {}, 'Tell us what you need and we will confirm the next step. Your legal rights are not affected.'),
     h('form', { onsubmit: submit(async () => {
       const r = await api('public/case', { kind: kind.value, order_number: order.value, email: email.value, reason: reason.value });
       draw(h('div', { class: 'card' }, h('h2', {}, 'Request received'), h('p', {}, `Reference ${r.number}. ${r.within_window ? 'We will email the next step.' : 'This is outside the 30-day period; we will review it and reply.'}`)), r.upload && photoForm(r));

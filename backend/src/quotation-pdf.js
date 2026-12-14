@@ -86,7 +86,7 @@ export async function quotationPdf(q, loadImage = async () => null) {
     'Payment: 50% in advance and the balance of 50% at shipment.',
     'Timelines: samples are prepared within 2 to 3 weeks; bulk manufacturing takes 4 to 6 weeks from receipt of the advance and approval of the specification.',
     `Delivery: free worldwide shipping is included in the prices. ${q.country === 'GB' ? 'UK delivery is usually ' + POLICY.deliveryUk + ' after dispatch.' : 'International delivery is usually ' + POLICY.deliveryInternational + ' for eligible orders. ' + POLICY.duties}`,
-    'Warranty: lifetime warranty against manufacturing defects, with replacement by a new piece.',
+    'Warranty: your legal rights apply. Any manufacturer warranty is confirmed in writing with your order.',
     ...(q.notes ? ['Notes: ' + q.notes] : [])
   ];
   for (const t of terms) for (const [i, s] of wrap(t, 9, 515).entries()) { room(14); doc.text(40, y, s, { size: 9, grey: 0.2 }); y += i === wrap(t, 9, 515).length - 1 ? 17 : 12; }

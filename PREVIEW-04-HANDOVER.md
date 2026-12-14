@@ -1,5 +1,25 @@
 # Splendid Beauty — development checkpoint
 
+## CURRENT STATUS (authoritative; updated 14 Dec 2026, after commit b6f531c plus the follow-up commit)
+Everything below this section is dated history. Where it disagrees with this section, this section wins.
+
+Branch `luxury-redesign-preview` only. `main` is unchanged (de8f684802). Staging is noindex; GB is the only market; no product has an approved price; automated cart reminders are off.
+
+Verification levels (kept separate):
+- Local tests: `npm test` (110 passing), typecheck, OpenAPI check, secret scan, preview-pages visual test (fixture API, 3 widths, includes checkout, bag, saved bags, email-link landing and the business pages).
+- Deployed tests: Playwright against the preview host at 1440, 1366, 834, 390 and 360 px (`backend/test/visual/deployed.visual.mjs`). A full run after commit 7614427 passed 42 interactions; later fixes were re-checked with targeted axe and touch-target runs, not a full run.
+- Staging database: migrations 0021 to 0030 are applied. Five draft collections exist (category-based). 12 products are published; no prices.
+- Owner-dependent and not yet done: admin MFA sign-in, Catalogue admin tests, PayPal sandbox buyer approval and capture/refund/webhook checks, second customer and trade accounts, human Turnstile submissions, Resend delivery check, private storage backup, Supabase Auth redirect entry, policy and product-data decisions.
+
+Frontend: 40 preview pages under /preview/ (shop, category, collection, product with gallery and comparison, bag with saved bags, checkout, account, enquiry and business pages, five bespoke business pages, five draft policy pages, guides). The new checkout uses the existing server-side pricing and payment logic; it cannot place an order until a product has an approved price.
+
+Not accepted yet: neither the backend nor the frontend acceptance tests have been completed, so neither is declared accepted.
+
+Neutralised in this round: the quotation PDF and portal no longer promise a lifetime warranty or a 30-day window; the ambassador "31 years" and "UK / Global" claims are removed from the preview until confirmed.
+
+Known gaps: see the private Project documents product-data-report, policy-drafts and owner-checklist-consolidated (commercial detail is kept out of this public file).
+
+
 ## 10 December 2026 — tax, bot protection, session refresh, PNG quotations
 Branch: `luxury-redesign-preview` only. `main` and the live site not modified.
 
