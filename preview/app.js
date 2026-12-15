@@ -50,6 +50,8 @@ async function countrySelect(onchange) {
 }
 
 /* ---------- shop ---------- */
+const COLL_IMG = { 'cutting-scissors': ['macro-blade', 'Close view of two scissor blades'], 'thinning-scissors': ['macro-screw', 'Close view of a scissor tension screw and handle'], 'scissor-sets': ['complete-kit', 'A zipped kit with scissors, combs and a razor'], razors: ['razors', 'Shavette razors with olive wood and red handles'], kits: ['academy-kit', 'A zipped kit with scissors, combs and razors'] };
+const collImg = (slug) => COLL_IMG[slug] ? h('img', { src: `/images/${COLL_IMG[slug][0]}.webp`, alt: COLL_IMG[slug][1], loading: 'lazy', decoding: 'async', width: 600, height: 400 }) : null;
 async function shop() {
   const root = $('#shop'), grid = $('#grid'), count = $('#count'), cmp = $('#cmp');
   const q = new URLSearchParams(location.search);
@@ -60,7 +62,7 @@ async function shop() {
   if (mode && !slug) {
     const list = mode === 'category' ? (facets.categories || []) : (facets.collections || []);
     crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], [mode === 'category' ? 'Categories' : 'Collections']]);
-    $('main .wrap .shop').replaceChildren(list.length ? h('ul', { class: 'tiles' }, list.map((c) => h('li', {}, h('a', { href: `/preview/${mode === 'category' ? 'category' : 'collection'}?c=${encodeURIComponent(c.slug)}` }, h('span', { class: 'eyebrow' }, KIND[c.kind] || ''), h('strong', {}, c.name), h('span', { class: 'pd-note' }, `${c.products} instrument${c.products === 1 ? '' : 's'}`))))) : h('div', { class: 'pg-state' }, h('h2', {}, mode === 'category' ? 'No categories yet.' : 'No collections are published yet.'), h('p', {}, 'Browse all instruments instead.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'All instruments')));
+    $('main .wrap .shop').replaceChildren(list.length ? h('ul', { class: 'tiles' }, list.map((c) => h('li', {}, h('a', { href: `/preview/${mode === 'category' ? 'category' : 'collection'}?c=${encodeURIComponent(c.slug)}` }, ...(mode === 'collection' && collImg(c.slug) ? [collImg(c.slug)] : []), h('span', { class: 'eyebrow' }, KIND[c.kind] || ''), h('strong', {}, c.name), h('span', { class: 'pd-note' }, `${c.products} instrument${c.products === 1 ? '' : 's'}`))))) : h('div', { class: 'pg-state' }, h('h2', {}, mode === 'category' ? 'No categories yet.' : 'No collections are published yet.'), h('p', {}, 'Browse all instruments instead.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'All instruments')));
     const cm = $('.cmp-bar'); if (cm) cm.remove();
     return;
   }
