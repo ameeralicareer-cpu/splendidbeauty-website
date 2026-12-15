@@ -17,6 +17,12 @@ export async function onRequest({ request, next, env = {}, db }) {
   const shop = isShopHost(url.hostname);
   const country = COUNTRY_ROUTE.test(url.pathname) && (!shop || env.COUNTRY_PAGES === 'on');
   if (shop && !admin && !country) return next();
+  if (!shop && url.pathname === '/robots.txt') {
+    return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
+  }
+  if (!shop && url.pathname === '/sitemap.xml') {
+    return new Response('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>\n', { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
+  }
 
   if (!shop && PREVIEW_BLOCKED_API.test(url.pathname)) {
     return Response.json(

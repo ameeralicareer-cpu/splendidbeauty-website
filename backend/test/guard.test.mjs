@@ -83,3 +83,14 @@ test('admin screens get strict headers on every host', async () => {
     assert.equal(res.headers.get('X-Frame-Options'), 'DENY');
   }
 });
+
+test('non-shop hosts serve a disallow-all robots file and an empty sitemap; the real shop passes through', async () => {
+  const robots = await call(PREVIEW + '/robots.txt');
+  assert.equal(robots.reached, false);
+  assert.match(await robots.res.text(), /Disallow: \//);
+  const map = await call(PREVIEW + '/sitemap.xml');
+  assert.equal(map.reached, false);
+  assert.ok(!(await map.res.text()).includes('<url>'));
+  const shop = await call('https://splendidbeauty.co.uk/robots.txt');
+  assert.equal(shop.reached, true);
+});
