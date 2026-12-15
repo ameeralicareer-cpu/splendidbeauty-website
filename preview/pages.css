@@ -109,3 +109,9 @@ main.pg{min-height:calc(100vh - 120px)}
 .cm-pair{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:0 0 44px}.cm-pair img,.bz-split .bz-fig img{aspect-ratio:3/2}
 @media(max-width:900px){.pg-head.has-img,.pl-split{grid-template-columns:1fr;gap:24px}.pg-headimg img{aspect-ratio:16/9;max-height:230px}.pl-film video{max-height:60vh}.cm-pair{grid-template-columns:1fr}.cm-hero img{aspect-ratio:16/9}}
 .tiles li a img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;margin:0 0 14px}
+/* Guide product galleries (copied from the guides; the old rules were not carried over) */
+.gal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:26px 0}
+.gal a{display:block;overflow:hidden;border:1px solid var(--line);background:#0c0c0c;color:var(--ivory);text-decoration:none;min-height:44px}
+.gal img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover}
+.gal span{display:block;padding:10px 12px;font-size:13px;text-align:center;letter-spacing:.06em}
+@media(max-width:560px){.gal{grid-template-columns:repeat(2,minmax(0,1fr))}.gal a:last-child:nth-child(odd){grid-column:1/-1}}
