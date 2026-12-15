@@ -81,8 +81,7 @@ def section(i):
     s = re.sub(r'<(button|a)[^>]*(data-trade|data-category|data-detail)[^>]*>(.*?)</\1>', r'<a class="btn ghost" href="/preview/trade">\3</a>', s, flags=re.S)
     return s
 for slug, ids, title, lead, eb in [('ambassador', ['professionals'], 'Our ambassador', 'The professionals behind our brand.', 'Our brand'),
-                                   ('private-label', ['craft'], 'Private label and OEM', 'Made by us. Branded for you.', 'For business'),
-                                   ('craftsmanship', ['details', 'steel'], 'Craftsmanship and materials', 'Materials, finishing and care.', 'Our brand')]:
+                                   ]:
     body = ''.join(section(i) for i in ids)
     page(slug, title, lead, '</div>' + body + '<div class="wrap">', eyebrow=eb)
 open('preview/.dropped.txt', 'w').write('\n'.join(f'{k}: {v}' for k, v in DROPPED.items()))
@@ -198,3 +197,57 @@ enq('trade', 'Trade accounts and quotations', 'Wholesale buyers, distributors an
 enq('academy', 'Academy and student partnerships', 'For barber academies and colleges: supply for students, and ways to work together.', 'For business', 'academy', '<div class="pg-prose"><section class="pg-sec"><h2>How it can work</h2><p>We can supply academies in bulk, offer a direct discount code for students, and discuss academy-branded instruments. Terms are agreed with each academy; nothing is fixed until we have spoken.</p></section></div>')
 enq('students', 'Student kits', 'Instruments for students starting out. Tell us what your course needs.', 'Shop', 'academy', '<div class="pg-prose"><section class="pg-sec"><h2>Starting out</h2><p>Our kits combine a cutting scissor, a thinning scissor and, in some kits, a razor and tweezers. Browse the <a href="/preview/shop?kind=kit">kits</a> and <a href="/preview/shop?kind=set">two-piece sets</a>, or tell us what your course requires.</p></section></div>')
 page('guides', 'Guides and care', 'Practical advice on choosing, using and looking after your instruments.', '<div class="pg-grid">' + ''.join(f'<a href="/preview/{g}"><strong>{t}</strong><span>Read the guide →</span></a>' for g, t in [('guide-choose-barber-scissors','How to choose barber scissors'),('guide-hairdressing-scissors-size','Which size of scissors'),('guide-cutting-vs-thinning-scissors','Thinning and texturising scissors'),('guide-barber-scissor-set-uk','Scissor sets and kits explained'),('guide-left-handed-barber-scissors-uk','Left-handed scissors'),('guide-shavette-razor-uk','Shavette razors explained'),('guide-scissor-care','Oiling and caring for scissors')]) + '</div>', eyebrow='Our brand')
+
+
+# ---------- merged, bespoke pages (replace the old duplicates; old URLs redirect via _redirects) ----------
+FILM_JS = """<script>(function(){var v=document.querySelector('video[data-src-desktop]');if(!v)return;var c=navigator.connection||{},lean=!!c.saveData||/(^|-)2g$|3g/.test(c.effectiveType||''),red=matchMedia('(prefers-reduced-motion: reduce)').matches,done=false;function load(){if(done)return;done=true;v.addEventListener('error',function(){v.src=v.dataset.fallback},{once:true});v.src=matchMedia('(max-width:760px)').matches?v.dataset.srcMobile:v.dataset.srcDesktop;v.load();if(!red)v.play().catch(function(){})}v.addEventListener('pointerdown',load,{once:true,passive:true});v.addEventListener('keydown',load,{once:true});if(!red&&!lean&&'IntersectionObserver' in window){var io=new IntersectionObserver(function(e){if(e.some(function(x){return x.isIntersecting})){io.disconnect();load()}},{rootMargin:'250px'});io.observe(v)}})();</script>"""
+page('private-label', 'Private label and OEM', 'Made by us. Branded for you.',
+  DRAFT + '<div class="pl-split"><figure class="pl-film"><video controls playsinline muted loop preload="none" poster="/images/173824-poster.v2.webp" data-src-mobile="/images/173824-m.v2.mp4" data-src-desktop="/images/173824-d.v2.mp4" data-fallback="/images/preview04-craft.mp4" aria-label="Private label and OEM: instruments made and branded for you"></video><figcaption>Private label and OEM film. It starts when you reach it, and not on a data-saving connection.</figcaption></figure>'
+  '<div class="bz-text"><p class="bz-big">Precision begins long before the first cut.</p>'
+  '<p>We produce professional instruments to your specification, with custom branding and packaging available on request. Whether you are a barber with your own name, an academy, or a brand in another country, the first step is a conversation about what you need.</p>'
+  '<div class="bz-time"><p><strong>2–3 weeks</strong><span>custom samples</span></p><p><strong>4–6 weeks</strong><span>bulk orders</span></p><small>Typical lead times. Your quotation confirms the dates.</small></div>'
+  '<p class="pg-cta"><a class="btn" href="/preview/enquire?type=oem">Request a sample or quotation</a><a class="btn ghost" href="/preview/custom-branding">Branding and packaging options</a></p></div></div>'
+  '<section class="pl-steps"><h2 class="bz-h">How a project runs</h2><ol class="bz-steps"><li><strong>Tell us what you need.</strong><span>The instrument, the quantity and how it should look.</span></li><li><strong>Samples.</strong><span>See and hold a sample before committing to a volume.</span></li><li><strong>Approve and confirm.</strong><span>The quotation sets out the specification, payment terms and dates.</span></li><li><strong>Production and delivery.</strong><span>We keep you informed until the order is with you.</span></li></ol></section>'
+  '<p class="bz-small">See also <a href="/preview/steel-quality">steel and quality control</a>, <a href="/preview/demonstrations">professional demonstrations</a> and <a href="/preview/distributors">international distributors</a>.</p>' + FILM_JS, eyebrow='For business')
+
+page('craftsmanship', 'Craftsmanship and materials', 'How our instruments are described, finished and cared for.',
+  '<figure class="cm-hero"><img src="/images/craftsmanship.webp" alt="Hands polishing a scissor with a cloth on a workshop bench" width="1536" height="864" decoding="async"><figcaption>Illustrative image of instrument finishing. For production footage, see the original film on the <a href="/preview/demonstrations">demonstrations page</a>.</figcaption></figure>'
+  '<div class="bz-split"><div class="bz-text"><p class="bz-big">Described exactly as listed.</p><p>Steel, size and finish are shown on every product page as we list them. A steel is shown as verified only when we hold the certificate for it, and until then it is labelled as listed.</p><p><a href="/preview/steel-quality">Read about steel and quality control</a></p></div>'
+  '<ol class="cm-steel"><li><span>01</span><strong>Stainless steel</strong><em>Available across selected scissors and kits.</em></li><li><span>02</span><strong>Japanese J2 steel</strong><em>Available on selected scissors and matched sets.</em></li><li><span>03</span><strong>Japanese 440C steel</strong><em>Available on selected single scissor designs.</em></li></ol></div>'
+  '<div class="cm-pair"><figure class="bz-fig"><img src="/images/macro-blade.webp" alt="Close view of two scissor blades with the Splendid Beauty engraving" loading="lazy" decoding="async" width="1536" height="1024"><figcaption>Blade and engraving detail</figcaption></figure>'
+  '<figure class="bz-fig"><img src="/images/macro-screw.webp" alt="Close view of a scissor tension screw and handle" loading="lazy" decoding="async" width="1536" height="1024"><figcaption>Tension screw and handle detail</figcaption></figure></div>'
+  '<div class="bz-split rev"><figure class="bz-fig"><img src="/images/packaging.webp" alt="A scissor resting on a black crocodile-pattern presentation case" loading="lazy" decoding="async" width="1448" height="1086"><figcaption>Presentation cases. Packaging options vary by product and order.</figcaption></figure>'
+  '<div class="bz-text"><h2 class="bz-h">Protect your instruments</h2><p>A good pair of scissors lasts longer when it is cleaned, oiled and stored properly. Our care guide explains how.</p><p class="pg-cta"><a class="btn" href="/preview/guide-scissor-care">Read the care guide</a><a class="btn ghost" href="/preview/custom-branding">Custom branding and packaging</a></p></div></div>', eyebrow='Our brand')
+
+# ---------- header photographs on long-form and form pages (approved originals) ----------
+HEADIMG = {
+ 'contact': ('contact', 'A scissor in a black presentation case on a desk', ''),
+ 'enquire': ('collection', 'Scissors, razors and kits laid out together', ''),
+ 'support': ('contact', 'A scissor in a black presentation case on a desk', ''),
+ 'about': ('craftsmanship', 'Hands polishing a scissor with a cloth on a workshop bench', 'Illustrative image'),
+ 'faq': ('care', 'Hands cleaning a scissor with a grey cloth', 'Illustrative image'),
+ 'shipping': ('packaging', 'A scissor on a black presentation case', ''),
+ 'policy-delivery': ('packaging', 'A scissor on a black presentation case', ''),
+ 'returns': ('care', 'Hands cleaning a scissor with a grey cloth', 'Illustrative image'),
+ 'policy-returns': ('care', 'Hands cleaning a scissor with a grey cloth', 'Illustrative image'),
+ 'policy-warranty': ('macro-screw', 'Close view of a scissor tension screw and handle', ''),
+ 'students': ('academy-kit', 'A zipped training kit with scissors, combs and razors', ''),
+ 'academy': ('academy-kit', 'A zipped training kit with scissors, combs and razors', ''),
+ 'guides': ('collection', 'Scissors, razors and kits laid out together', ''),
+ 'guide-choose-barber-scissors': ('macro-blade', 'Close view of two scissor blades', ''),
+ 'guide-scissor-care': ('care', 'Hands cleaning a scissor with a grey cloth', 'Illustrative image'),
+ 'guide-shavette-razor-uk': ('razors', 'Shavette razors with olive wood and red handles', ''),
+ 'guide-barber-scissor-set-uk': ('complete-kit', 'A zipped kit with scissors, combs and razor', ''),
+ 'guide-cutting-vs-thinning-scissors': ('macro-screw', 'Close view of a scissor tension screw and handle', ''),
+ 'guide-hairdressing-scissors-size': ('craftsmanship', 'Hands holding a scissor at a workshop bench', 'Illustrative image'),
+ 'guide-left-handed-barber-scissors-uk': ('macro-blade', 'Close view of two scissor blades', ''),
+}
+for slug, (img, alt, cap) in HEADIMG.items():
+    f = f'preview/{slug}.html'
+    h = open(f).read()
+    m = re.search(r'<header class="pg-head">(.*?)</header>', h, re.S)
+    if not m: print('no head', slug); continue
+    c = f'<figcaption>{cap}</figcaption>' if cap else ''
+    new = f'<header class="pg-head has-img"><div class="pg-headtxt">{m.group(1)}</div><figure class="pg-headimg"><img src="/images/{img}.webp" alt="{alt}" width="1200" height="675" decoding="async">{c}</figure></header>'
+    open(f, 'w').write(h.replace(m.group(0), new, 1))
+print('merged pages and header images done')
