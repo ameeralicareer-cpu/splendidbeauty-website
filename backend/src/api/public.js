@@ -86,7 +86,8 @@ export async function publicRoute(action, request, ctx) {
     await ctx.limit('case');
     const saved = await ctx.db.asServer('open_case', { p: fields(body, { order_number: 20, email: 200, kind: 10, reason: 4000 }) });
     ctx.after(ctx.dispatch());
-    return json({ ...saved, upload: await uploadPermission(ctx.db, ctx.env, saved.number) });
+    const { window_basis: _internal, ...visible } = saved;
+    return json({ ...visible, upload: await uploadPermission(ctx.db, ctx.env, saved.number) });
   }
   if (action === 'configurator') {
     await ctx.limit('configurator');
@@ -95,7 +96,8 @@ export async function publicRoute(action, request, ctx) {
     await ctx.limit('enquiry-email', base.email);
     const saved = await ctx.db.asServer('configurator_submit', { p: { ...base, quantity: Number(base.quantity) } });
     ctx.after(ctx.dispatch());
-    return json({ ...saved, upload: await oemUploadPermission(ctx.db, ctx.env, saved.number) });
+    const { window_basis: _internal, ...visible } = saved;
+    return json({ ...visible, upload: await oemUploadPermission(ctx.db, ctx.env, saved.number) });
   }
   throw new ApiError(404, 'not_found');
 }

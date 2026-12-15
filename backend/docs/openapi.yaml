@@ -1376,6 +1376,26 @@ paths:
         '400': { description: bad_request }
         '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
         '429': { description: rate limited }
+  /admin/returnpolicy.get:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_return_policy_get; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
+  /admin/returnpolicy.set:
+    post:
+      tags: [admin]
+      security: [{ staffSession: [] }]
+      description: Database function admin_return_policy_set; role checks are enforced in the database.
+      responses:
+        '200': { description: OK }
+        '400': { description: bad_request }
+        '401': { description: unauthenticated or two_factor_required or recent_sign_in_required }
+        '429': { description: rate limited }
   /admin/roles.set:
     post:
       tags: [admin]

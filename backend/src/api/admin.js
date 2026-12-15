@@ -74,7 +74,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'discounts.list': ['admin_discount_list', []], 'discounts.save': ['admin_discount_save', ['p_code', 'p_percent', 'p_country', 'p_partner', 'p_active']],
   'commissions.list': ['admin_commission_list', ['p_partner']], 'commissions.review': ['admin_commission_review', ['p_id', 'p_status']],
   'payouts.create': ['admin_payout_create', ['p_partner', 'p_currency']], 'payouts.paid': ['admin_payout_paid', ['p_id', 'p_reference']],
-  'cases.list': ['admin_case_list', ['p_status']], 'cases.get': ['admin_case_get', ['p_id']], 'cases.note': ['admin_case_note', ['p_id', 'p_type', 'p_body']],
+  'returnpolicy.get': ['admin_return_policy_get', []], 'returnpolicy.set': ['admin_return_policy_set', ['p_days']], 'cases.list': ['admin_case_list', ['p_status']], 'cases.get': ['admin_case_get', ['p_id']], 'cases.note': ['admin_case_note', ['p_id', 'p_type', 'p_body']],
   'cases.advance': ['admin_case_advance', ['p']], 'cases.photos': ['admin_case_photos', ['p_id']],
   analytics: ['admin_analytics', ['p_from', 'p_to']], 'stock.lowlevel': ['admin_low_stock_level', ['p_sku', 'p_level']],
   'mail.list': ['admin_mail_list', []], 'mail.retry': ['admin_mail_retry', ['p_id']]

@@ -272,7 +272,21 @@ test('returns and warranty: evidence first, then the owner decides, and refunds 
 
   sql(DB, `update orders set fulfilled_at = now() - interval '90 days', status = 'fulfilled' where number = '${paidNumber}'`);
   const late = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'return', reason: 'Very late return' } });
-  assert.equal(late.json.within_window, false);
+  assert.equal(late.json.within_window, true, 'with no configured period or confirmed delivery, a request goes to manual review and is never rejected');
+  assert.equal(late.json.window_basis, undefined, 'the internal classification is not shown to the customer');
+  assert.equal(sql(DB, `select window_basis from service_cases where number = '${late.json.number}'`), 'manual_review');
+  // A configured voluntary period counts from confirmed delivery only; outside it is flagged for review, never rejected.
+  sql(DB, `update return_policy set voluntary_days = 30`);
+  sql(DB, `insert into shipments (order_id, shipped_at) select id, now() - interval '80 days' from orders where number = '${paidNumber}'`);
+  sql(DB, `insert into tracking_events (shipment_id, status, at) select id, 'delivered', now() - interval '60 days' from shipments order by shipped_at limit 1`);
+  sql(DB, `update service_cases set status = 'closed' where kind = 'return' and order_id = (select id from orders where number = '${paidNumber}')`);
+  const outside = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'return', reason: 'Return after the voluntary period' } });
+  assert.equal(outside.status, 200, 'a request is accepted, never rejected on a date');
+  assert.equal(sql(DB, `select window_basis from service_cases where number = '${outside.json.number}'`), 'outside_voluntary_period');
+  sql(DB, `update tracking_events set at = now() - interval '5 days'; update service_cases set status = 'closed' where number = '${outside.json.number}'`);
+  const inside = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'return', reason: 'Return inside the period' } });
+  assert.equal(sql(DB, `select window_basis from service_cases where number = '${inside.json.number}'`), 'inside_voluntary_period');
+  sql(DB, `update service_cases set status = 'closed' where number = '${inside.json.number}'; update return_policy set voluntary_days = null`);
   const warranty = await api('public/case', { body: { order_number: paidNumber, email: 'retail@example.test', kind: 'warranty', reason: 'Pivot screw defect' } });
   assert.equal(warranty.json.within_window, true, 'manufacturing defects are covered for life');
 });
