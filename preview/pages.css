@@ -115,3 +115,8 @@ main.pg{min-height:calc(100vh - 120px)}
 .gal img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover}
 .gal span{display:block;padding:10px 12px;font-size:13px;text-align:center;letter-spacing:.06em}
 @media(max-width:560px){.gal{grid-template-columns:repeat(2,minmax(0,1fr))}.gal a:last-child:nth-child(odd){grid-column:1/-1}}
+/* Private label page: lead-time strip as a row with room above it */
+.pl-split .bz-time{display:flex;flex-wrap:wrap;gap:20px 44px;margin:30px 0 8px}
+.pl-split .bz-time small{flex:1 0 100%}
+.pl-split .bz-big{font-size:clamp(28px,3.4vw,44px)!important}
+.pl-split .bz-text .pg-cta{margin-top:30px}
