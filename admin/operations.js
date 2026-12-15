@@ -133,7 +133,7 @@ export default function operationsScreens(ui) {
     draw(h('h1', {}, 'Setup and configuration'),
       h('p', { class: 'muted' }, 'These checks show only whether a setting exists, never its value. Secrets are always pasted by you into the provider\'s own screen, never into chat or into this dashboard.'),
       st ? table(['Setting', 'State'], [['Environment', st.environment], ['Notification mode', st.notify_mode + (st.notify_mode === 'sink' ? ' (no real email leaves the system)' : st.notify_mode === 'allowlist' ? ` (real email only to ${st.notify_allowlist} listed test address${st.notify_allowlist === 1 ? '' : 'es'})` : '')], ['Database connection', yn(st.database)], ['Bot check (Turnstile)', yn(st.turnstile)],
-        ['Owner email sender (Resend key and sender)', yn(st.owner_email)], ['PayPal mode', st.paypal.env], ['PayPal app keys', yn(st.paypal.client)], ['PayPal webhook id', yn(st.paypal.webhook)]]) : empty('Could not load the status.'),
+        ['Owner email sender (Resend key and sender)', yn(st.owner_email)], ['RESEND_API_KEY set', yn(st.resend_key)], ['NOTIFY_FROM set', yn(st.notify_from)], ['PayPal mode', st.paypal.env], ['PayPal app keys', yn(st.paypal.client)], ['PayPal webhook id', yn(st.paypal.webhook)]]) : empty('Could not load the status.'),
       steps('1. Sign-in emails (Supabase SMTP with Resend)', 'This is set inside Supabase, so it cannot be checked from here. Test by using "Forgot password" with a test address.', [
         'Resend: API Keys → Create API key → permission "Sending access" → name it "staging only". Copy it once.',
         'Resend: Domains → confirm the sending domain shows Verified.',

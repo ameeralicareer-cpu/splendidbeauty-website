@@ -150,7 +150,7 @@ export async function adminRoute(action, request, db, limit, loadImage, /** @typ
       environment: env.APP_ENV ?? 'unknown', notify_mode: env.NOTIFY_MODE ?? 'unset', notify_allowlist: String(env.NOTIFY_ALLOWLIST ?? '').split(',').filter((x) => x.trim()).length,
       database: set('SUPABASE_URL') && set('SUPABASE_SECRET_KEY') && set('SUPABASE_PUBLISHABLE_KEY'),
       turnstile: set('TURNSTILE_SITE_KEY') && set('TURNSTILE_SECRET_KEY'),
-      owner_email: set('RESEND_API_KEY') && set('NOTIFY_FROM'),
+      owner_email: set('RESEND_API_KEY') && set('NOTIFY_FROM'), resend_key: set('RESEND_API_KEY'), notify_from: set('NOTIFY_FROM'),
       paypal: { env: env.PAYPAL_ENV ?? 'unset', client: set('PAYPAL_CLIENT_ID') && set('PAYPAL_CLIENT_SECRET'), webhook: set('PAYPAL_WEBHOOK_ID') },
     }, 200, { 'Cache-Control': 'no-store' });
   }
