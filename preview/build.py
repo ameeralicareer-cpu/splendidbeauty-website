@@ -221,6 +221,8 @@ page('craftsmanship', 'Craftsmanship and materials', 'How our instruments are de
 
 # ---------- header photographs on long-form and form pages (approved originals) ----------
 HEADIMG = {
+ 'wholesale': ('wholesale', 'Thinning scissors in assorted colours arranged in rows', ''),
+ 'trade': ('contact', 'A scissor in a black presentation case on a desk', ''),
  'contact': ('contact', 'A scissor in a black presentation case on a desk', ''),
  'enquire': ('collection', 'Scissors, razors and kits laid out together', ''),
  'support': ('contact', 'A scissor in a black presentation case on a desk', ''),
