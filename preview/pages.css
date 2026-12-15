@@ -120,3 +120,4 @@ main.pg{min-height:calc(100vh - 120px)}
 .pl-split .bz-time small{flex:1 0 100%}
 .pl-split .bz-big{font-size:clamp(28px,3.4vw,44px)!important}
 .pl-split .bz-text .pg-cta{margin-top:30px}
+@media(max-width:900px){.pg-sec{grid-template-columns:minmax(0,1fr)!important;gap:10px}.pg-sec p,.pg-sec li{max-width:none}}
