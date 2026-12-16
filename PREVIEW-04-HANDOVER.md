@@ -448,3 +448,5 @@ Prepared on the branch, awaiting separate approval to apply to staging:
 - backend/seo/merchant-id-map.json: existing feed ids to preserve for the 36 razor products (plan only; the live feed is untouched).
 
 Migrations applied to staging so far: 0021 to 0031. 0032 and 0033 are not applied. main, production and the live site are untouched.
+
+Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet 834, mobile 390, small 360, plus the interaction suite) against the staging preview: 48 pass, 0 fail, no axe violations. Checks not in the automated suite and still manual: reading-column width on phones, screen-reader pass, real-user performance.
