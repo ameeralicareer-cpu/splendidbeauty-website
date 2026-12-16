@@ -42,7 +42,9 @@ const verified = (/** @type {any} */ user) => (user?.factors ?? []).filter((/** 
 export async function authRoute(action, request, db, limit, bot = async (/** @type {any} */ _b) => {}) {
   if (action === 'me' && request.method === 'GET') {
     const token = sessionToken(request);
-    return json(await db.asUser('admin_me', {}, token));
+    const who = await db.asUser('admin_me', {}, token);
+    // When the sign-in ends (seconds since 1970), so the page can warn before it happens. It is not a secret and cannot extend the session.
+    return json(who && typeof who === 'object' ? { ...who, session_ends: packedDeadline(request) || null } : who);
   }
   if (request.method !== 'POST') throw new ApiError(405, 'method_not_allowed');
   requireSameOrigin(request);
@@ -72,13 +74,21 @@ export async function authRoute(action, request, db, limit, bot = async (/** @ty
     const deadline = Number(packed.slice(0, dot)), old = packed.slice(dot + 1);
     const gone = () => withCookies(json({ error: 'sign_in_required' }, 401), [setCookie('', 0), refreshCookie('', 0)]);
     if (dot < 1 || !/^[A-Za-z0-9_-]{6,200}$/.test(old) || !Number.isFinite(deadline) || deadline <= Date.now() / 1000) return gone();
-    const r = await db.auth('token?grant_type=refresh_token', { body: { refresh_token: old } });
+    // A network or server fault must never end a working session: report it as temporary and keep the cookies so the next try can succeed.
+    const temporary = () => new ApiError(503, 'temporarily_unavailable');
+    /** @type {{ok: boolean, status: number, data: any}} */
+    let r;
+    try { r = await db.auth('token?grant_type=refresh_token', { body: { refresh_token: old } }); } catch { throw temporary(); }
     if (r.status === 429) throw new ApiError(429, 'too_many_attempts');
-    if (!r.ok || !r.data?.access_token) return gone();
+    if (r.status >= 500) throw temporary();
+    // A refused token does NOT clear the cookies: a second tab may have just rotated the token and stored the new cookies,
+    // and clearing would end that tab's valid session. The refused token is useless to anyone either way.
+    if (!r.ok || !r.data?.access_token) return json({ error: 'sign_in_required' }, 401);
     // Staff status is checked again, so removing someone's role ends their session at the next refresh.
-    const me = await db.asUser('admin_me', {}, r.data.access_token);
+    let me;
+    try { me = await db.asUser('admin_me', {}, r.data.access_token); } catch (e) { if (e instanceof ApiError && e.status >= 500) throw temporary(); throw e; }
     if (!me?.roles?.some((/** @type {string} */ x) => ['owner', 'admin', 'staff_catalogue', 'staff_orders'].includes(x))) return gone();
-    return withCookies(json({ ok: true, aal: claims(r.data.access_token).aal ?? 'aal1' }), sessionCookies(r.data, deadline));
+    return withCookies(json({ ok: true, aal: claims(r.data.access_token).aal ?? 'aal1', session_ends: deadline }), sessionCookies(r.data, deadline));
   }
   const token = sessionToken(request);
   if (action === 'mfa/enroll') {

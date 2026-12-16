@@ -24,7 +24,7 @@ const WORDS = { category_too_deep: 'Categories can only go two levels deep. Choo
   recent_sign_in_required: 'For safety, please sign in again with your two-step code, then repeat this.', bad_currency_exponent: 'That currency cannot be used here.',
   preconditions_not_confirmed: 'Tick all four checks first.', unknown_market: 'That country is not set up.', wrong_email_or_password: 'Wrong email or password.', not_a_staff_account: 'This account has no staff role.', bad_code: 'That code did not work.',
   not_authorised: 'Your role does not allow this.', steel_confirmation_required: 'Tick "certificate checked" to assign a steel grade.',
-  sign_in_required: 'Please sign in again.', two_factor_required: 'Please sign in again.', database_not_configured: 'The database is not connected yet. Follow the setup guide.',
+  sign_in_required: 'Please sign in again.', temporarily_unavailable: 'The service is busy for a moment. Your sign-in is kept: please try again.', two_factor_required: 'Please sign in again.', database_not_configured: 'The database is not connected yet. Follow the setup guide.',
   too_many_requests: 'Too many attempts. Please wait a few minutes.', upload_failed: 'The upload failed. Please try again.', not_an_image: 'That file is not a JPG, PNG or WebP picture.',
   misconfigured: 'Server settings are missing or unsafe. Follow the setup guide.', already_exists: 'That already exists.', order_not_paid: 'Only a correctly paid order can be dispatched.',
   quotation_incomplete: 'Every line needs a price before approval.', quotation_locked: 'This quotation can no longer be edited.', quotation_not_approved: 'The owner must approve this quotation first.',
@@ -35,19 +35,100 @@ const WORDS = { category_too_deep: 'Categories can only go two levels deep. Choo
 
 /** A plain-English sentence for any error code, so a raw code never reaches the screen. */
 const plain = (code) => WORDS[code] ?? (typeof code === 'string' && /^[a-z0-9]+(_[a-z0-9]+)*$/.test(code) ? code.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) + '.' : (code ?? 'Request failed'));
-let refreshing = null;
-/** Swaps the refresh cookie for a new access token (once at a time). Never raises the two-step level. */
-const refreshSession = () => (refreshing ??= fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((r) => r.ok, () => false).finally(() => { refreshing = null; }));
+/* ---------- session: quiet refresh, warning, safe re-sign-in ---------- */
+const NETWORK = 'Connection problem. Nothing was lost: your changes are still on the screen. Check your connection and try again.';
+let refreshing = null, sessionEnds = 0, lastRefresh = Date.now(), lastActivity = Date.now(), dirty = false;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Only one tab at a time may spend the rotating refresh token. */
+const exclusively = (fn) => (navigator.locks?.request ? navigator.locks.request('sb-admin-refresh', fn) : fn());
+const stamp = (key, value) => { try { return value === undefined ? Number(localStorage.getItem(key) || 0) : localStorage.setItem(key, String(value)); } catch { return 0; } };
+/** Swaps the refresh cookie for a new access token (once at a time, across tabs). Never raises the two-step level.
+ *  Answers 'ok', 'gone' (the sign-in really ended) or 'offline' (a temporary fault: keep the session and the screen). */
+const refreshSession = () => (refreshing ??= exclusively(async () => {
+  // Another tab refreshed a moment ago and the cookies are shared: use that result instead of spending the token a second time.
+  if (Date.now() - stamp('sb_admin_refreshed') < 8000) { lastRefresh = Date.now(); return 'ok'; }
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (r.ok) { const j = await r.json().catch(() => ({})); if (j.session_ends) sessionEnds = j.session_ends; lastRefresh = Date.now(); stamp('sb_admin_refreshed', Date.now()); return 'ok'; }
+      if (r.status === 401 || r.status === 403) return 'gone';
+    } catch { /* offline: try again */ }
+    await wait(700 * (i + 1));
+  }
+  return 'offline';
+}).finally(() => { refreshing = null; }));
+
+let reauthing = null;
+/** Asks for the password and two-step code in a window on top of the current screen, so unsaved work stays where it is.
+ *  Resolves when the same account is signed in again; rejects if the person chooses to leave. */
+const reauth = () => (reauthing ??= new Promise((resolve, reject) => {
+  const who = me?.user_id;
+  const dlg = h('dialog', { class: 'reauth', 'aria-labelledby': 'reauth-title' });
+  const close = (ok, text) => { dlg.close(); dlg.remove(); reauthing = null; if (ok) { say(''); resolve(); } else reject(new Error(text ?? plain('sign_in_required'))); };
+  const leave = h('button', { type: 'button', class: 'alt', onclick: () => { close(false); me = null; showLogin(); } }, 'Leave without finishing');
+  const note = h('p', { class: 'muted' }, 'Your sign-in ended. Sign in again to carry on: what you have typed on the screen is kept.');
+  const step1 = () => {
+    const email = input({ type: 'email', autocomplete: 'username', required: true }), password = input({ type: 'password', autocomplete: 'current-password', required: true }), botBox = h('div');
+    botCheck(botBox);
+    dlg.replaceChildren(h('h2', { id: 'reauth-title' }, 'Sign in again'), note, h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        const r = await request('auth/login', { email: email.value, password: password.value, turnstile_token: botToken() });
+        password.value = '';
+        if (r.next !== 'verify') return close(false, 'Two-step verification must be set up on the sign-in page.');
+        step2(r.factor_id);
+      } catch (x) { say(x.message, true); }
+    } }, field('Email', email), field('Password', password), botBox, h('div', { class: 'row' }, h('button', {}, 'Continue'), leave)));
+  };
+  const step2 = (factorId) => {
+    const code = input({ inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, required: true });
+    dlg.replaceChildren(h('h2', { id: 'reauth-title' }, 'Two-step verification'), h('form', { onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await request('auth/mfa/verify', { factor_id: factorId, code: code.value });
+        const again = await request('auth/me');
+        if (who && again.user_id !== who) return close(false, 'That is a different account. Sign in with the same account, or leave.');
+        me = again; sessionEnds = again.session_ends ?? 0; lastRefresh = Date.now(); close(true);
+      } catch (x) { say(x.message, true); }
+    } }, field('6-digit code from your authenticator app', code), h('div', { class: 'row' }, h('button', {}, 'Verify'), leave)));
+  };
+  document.body.append(dlg); dlg.showModal(); step1();
+}));
+
 async function request(path, body, retried = false) {
-  const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const auth = /^auth\/(login|logout|refresh|mfa)/.test(path);
+  let res;
+  try { res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
+  catch { if (body === undefined && !retried) { await wait(800); return request(path, body, true); } throw new Error(NETWORK); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 401 && !retried && !/^auth\/(login|logout|refresh|mfa)/.test(path) && await refreshSession()) return request(path, body, true);
-    if (res.status === 401 && me) { me = null; showLogin(); }
+    if (res.status === 401 && !retried && !auth) {
+      const state = await refreshSession();
+      if (state === 'ok') return request(path, body, true);
+      if (state === 'offline') throw new Error(NETWORK);
+      if (me) { await reauth(); return request(path, body, true); }
+    }
+    if (res.status === 401 && me && !auth) { me = null; showLogin(); }
     throw new Error(plain(data.error));
   }
   return data;
 }
+/** A warning before the sign-in ends, and a quiet refresh while the person is working. */
+const sess = h('p', { id: 'sess', role: 'alert', hidden: true });
+msg.before(sess);
+function checkSession() {
+  const left = sessionEnds ? sessionEnds - Date.now() / 1000 : Infinity;
+  if (!me || left > 600) { sess.hidden = true; return; }
+  sess.replaceChildren(`Your sign-in ends in ${Math.max(1, Math.ceil(left / 60))} minutes. Sign in again now to keep working. `, h('button', { type: 'button', onclick: () => reauth().then(() => { sess.hidden = true; }).catch((e) => say(e.message, true)) }, 'Sign in again'));
+  sess.hidden = false;
+}
+for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, () => { lastActivity = Date.now(); }, { passive: true });
+const keepAlive = async () => { if (!me || document.hidden) return; if (Date.now() - lastActivity < 20 * 60000 && Date.now() - lastRefresh > 5 * 60000) await refreshSession(); checkSession(); };
+setInterval(keepAlive, 30000);
+addEventListener('online', keepAlive);
+document.addEventListener('visibilitychange', keepAlive);
+view.addEventListener('input', (e) => { if (e.target.closest?.('form.card') || e.target.matches?.('textarea')) dirty = true; });
+addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 const call = async (action, body = {}) => (await request('admin/' + action, body)).data;
 /** Runs an action, shows the result, and keeps the button from being pressed twice. */
 const act = (fn, done, confirmText) => async (event) => {
@@ -56,7 +137,7 @@ const act = (fn, done, confirmText) => async (event) => {
   const button = event?.submitter ?? event?.currentTarget;
   if (button) button.disabled = true;
   say('');
-  try { await fn(); if (done) say(done); } catch (e) { say(e.message, true); } finally { if (button) button.disabled = false; }
+  try { await fn(); dirty = false; if (done) say(done); } catch (e) { say(e.message, true); } finally { if (button) button.disabled = false; }
 };
 const field = (text, input) => h('label', {}, text, input);
 const input = (props = {}) => h('input', props);
@@ -72,7 +153,7 @@ function parseMoney(text, exponent) {
   if (!m || (m[2] ?? '').length > exponent) throw new Error('Enter an amount like 19.99');
   return Number(m[1]) * 10 ** exponent + Number((m[2] ?? '').padEnd(exponent, '0') || 0);
 }
-const draw = (...nodes) => view.replaceChildren(...nodes.flat().filter(Boolean));
+const draw = (...nodes) => { dirty = false; view.replaceChildren(...nodes.flat().filter(Boolean)); };
 const lookups = async () => (look = await call('lookups'));
 // Decimal places of the currency a country sells in (ISO 4217, via the market row). Unknown market: refuse rather than guess.
 const exponentFor = (country) => { const m = (look?.markets ?? []).find((x) => x.country === String(country).toUpperCase()); if (!m) throw new Error('Unknown country for pricing.'); return isoExp(m.currency); };
@@ -363,13 +444,13 @@ async function team() {
 }
 
 async function start() {
-  me = await request('auth/me');
+  me = await request('auth/me'); sessionEnds = me.session_ends ?? 0; lastRefresh = Date.now();
   if (!me.mfa) { me = null; return showLogin(); }
   const screens = [['Overview', overview], ['Products', products], ...catalogueScreens({ h, call, act, field, input, select, button, table, draw, can, openProduct: (id) => product(id) }), ['Prices', prices, ['owner', 'admin']], ['Stock', stock, ['owner', 'admin', 'staff_orders']],
     ['Orders', orders, ['owner', 'admin', 'staff_orders']], ...businessScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, exponentFor, lookups, say, can }), ...operationsScreens({ h, call, act, field, input, select, button, table, draw, money, parseMoney, isoExp, exponentFor, lookups, say, can }), ['Import / export', files], ['Activity', activity, ['owner', 'admin']], ['Team', team, ['owner']]];
   tabs.replaceChildren(...screens.filter(([, , roles]) => !roles || can(...roles)).map(([name, fn]) => {
     const b = h('button', { type: 'button' }, name);
-    b.addEventListener('click', act(async () => { for (const x of tabs.children) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); await fn(); }));
+    b.addEventListener('click', act(async () => { if (dirty && !window.confirm('Leave this screen? What you typed has not been saved.')) return; dirty = false; for (const x of tabs.children) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); await fn(); }));
     return b;
   }));
   tabs.hidden = false; signout.hidden = false;
