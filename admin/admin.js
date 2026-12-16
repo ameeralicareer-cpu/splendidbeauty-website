@@ -200,8 +200,8 @@ async function showEnrol() {
 /* ---------- screens ---------- */
 async function overview() {
   const o = await call('overview');
-  const names = { products: 'Products', published: 'Published', variants: 'Variants', steel_to_review: 'Steel grades to review', draft_prices: 'Draft prices', markets_on: 'Countries on sale', units_on_hand: 'Units in stock' };
-  draw(h('h1', {}, 'Overview'), h('div', { class: 'stats' }, Object.entries(names).map(([k, n]) => h('div', {}, n, h('b', {}, String(o[k]))))),
+  const names = { products: 'Products', published: 'Published', variants: 'Variants', steel_to_review: 'Steel grades to review', draft_prices: 'Draft prices', markets_on: 'Countries on sale', units_on_hand: 'Units in stock', test_units_on_hand: 'Sandbox test units (not for sale)' };
+  draw(h('h1', {}, 'Overview'), h('div', { class: 'stats' }, Object.entries(names).filter(([k]) => o[k] !== undefined).map(([k, n]) => h('div', {}, n, h('b', {}, String(o[k]))))),
     o.products === 0 && h('p', { class: 'muted' }, 'No products yet. Use Import / export to load the catalogue file.'));
 }
 

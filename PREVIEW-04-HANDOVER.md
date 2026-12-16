@@ -494,3 +494,8 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - Public pages: home 76 ms, config 79 ms, admin shell 62 ms, admin.js 365 ms (50 KB, Brotli).
 - Stock figures (staging): 72 units reported = 68 genuine + 4 test units (SB-ZZ-TEST-A-1). No quantity was changed. Migration 0037 (prepared, tested, NOT applied) makes the overview report genuine units alone and test units on a separate line; analytics stock already excludes test SKUs.
 - Migration 0036 approval received (conditional); not yet applied because the Supabase dashboard session expired and needs the owner to sign in. Pre-apply timing taken: overview median 1514 ms, slowest 2765 ms over 9 runs.
+
+## 17 Dec 2026, migrations 0036 and 0037 applied to staging (owner-approved)
+- 0036 (SQL hash beea55882fc7, 342 bytes): admin_overview now runs with definer rights after its staff and MFA check. Backup of the old definition: schema backup_pre0036. Security checked on staging: anon blocked (42501), a signed-in non-staff user blocked, owner without second factor blocked, owner with second factor allowed; unauthenticated API call 401; execute right held only by authenticated; search_path stays empty. Timing over 9 deployed calls: median 1514 to 230 ms, slowest 2765 to 853 ms; figures identical.
+- 0037 (hash 9633bf3690d0, 1055 bytes): overview reports genuine units 68 and sandbox test units 4 separately. Backup: backup_pre0037 (function definition and a stock snapshot). Stock rows unchanged (snapshot checksum equal before and after), movements 19, restorations 4, reservations 9, orders 9, payments 3 unchanged. Analytics stock excludes test SKUs.
+- Admin overview tile for test units added (admin.js); e2e suites pass.
