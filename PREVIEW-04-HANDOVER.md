@@ -450,3 +450,13 @@ Prepared on the branch, awaiting separate approval to apply to staging:
 Migrations applied to staging so far: 0021 to 0031. 0032 and 0033 are not applied. main, production and the live site are untouched.
 
 Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet 834, mobile 390, small 360, plus the interaction suite) against the staging preview: 48 pass, 0 fail, no axe violations. Checks not in the automated suite and still manual: reading-column width on phones, screen-reader pass, real-user performance.
+
+## 16 Dec (afternoon): migrations 0032 and 0033 applied to staging and verified
+
+- Staging only. `main` and production untouched. No payment, refund or shipment was made.
+- 0032 (controlled restock): applied and tested through the admin API with fresh second-factor sign-in, using isolated test fixtures on the test item only. Refusals verified: unpaid order, dispatched order, line from another order, return without a case, case of another order, damaged cancellation, quantity above sold, short reason, generic stock adjustment with reason "return", no sign-in. Successes verified: cancellation restore, inspected saleable return, damaged return (recorded, no stock). Duplicate restoration refused. The register is append-only and audited. Refunds never restore stock. The test stock balance was restored through an audited correction; every ledger entry is kept.
+- API fix found in testing: restock refusal codes now reach the admin as readable messages (commit 8008926).
+- Admin order page has a controlled "Restore stock" panel for owner and admin on paid or refunded orders (commit f7b3ec2). The generic stock screen no longer offers "return".
+- 0033 (product SEO): applied after a targeted backup of the affected objects. All product rows were unchanged except the two new empty fields. Save, length limits, reset and audit verified on the test product. The admin product form now shows character counters, a search-result preview and a clear button; the product page falls back to the product name and the start of the description when the fields are empty (commit 54eca71). Staging stays noindex; production SEO is not enabled.
+- Note: the staging database plan has no automatic backups. See the private project record for the arrangement used.
+- Local checks: 26 unit tests and 118 database tests pass; typecheck, OpenAPI check and secret scan are clean.
