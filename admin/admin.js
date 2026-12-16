@@ -51,7 +51,7 @@ const refreshSession = () => (refreshing ??= exclusively(async () => {
     try {
       const r = await fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (r.ok) { const j = await r.json().catch(() => ({})); if (j.session_ends) sessionEnds = j.session_ends; lastRefresh = Date.now(); stamp('sb_admin_refreshed', Date.now()); return 'ok'; }
-      if (r.status === 401 || r.status === 403) return 'gone';
+      if (r.status === 401) return 'gone'; // a 403 or an edge page is a fault to retry, not the end of the sign-in
     } catch { /* offline: try again */ }
     await wait(700 * (i + 1));
   }
@@ -92,9 +92,13 @@ const reauth = () => (reauthing ??= new Promise((resolve, reject) => {
       } catch (x) { say(x.message, true); }
     } }, field('6-digit code from your authenticator app', code), h('div', { class: 'row' }, h('button', {}, 'Verify'), leave)));
   };
+  dlg.addEventListener('cancel', (e) => e.preventDefault()); // Escape must not leave the request hanging
   document.body.append(dlg); dlg.showModal(); step1();
 }));
 
+const READS = /(\.(list|get|report|summary|history|restocklist|attributes)|^(overview|lookups|audit|analytics)|^(pricing\.config|marketing\.settings|shipping\.get|returnpolicy\.get|ops\.exceptions|ops\.reconciliation|stock\.lowlevel|margins\.report|orders\.margin|orders\.profit|profit\.report|ship\.quote|segments\.list))$/;
+/** Anything not clearly a read counts as a change. */
+const isRead = (path) => path === 'auth/me' || (path.startsWith('admin/') && READS.test(path.slice(6)));
 async function request(path, body, retried = false) {
   const auth = /^auth\/(login|logout|refresh|mfa)/.test(path);
   let res;
@@ -106,7 +110,13 @@ async function request(path, body, retried = false) {
       const state = await refreshSession();
       if (state === 'ok') return request(path, body, true);
       if (state === 'offline') throw new Error(NETWORK);
-      if (me) { await reauth(); return request(path, body, true); }
+      if (me) {
+        await reauth();
+        // A fresh two-step code was just given. It must not silently authorise an action the person asked for minutes ago:
+        // only reads are repeated; anything that changes money, stock, prices or access waits for a deliberate second press.
+        if (isRead(path)) return request(path, body, true);
+        throw new Error('You are signed in again. That action was NOT run. Check the screen, then press the button again.');
+      }
     }
     if (res.status === 401 && me && !auth) { me = null; showLogin(); }
     throw new Error(plain(data.error));
