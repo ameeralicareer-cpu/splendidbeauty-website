@@ -466,3 +466,10 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - Prepared and tested locally: an `is_test` flag on orders, set automatically when an order contains a test instrument (SKU starting SB-ZZ-), permanent once set, backfilled for existing test orders. Test orders still work end to end, but the database itself leaves them out of revenue, profit, analytics (sales, best sellers, stock analytics), customer segments, campaign, discount and retention reports, partner balances and payouts, reconciliation and operational alerts. No manual filtering is relied on.
 - Reporting functions are regenerated inside the migration from their current definitions and the migration fails loudly if any function does not change. A tested rollback restores them.
 - Needs separate owner approval before it is applied to staging.
+
+## 16 Dec (night): local tools and drafts added (staging untouched)
+
+- `backend/tools/merchant-feed.mjs`: local Merchant feed generator and read-only comparison. It keeps the existing ids (including the 36 razor ids through `seo/merchant-id-map.json`), keeps live titles, descriptions, links and images, and never invents a listing for a variant that has none. Run on the current feed file: no differences and no problems. The live feed and Merchant Centre account are not touched.
+- `backend/catalogue/import-enquiry-only.csv`: SB-TX-001 enquiry-only draft (original code, page text and four photographs, no price, steel grade or stock; variant code to be confirmed). Not imported anywhere; not eligible for the feed.
+- Local checks: 33 unit and 126 database tests pass, secret scan clean.
+- Still not applied to staging: migration 0034. Still untested on staging: a restricted staff account and a stale-MFA session (covered by local database tests).
