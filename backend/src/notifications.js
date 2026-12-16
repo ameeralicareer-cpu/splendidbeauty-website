@@ -33,6 +33,7 @@ export function renderMail(m, env) {
     case 'cart_reminder': return out('You left something in your basket', ['You asked us to remind you about your saved basket.', '', `Return to it: ${site}/cart?recover=${p.recovery}`, ...sign, ...stop]);
     case 'followup_digest': return out(`Follow-ups due: ${p.items.length}`, p.items.map((/** @type {any} */ i) => `${i.due_on}  ${i.name}: ${i.note}`));
     case 'low_stock': return out(`Low stock: ${p.items.length} item(s)`, p.items.map((/** @type {any} */ i) => `${i.sku}: ${i.available} available`));
+    case 'low_stock_test': return out(`Sandbox test stock low: ${p.items.length} item(s)`, ['These are sandbox test items, not real shortages.', ...p.items.map((/** @type {any} */ i) => `${i.sku}: ${i.available} available`)]);
     case 'back_in_stock': return out(`Back in stock: ${p.title}`, [`${p.title} (${p.option_label}) is available again.`, site + p.url, ...sign, ...stop]);
     case 'review_request': return out('How are your Splendid Beauty tools?', [`Hello ${p.name},`, '', `We hope order ${p.number} is serving you well. Reply to this email with your honest feedback.`, ...sign, ...stop]);
     default: return null;

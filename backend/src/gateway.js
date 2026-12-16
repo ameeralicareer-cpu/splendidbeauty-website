@@ -18,6 +18,7 @@ export function dbError(message, status) {
   if (/duplicate key|already exists/.test(message)) return new ApiError(409, 'already_exists');
   if (/violates|invalid input|out of range/.test(message)) return new ApiError(400, 'invalid_value');
   if (/permission denied|row-level security/.test(message)) return new ApiError(403, 'not_authorised');
+  if (/Could not find the function/.test(message)) return new ApiError(400, 'bad_request'); // a missing or misnamed argument is the caller's fault, not a server fault
   if (status === 401 || /JWT/i.test(message)) return new ApiError(401, 'sign_in_required');
   return new ApiError(502, 'database_error');
 }

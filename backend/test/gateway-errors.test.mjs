@@ -11,3 +11,9 @@ test('controlled restock refusals are shown to the caller', () => {
   }
   assert.equal(dbError('something internal').status, 502);
 });
+
+test('a missing or misnamed argument is a bad request, not a server fault', () => {
+  const e = dbError('Could not find the function public.admin_list_prices(p_variant) in the schema cache', 404);
+  assert.equal(e.status, 400);
+  assert.equal(e.code ?? e.message, 'bad_request');
+});
