@@ -479,3 +479,10 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - Migration 0034 applied to staging with owner approval. Before: identity checked, SQL hash matched the repo file, a targeted in-database copy of the 11 reporting functions and the orders table was taken. After: all 9 staging orders are marked as test orders and are absent from the real-business views; order rows, payment records and audit history are unchanged; ordinary staff accounts have no right to change the test flag. Staging has no genuine orders, so the genuine-order behaviour is proven only by the local database tests. Live admin report output is not yet checked (needs an admin sign-in).
 - Admin session (commit b862c9dd27): temporary network or server faults and tab races no longer end the session; warning before the sign-in ends; re-sign-in window keeps unsaved work; unsaved-change guard. Local tests pass; not yet tested on the deployed panel.
 - Not done yet: applying the ten approved product titles and the SB-TX-001 draft (needs the audited admin workflow, i.e. an admin sign-in), Cloudflare challenge investigation, performance measurements, Resend/PayPal dashboard checks, backups, restricted-staff accounts.
+
+## 17 Dec 2026 (staging work, no production changes)
+- Admin session: deployed checks of network interruption, expired-session re-sign-in (reads retried, writes never replayed), expiry warning banner, parallel refresh. Fixes in commits b862c9dd27, 99afd7b646.
+- audit.e2e timeout fixed (a5ec9f5ac1): the page waited for network-idle while an unauthenticated refresh call stayed pending. All four e2e suites pass.
+- Migration 0034 live reports verified on staging. Migration 0035 is prepared and tested locally (b7530d3f08) and is NOT applied.
+- Ten approved product titles applied on staging. SB-TX-001 imported as an enquiry-only draft (no price, stock or steel grade, 4 photos, not in feeds).
+- Turnstile: the managed widget took about 27 s in an automated browser; this is not a representative human measurement. No security setting was changed.
