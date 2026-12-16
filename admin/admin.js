@@ -169,6 +169,15 @@ async function product(id) {
   const category = select([['', 'None'], ...look.categories.map((c) => [c.id, c.name])], p.category_id ?? '');
   const status = select([['draft', 'Draft'], ['published', 'Published'], ['archived', 'Archived']], p.status);
   const seoTitle = input({ value: p.seo_title ?? '', maxlength: 70 }), seoDesc = h('textarea', { rows: 2, maxlength: 160, value: p.seo_description ?? '' });
+  const tCount = h('span', { class: 'muted' }), dCount = h('span', { class: 'muted' }), serp = h('div', { class: 'serp' });
+  const drawSeo = () => {
+    const t = seoTitle.value.trim(), d = seoDesc.value.trim(), shownT = (t || title.value.trim() || 'Product') + ' | Splendid Beauty', shownD = d || String(desc.value || '').replace(/\s+/g, ' ').trim().slice(0, 160) || 'No description yet.';
+    tCount.textContent = `${seoTitle.value.length} / 70 characters. About 50 to 60 shows in full on Google.${t ? '' : ' Empty: the product name is used.'}`;
+    dCount.textContent = `${seoDesc.value.length} / 160 characters. About 120 to 155 shows in full on Google.${d ? '' : ' Empty: the start of the description is used.'}`;
+    serp.replaceChildren(h('div', { class: 'serp-url' }, 'splendidbeauty.co.uk' + (p.legacy_url ?? '')), h('div', { class: 'serp-title' }, shownT.length > 60 ? shownT.slice(0, 57) + '...' : shownT), h('div', { class: 'serp-desc' }, shownD.length > 155 ? shownD.slice(0, 152) + '...' : shownD));
+  };
+  for (const el of [seoTitle, seoDesc, title, desc]) el.addEventListener('input', drawSeo);
+  drawSeo();
   const specs = h('textarea', { rows: 5, value: Object.entries(p.specs).map(([k, v]) => `${k}: ${v}`).join('\n') });
   const items = d.media.map((m) => ({ path: m.path, alt: m.alt ?? '' }));
   const galleryList = h('ul', { class: 'gallery' });
@@ -208,7 +217,7 @@ async function product(id) {
       const parsed = Object.fromEntries(specs.value.split('\n').filter((l) => l.includes(':')).map((l) => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]));
       await call('products.save', { p: { id, title: title.value, series: series.value, description: desc.value, category_id: category.value, status: status.value, specs: parsed, seo_title: seoTitle.value, seo_description: seoDesc.value } });
       await reload();
-    }, 'Product saved.') }, h('h2', {}, 'Details'), field('Name', title), field('Series', series), field('Category', category), field('Description', desc), field('Search title (up to 70 characters, empty uses the product name)', seoTitle), field('Search description (up to 160 characters, empty uses the description)', seoDesc), field('Specifications, one "Name: value" per line', specs), field('Availability', status), h('div', { class: 'row' }, h('button', {}, 'Save product'))),
+    }, 'Product saved.') }, h('h2', {}, 'Details'), field('Name', title), field('Series', series), field('Category', category), field('Description', desc), field('Search title (up to 70 characters, empty uses the product name)', seoTitle), tCount, field('Search description (up to 160 characters, empty uses the description)', seoDesc), dCount, h('p', { class: 'muted' }, 'How it may look in search results (a guide only):'), serp, button('Clear search title and description', () => { seoTitle.value = ''; seoDesc.value = ''; drawSeo(); }, true), field('Specifications, one "Name: value" per line', specs), field('Availability', status), h('div', { class: 'row' }, h('button', {}, 'Save product'))),
     h('section', {}, h('h2', {}, 'Variants'), d.variants.map(variantCard), variantCard(null)),
     h('form', { class: 'card', onsubmit: act(async () => {
       await call('media.set', { p_product: id, p_media: items.map((m) => ({ path: m.path, alt: m.alt.trim() })) });
