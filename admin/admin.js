@@ -258,7 +258,7 @@ async function stock(location, search = '', offset = 0) {
   const choose = select(look.locations.map((l) => [l.id, `${l.code} · ${l.name}`]), loc.id);
   choose.addEventListener('change', act(() => stock(choose.value, search, 0)));
   const rows = r.items.map((v) => {
-    const delta = input({ type: 'number', placeholder: '+/-' }), reason = select(['count', 'purchase', 'return', 'damage', 'correction', 'sample'].map((x) => [x, x])), ref = input({ placeholder: 'Note or invoice no.' });
+    const delta = input({ type: 'number', placeholder: '+/-' }), reason = select(['count', 'purchase', 'damage', 'correction', 'sample'].map((x) => [x, x])), ref = input({ placeholder: 'Note or invoice no.' });
     return h('div', { class: 'card' }, h('b', {}, v.sku), h('div', { class: 'muted' }, `${v.title} · ${v.option_label}`),
       h('p', {}, `In stock ${v.on_hand} · held for checkouts ${v.reserved} · pre-order ${v.preorder_enabled ? 'on (' + v.preorder_working_days + ' working days)' : 'off'}`),
       h('form', { class: 'row', onsubmit: act(async () => { await call('stock.adjust', { p_variant: v.variant_id, p_location: loc.id, p_delta: Number(delta.value), p_reason: reason.value, p_reference: ref.value || new Date().toISOString() }); await stock(loc.id, search, offset); }, 'Stock updated.') }, field('Change', delta), field('Reason', reason), field('Reference', ref), h('button', {}, 'Record')));
@@ -273,8 +273,17 @@ async function orders(status = '', offset = 0) {
   draw(h('h1', {}, 'Orders'), field('Status', choose), h('section', {}, r.total === 0 ? h('p', { class: 'muted' }, 'No orders yet.') : table(['Order', 'Customer', 'Total', 'Status', ''], r.items.map((o) => [o.number, `${o.full_name} (${o.country})`, money(o.total_minor, o.currency, o.currency_exponent), h('span', { class: 'tag' }, o.status.replace(/_/g, ' ')), button('Open', act(() => order(o.id)), true)])), pager(r.total, 25, offset, (n) => orders(status, n))));
 }
 async function order(id) {
-  const [d, ships] = await Promise.all([call('orders.get', { p_id: id }), call('shipments.list', { p_order: id }).catch(() => [])]);
+  const canRestock = can('owner', 'admin');
+  const [d, ships, restored, caseList] = await Promise.all([call('orders.get', { p_id: id }), call('shipments.list', { p_order: id }).catch(() => []),
+    canRestock ? call('stock.restocklist', { p_order: id }).catch(() => []) : [], canRestock ? call('cases.list', {}).catch(() => []) : []]);
   const o = d.order, reload = () => order(id);
+  const doneQty = {}; for (const x of restored) doneQty[x.order_item_id] = (doneQty[x.order_item_id] ?? 0) + x.quantity;
+  const returnCases = caseList.filter((c) => c.order_number === o.number && c.kind === 'return');
+  const rsItem = select(d.items.map((i) => [String(i.id), `${i.sku} (${Math.max(0, i.quantity - (doneQty[i.id] ?? 0))} can still be restored)`]), String(d.items[0]?.id ?? '')),
+    rsQty = input({ type: 'number', min: 1, value: 1 }),
+    rsKind = select([['cancel_before_dispatch', 'Cancelled before dispatch'], ['return_inspected', 'Returned and inspected']], 'cancel_before_dispatch'),
+    rsOutcome = select([['saleable', 'Saleable: back into stock'], ['damaged', 'Damaged: record only, not saleable']], 'saleable'),
+    rsCase = select([['', 'Return case (needed for returns)'], ...returnCases.map((c) => [c.id, `${c.number} · ${c.status.replace(/_/g, ' ')}`])], ''), rsReason = input();
   const profit = h('div', {});
   const sentQty = {}; for (const sh of ships) for (const it of sh.items ?? []) sentQty[it.sku] = (sentQty[it.sku] ?? 0) + it.quantity;
   const boxes = d.items.map((i) => [i, input({ type: 'number', min: 0, max: i.quantity - (sentQty[i.sku] ?? 0), value: 0 })]);
@@ -303,6 +312,13 @@ async function order(id) {
     }, 'Shipment recorded.', 'Record this shipment? The customer gets a dispatch email.') }, h('h2', {}, 'Dispatch part or all of this order'),
       boxes.filter(([, b]) => Number(b.max) > 0).map(([i, b]) => h('div', { class: 'row' }, h('span', {}, `${i.sku} (${Number(b.max)} not yet sent)`), b)),
       h('div', { class: 'row' }, field('Carrier', sCarrier), field('Tracking number', sTrack), field('Note', sNote), h('button', {}, 'Record shipment'))),
+    canRestock && ['paid', 'refunded'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => {
+      await call('stock.restock', { p_order: id, p_item: Number(rsItem.value), p_qty: Number(rsQty.value), p_kind: rsKind.value, p_outcome: rsOutcome.value, p_reason: rsReason.value, p_case: rsKind.value === 'return_inspected' ? (rsCase.value || null) : null }); await reload();
+    }, 'Stock restoration recorded.', 'Record this stock restoration? It cannot be undone.') }, h('h2', {}, 'Restore stock (controlled)'),
+      h('p', { class: 'muted' }, 'Refunds never put stock back by themselves. Use this only for an order cancelled before dispatch, or for a returned item that has been inspected. A damaged item is recorded but never goes back on sale. Needs a recent second-factor sign-in.'),
+      h('div', { class: 'row' }, field('Item', rsItem), field('Quantity', rsQty), field('Reason for restoring', rsKind), field('Condition', rsOutcome)),
+      h('div', { class: 'row' }, field('Return case', rsCase), field('Written reason (10+ characters)', rsReason), h('button', {}, 'Record restoration')),
+      restored.length > 0 && table(['When', 'Type', 'Condition', 'Qty', 'Reason'], restored.map((x) => [String(x.created_at).slice(0, 16).replace('T', ' '), x.kind.replace(/_/g, ' '), x.outcome, String(x.quantity), x.reason]))),
     can('owner') && ['pending_payment', 'payment_review'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => { await call('orders.cancel', { p_order: id, p_reason: reason.value }); await reload(); }, 'Order cancelled. Any refund must be made in PayPal.', 'Cancel this order?') }, h('h2', {}, 'Cancel'), h('div', { class: 'row' }, field('Reason', reason), h('button', {}, 'Cancel order'))),
     can('owner') && ['paid', 'fulfilled', 'partially_refunded'].includes(o.status) && h('form', { class: 'card', onsubmit: act(async () => {
       const part = rAmount.value.trim();
