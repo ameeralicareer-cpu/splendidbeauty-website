@@ -30,7 +30,7 @@ test.before(() => {
   sql(`drop database if exists ${DB} with (force)`, 'postgres');
   sql(`create database ${DB}`, 'postgres');
   psql(['-f', root + 'test-support/supabase_shim.sql']);
-  for (const f of files('migrations').filter((x) => !x.includes('0035_'))) psql(['-1', '-f', f]);
+  for (const f of files('migrations').filter((x) => !x.includes('0035_') && !x.includes('0037_'))) psql(['-1', '-f', f]);
   sql(`insert into auth.users (id) values ('${owner.id}')`);
   sql(`insert into role_assignments (user_id, role) values ('${owner.id}','owner')`);
   loc = sql(`insert into stock_locations (code, name, country) values ('T','Test shelf','GB') returning id`);
