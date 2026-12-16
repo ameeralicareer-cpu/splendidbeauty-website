@@ -136,7 +136,7 @@ async function product() {
   let p; try { if (!code) { const e = new Error('no code'); e.status = 404; throw e; } p = await api(`storefront/product?country=${country()}&code=${encodeURIComponent(code)}`); } catch (e) {
     root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h1', {}, e.status === 404 ? 'This instrument is not available.' : 'This page is temporarily unavailable.'), h('p', {}, 'It may not be published yet.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Back to the collection'))); return;
   }
-  document.title = `${p.title} | Splendid Beauty`;
+  document.title = `${p.seo_title || p.title} | Splendid Beauty`;
   const gallery = (p.gallery && p.gallery.length ? p.gallery : [{ path: p.image, alt: p.title }]);
   const main = h('div', { class: 'pd-main', tabindex: 0, role: 'button', 'aria-label': 'Zoom the photograph' }, h('img', { src: img(gallery[0].path), alt: gallery[0].alt }));
   const thumbs = h('div', { class: 'pd-thumbs' }, gallery.map((g, i) => { const b = h('button', { type: 'button', 'aria-label': `Photograph ${i + 1} of ${gallery.length}`, 'aria-current': i === 0 }, h('img', { src: img(g.path), alt: '' })); b.addEventListener('click', () => { main.querySelector('img').src = img(g.path); main.querySelector('img').alt = g.alt; thumbs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-current', x === b)); main.classList.remove('zoom'); }); return b; }));

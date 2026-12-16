@@ -168,6 +168,7 @@ async function product(id) {
   const title = input({ value: p.title }), series = input({ value: p.series ?? '' }), desc = h('textarea', { rows: 4, value: p.description ?? '' });
   const category = select([['', 'None'], ...look.categories.map((c) => [c.id, c.name])], p.category_id ?? '');
   const status = select([['draft', 'Draft'], ['published', 'Published'], ['archived', 'Archived']], p.status);
+  const seoTitle = input({ value: p.seo_title ?? '', maxlength: 70 }), seoDesc = h('textarea', { rows: 2, maxlength: 160, value: p.seo_description ?? '' });
   const specs = h('textarea', { rows: 5, value: Object.entries(p.specs).map(([k, v]) => `${k}: ${v}`).join('\n') });
   const items = d.media.map((m) => ({ path: m.path, alt: m.alt ?? '' }));
   const galleryList = h('ul', { class: 'gallery' });
@@ -205,9 +206,9 @@ async function product(id) {
     h('p', { class: 'muted' }, 'Web address kept: ' + p.legacy_url),
     h('form', { class: 'card', onsubmit: act(async () => {
       const parsed = Object.fromEntries(specs.value.split('\n').filter((l) => l.includes(':')).map((l) => [l.slice(0, l.indexOf(':')).trim(), l.slice(l.indexOf(':') + 1).trim()]));
-      await call('products.save', { p: { id, title: title.value, series: series.value, description: desc.value, category_id: category.value, status: status.value, specs: parsed } });
+      await call('products.save', { p: { id, title: title.value, series: series.value, description: desc.value, category_id: category.value, status: status.value, specs: parsed, seo_title: seoTitle.value, seo_description: seoDesc.value } });
       await reload();
-    }, 'Product saved.') }, h('h2', {}, 'Details'), field('Name', title), field('Series', series), field('Category', category), field('Description', desc), field('Specifications, one "Name: value" per line', specs), field('Availability', status), h('div', { class: 'row' }, h('button', {}, 'Save product'))),
+    }, 'Product saved.') }, h('h2', {}, 'Details'), field('Name', title), field('Series', series), field('Category', category), field('Description', desc), field('Search title (up to 70 characters, empty uses the product name)', seoTitle), field('Search description (up to 160 characters, empty uses the description)', seoDesc), field('Specifications, one "Name: value" per line', specs), field('Availability', status), h('div', { class: 'row' }, h('button', {}, 'Save product'))),
     h('section', {}, h('h2', {}, 'Variants'), d.variants.map(variantCard), variantCard(null)),
     h('form', { class: 'card', onsubmit: act(async () => {
       await call('media.set', { p_product: id, p_media: items.map((m) => ({ path: m.path, alt: m.alt.trim() })) });

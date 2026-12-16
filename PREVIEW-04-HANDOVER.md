@@ -431,3 +431,20 @@ Tests run (local, with a fixture API): `backend/test/visual/preview-pages.visual
 Deployed checks (real staging API, owner's Chrome at the browser's own 1366 px width): 50 internal URLs return 200; shop filters, search, comparison, category pages, product pages with related products and breadcrumbs; saved bag saved, recovered and deleted against real staging. Narrower deployed viewports could not be captured because the sandbox cannot reach the preview host and the browser window cannot be resized; narrow-width results are local only.
 
 Known gaps: bag-to-checkout still uses the older `/cart` page; trade account and OEM configurator journeys still link to the portal test pages; accessibility audit of the new pages is pending; collections are empty until created in the admin; authenticated Catalogue administration tests wait for the owner's MFA sign-in.
+
+## 16 Dec 2026: sandbox payment and refund verified; controlled restock and product SEO prepared (NOT applied)
+
+Sandbox test order SB-100005 (labelled test item, staging only). Checked read-only against the staging database and the staging admin:
+- Capture 12.34 GBP recorded once; two owner-run refunds (5.00 and 7.34 GBP) recorded and completed; net zero; order status refunded; audit events present; no reconciliation mismatch.
+- Two genuine PAYMENT.CAPTURE.REFUNDED webhooks were delivered by PayPal, accepted by the signature check and stored as duplicates (the admin refund path had already recorded the reversal). Forged posts are rejected with bad_signature.
+- No PAYMENT.CAPTURE.COMPLETED webhook row exists (the capture was recorded by the return flow). Still classed as pending: genuine capture-webhook delivery, live over-refund refusal, customer order view, shipment happy path, bag clearance, attribution and commission.
+- Stock: sale deducted once; the abandoned reservation expired by itself; refunds do not restock. A shipment on the refunded order is refused (order_not_paid). The test item was returned to draft.
+- Profit report groups are all, month, quarter and year. "day" is deliberately not supported (409 invalid_value).
+- Setup screen now shows RESEND_API_KEY and NOTIFY_FROM as separate yes/no flags (both currently missing on Preview; notification mode stays sink).
+
+Prepared on the branch, awaiting separate approval to apply to staging:
+- 0032 controlled restock (backend/supabase/migrations/0032_controlled_restock.sql, rollback in backend/supabase/rollback): refunds never restock; cancellation before dispatch and inspected saleable returns can restore stock once, up to the quantity sold; damaged returns never enter saleable stock; owner or admin with a fresh second factor, written reason, audit. Admin API actions stock.restock and stock.restocklist. Tests: backend/test/db/restock.test.mjs.
+- 0033 product SEO title and description (migration plus rollback, tests in backend/test/db/product-seo.test.mjs). The admin product form has two new fields; they are ignored until the migration is applied. The preview product page uses the SEO title when present.
+- backend/seo/merchant-id-map.json: existing feed ids to preserve for the 36 razor products (plan only; the live feed is untouched).
+
+Migrations applied to staging so far: 0021 to 0031. 0032 and 0033 are not applied. main, production and the live site are untouched.
