@@ -473,3 +473,9 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - `backend/catalogue/import-enquiry-only.csv`: SB-TX-001 enquiry-only draft (original code, page text and four photographs, no price, steel grade or stock; variant code to be confirmed). Not imported anywhere; not eligible for the feed.
 - Local checks: 33 unit and 126 database tests pass, secret scan clean.
 - Still not applied to staging: migration 0034. Still untested on staging: a restricted staff account and a stale-MFA session (covered by local database tests).
+
+## 16 Dec (night): migration 0034 applied to staging; admin session hardening
+
+- Migration 0034 applied to staging with owner approval. Before: identity checked, SQL hash matched the repo file, a targeted in-database copy of the 11 reporting functions and the orders table was taken. After: all 9 staging orders are marked as test orders and are absent from the real-business views; order rows, payment records and audit history are unchanged; ordinary staff accounts have no right to change the test flag. Staging has no genuine orders, so the genuine-order behaviour is proven only by the local database tests. Live admin report output is not yet checked (needs an admin sign-in).
+- Admin session (commit b862c9dd27): temporary network or server faults and tab races no longer end the session; warning before the sign-in ends; re-sign-in window keeps unsaved work; unsaved-change guard. Local tests pass; not yet tested on the deployed panel.
+- Not done yet: applying the ten approved product titles and the SB-TX-001 draft (needs the audited admin workflow, i.e. an admin sign-in), Cloudflare challenge investigation, performance measurements, Resend/PayPal dashboard checks, backups, restricted-staff accounts.
