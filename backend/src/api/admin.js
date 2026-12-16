@@ -23,6 +23,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'prices.delete': ['admin_delete_price_draft', ['p_price']], 'prices.publish': ['approve_price', ['p_price', 'p_override_reason']], 'prices.end': ['end_price', ['p_price']],
   'markets.set': ['admin_set_market', ['p_country', 'p_supported', 'p_currency']],
   'stock.list': ['admin_list_stock', ['p_location', 'p_search', 'p_limit', 'p_offset']],
+  'stock.restock': ['admin_restock_order_item', ['p_order', 'p_item', 'p_qty', 'p_kind', 'p_outcome', 'p_reason', 'p_case']], 'stock.restocklist': ['admin_restock_list', ['p_order']],
   'stock.adjust': ['adjust_stock', ['p_variant', 'p_location', 'p_delta', 'p_reason', 'p_reference']],
   'locations.save': ['admin_save_location', ['p_code', 'p_name', 'p_country']],
   'orders.list': ['admin_list_orders', ['p_status', 'p_limit', 'p_offset']], 'orders.get': ['admin_get_order', ['p_id']],
@@ -81,7 +82,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
 });
 
 /** Sensitive actions: the second factor must have been completed in the last 15 minutes (the database checks again for the newest ones). */
-export const SENSITIVE = new Set(['prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
+export const SENSITIVE = new Set(['stock.restock', 'prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
   'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void', 'marketing.setting', 'campaigns.spend', 'refunds.resolve', 'certificates.add', 'certificates.revoke']);
 /** @param {string} token */
 export function freshSignIn(token) {
