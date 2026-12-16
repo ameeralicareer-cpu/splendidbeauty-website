@@ -46,7 +46,7 @@ try {
   refuse = true;
   const tabs = await page.locator('#tabs button').allInnerTexts();
   assert.ok(tabs.length >= 27, `all screens are present (${tabs.length})`);
-  const open = async (name) => { await page.locator('#tabs button', { hasText: new RegExp('^\\s*' + name.replace(/[/()]/g, '\\$&') + '\\s*$') }).first().click(); await page.waitForLoadState('networkidle'); await page.locator('#view h1, main h1, h1').first().waitFor({ timeout: 8000 }); await page.waitForTimeout(250); };
+  const open = async (name) => { await page.locator('#tabs button', { hasText: new RegExp('^\\s*' + name.replace(/[/()]/g, '\\$&') + '\\s*$') }).first().click(); await page.waitForFunction(() => !document.querySelector('#view .busy')); await page.locator('#view h1, main h1, h1').first().waitFor({ timeout: 8000 }); await page.waitForTimeout(250); };
 
   const layout = () => page.evaluate(() => {
     const vw = window.innerWidth, out = [];
@@ -119,7 +119,7 @@ try {
     // searching and filtering
     for (const box of await page.locator('#view input[type=search], #view input[placeholder*="earch" i], #view input[aria-label*="earch" i]').all()) {
       if (!(await box.isVisible())) continue;
-      await box.fill('zzz-no-match'); await box.press('Enter'); await page.waitForLoadState('networkidle'); await page.waitForTimeout(150);
+      await box.fill('zzz-no-match'); await box.press('Enter'); await page.waitForTimeout(600); await page.waitForTimeout(150);
       behaviour.searches++;
       await open(name);
     }
