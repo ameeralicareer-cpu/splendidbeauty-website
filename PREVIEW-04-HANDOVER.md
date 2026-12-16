@@ -487,3 +487,8 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - Ten approved product titles applied on staging. SB-TX-001 imported as an enquiry-only draft (no price, stock or steel grade, 4 photos, not in feeds).
 - Turnstile: the managed widget took about 27 s in an automated browser; this is not a representative human measurement. No security setting was changed.
 - Migration 0035 applied to staging (owner-approved 17 Dec). SQL hash f4283f5b4e45 matched the repo; function-definition backup taken first. Verified: RLS and no grants on test_contacts, owner-only setter, test reconciliation view (9 test orders, net 0), two new alerts at 0, five owner test contacts marked so segments show 0 test contacts. Orders (9), payments (3) preserved. Not yet proven live: restricted-staff denial and a mixed genuine/test customer (no such data on staging; covered by local tests).
+
+## 17 Dec 2026, performance
+- Deployed admin API baseline (staging, 3 runs each): most actions 220 to 330 ms; the overview action 1340 to 2390 ms. The database itself takes about 6 ms, so the cost is row security checked row by row over about 3,200 draft prices. Reproduced locally (about 450 ms) and fixed in a scratch database (about 4.5 ms) by running the overview with definer rights after its staff check.
+- Migration 0036 (admin_overview definer) is prepared with rollback and a DB test (3 tests). NOT applied; needs owner approval.
+- Public pages: home 76 ms, config 79 ms, admin shell 62 ms, admin.js 365 ms (50 KB, Brotli).
