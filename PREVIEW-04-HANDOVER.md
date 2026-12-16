@@ -458,5 +458,11 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - API fix found in testing: restock refusal codes now reach the admin as readable messages (commit 8008926).
 - Admin order page has a controlled "Restore stock" panel for owner and admin on paid or refunded orders (commit f7b3ec2). The generic stock screen no longer offers "return".
 - 0033 (product SEO): applied after a targeted backup of the affected objects. All product rows were unchanged except the two new empty fields. Save, length limits, reset and audit verified on the test product. The admin product form now shows character counters, a search-result preview and a clear button; the product page falls back to the product name and the start of the description when the fields are empty (commit 54eca71). Staging stays noindex; production SEO is not enabled.
-- Note: the staging database plan has no automatic backups. See the private project record for the arrangement used.
+- Backups: the staging plan has no automatic backups, and no paid upgrade is planned. An encrypted external backup of staging with a verified restore was completed on 13 December (set sb-staging-20261213T013232Z). It predates migrations 0032 and 0033, so it is not a backup of the current state. Before 0033 a targeted copy of the affected products and functions was kept inside the database. A fresh external encrypted backup will be taken before production approval.
 - Local checks: 26 unit tests and 118 database tests pass; typecheck, OpenAPI check and secret scan are clean.
+
+## 16 Dec (evening): test orders excluded from business reports (migration 0034 prepared, NOT applied)
+
+- Prepared and tested locally: an `is_test` flag on orders, set automatically when an order contains a test instrument (SKU starting SB-ZZ-), permanent once set, backfilled for existing test orders. Test orders still work end to end, but the database itself leaves them out of revenue, profit, analytics (sales, best sellers, stock analytics), customer segments, campaign, discount and retention reports, partner balances and payouts, reconciliation and operational alerts. No manual filtering is relied on.
+- Reporting functions are regenerated inside the migration from their current definitions and the migration fails loudly if any function does not change. A tested rollback restores them.
+- Needs separate owner approval before it is applied to staging.
