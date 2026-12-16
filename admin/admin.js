@@ -3,7 +3,7 @@
 import businessScreens from './business.js';
 import operationsScreens from './operations.js';
 import catalogueScreens from './catalogue.js';
-import { botCheck, botToken } from '/portal/bot.js';
+import { botCheck, botTokenWait } from '/portal/bot.js';
 const view = document.getElementById('view'), msg = document.getElementById('msg'), tabs = document.getElementById('tabs'), signout = document.getElementById('signout');
 let me = null, look = null;
 
@@ -73,7 +73,7 @@ const reauth = () => (reauthing ??= new Promise((resolve, reject) => {
     dlg.replaceChildren(h('h2', { id: 'reauth-title' }, 'Sign in again'), note, h('form', { onsubmit: async (e) => {
       e.preventDefault();
       try {
-        const r = await request('auth/login', { email: email.value, password: password.value, turnstile_token: botToken() });
+        const r = await request('auth/login', { email: email.value, password: password.value, turnstile_token: await botTokenWait() });
         password.value = '';
         if (r.next !== 'verify') return close(false, 'Two-step verification must be set up on the sign-in page.');
         step2(r.factor_id);
@@ -176,7 +176,7 @@ function showLogin() {
   const botBox = h('div');
   botCheck(botBox);
   draw(h('section', {}, h('h1', {}, 'Sign in'), h('form', { onsubmit: act(async () => {
-    const r = await request('auth/login', { email: email.value, password: password.value, turnstile_token: botToken() });
+    const r = await request('auth/login', { email: email.value, password: password.value, turnstile_token: await botTokenWait() });
     password.value = '';
     if (r.next === 'enroll') await showEnrol(); else showCode(r.factor_id);
   }) }, field('Email', email), field('Password', password), botBox, h('div', { class: 'row' }, h('button', {}, 'Continue')))));

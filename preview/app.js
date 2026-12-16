@@ -1,5 +1,5 @@
 /* Preview 04 pages: shop, product, account, enquiries. Real catalogue data only; the server decides prices and availability. */
-import { botCheck, botToken, NEEDS_BOT } from '/portal/bot.js';
+import { botCheck, botTokenWait, NEEDS_BOT } from '/portal/bot.js';
 const $ = (s, r = document) => r.querySelector(s);
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -15,7 +15,7 @@ const WORDS = { bad_email: 'Please check the email address.', bad_request: 'Plea
   bot_check_failed: 'Please complete the security check and try again.', database_not_configured: 'This test site is not connected yet.', bad_filter: 'That search could not be understood.', country_not_supported: 'We do not sell to that country online yet.' };
 const say = (box, text, bad) => { if (!box) return; box.textContent = text; box.className = 'pg-msg ' + (bad ? 'err' : 'ok'); box.hidden = !text; };
 async function api(path, body, retried = false) {
-  if (body !== undefined && NEEDS_BOT.has(path)) body = { ...body, turnstile_token: botToken() };
+  if (body !== undefined && NEEDS_BOT.has(path)) body = { ...body, turnstile_token: await botTokenWait() };
   const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (res.status === 401 && path.startsWith('account/') && !retried && (await fetch('/api/v1/trade/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).ok) return api(path, body, true);
   const data = await res.json().catch(() => ({}));

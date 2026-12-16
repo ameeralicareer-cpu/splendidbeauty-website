@@ -1,5 +1,5 @@
 // Customer forms and the trade account. Prices and decisions come from the server; this only shows and sends.
-import { botCheck, botToken, NEEDS_BOT } from '/portal/bot.js';
+import { botCheck, botTokenWait, warmBot, NEEDS_BOT } from '/portal/bot.js';
 const view = document.getElementById('view'), msg = document.getElementById('msg');
 function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -20,7 +20,7 @@ const WORDS = { bad_email: 'Please check the email address.', bad_request: 'Plea
   unsupported_file: 'Please choose a PDF, JPG, PNG or WebP file.', upload_expired: 'The upload time has passed. Send the request again to add photographs.', reset_failed: 'The password could not be changed. Ask for a new reset link.' };
 const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; if (text) msg.scrollIntoView({ block: 'nearest' }); };
 async function api(path, body, retried = false) {
-  if (body !== undefined && NEEDS_BOT.has(path)) body = { ...body, turnstile_token: botToken() };
+  if (body !== undefined && NEEDS_BOT.has(path)) body = { ...body, turnstile_token: await botTokenWait() };
   const res = await fetch('/api/v1/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (res.status === 401 && path.startsWith('trade/') && path !== 'trade/login' && path !== 'trade/refresh' && !retried && (await fetch('/api/v1/trade/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).ok) return api(path, body === undefined ? undefined : { ...body }, true);
   const data = await res.json().catch(() => ({}));
@@ -186,4 +186,6 @@ function tradeStart() {
 }
 
 const PAGES = { enquire, service, notify, oem, trade: tradeStart };
-Promise.resolve(botCheck(document.querySelector('main')).then(() => PAGES[document.body.dataset.page]())).catch((e) => say(e.message, true));
+warmBot();
+botCheck(document.querySelector('main'));
+Promise.resolve().then(() => PAGES[document.body.dataset.page]()).catch((e) => say(e.message, true));
