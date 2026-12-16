@@ -16,12 +16,12 @@ test('no action that changes money, stock, prices, orders, access or records is 
     const read = READS.test(name);
     if (change.test(name.split('.').pop()) && !/\.(list|get)$/.test(name)) assert.ok(!read, `${name} must not be treated as a read`);
   }
-  for (const sensitive of ['stock.restock', 'stock.adjust', 'refunds.resolve', 'orders.cancel', 'orders.fulfil', 'payouts.create', 'payouts.paid', 'roles.set', 'prices.publish', 'work.payment']) {
+  for (const sensitive of ['stock.restock', 'stock.adjust', 'refunds.resolve', 'orders.cancel', 'orders.fulfil', 'payouts.create', 'payouts.paid', 'roles.set', 'prices.publish', 'work.payment', 'stock.lowlevel', 'tests.contact.set']) {
     assert.ok(ACTIONS[sensitive], sensitive + ' exists');
     assert.ok(!READS.test(sensitive), sensitive + ' is never auto-repeated');
   }
 });
 
 test('plain reads are repeated so a screen can reload after re-sign-in', () => {
-  for (const name of ['overview', 'orders.list', 'orders.get', 'products.list', 'ops.reconciliation', 'ops.exceptions', 'profit.report', 'stock.lowlevel']) assert.ok(READS.test(name), name);
+  for (const name of ['overview', 'orders.list', 'orders.get', 'products.list', 'ops.reconciliation', 'ops.exceptions', 'tests.reconciliation', 'profit.report']) assert.ok(READS.test(name), name);
 });

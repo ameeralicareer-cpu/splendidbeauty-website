@@ -96,7 +96,7 @@ const reauth = () => (reauthing ??= new Promise((resolve, reject) => {
   document.body.append(dlg); dlg.showModal(); step1();
 }));
 
-const READS = /(\.(list|get|report|summary|history|restocklist|attributes)|^(overview|lookups|audit|analytics)|^(pricing\.config|marketing\.settings|shipping\.get|returnpolicy\.get|ops\.exceptions|ops\.reconciliation|stock\.lowlevel|margins\.report|orders\.margin|orders\.profit|profit\.report|ship\.quote|segments\.list))$/;
+const READS = /(\.(list|get|report|summary|history|restocklist|attributes)|^(overview|lookups|audit|analytics)|^(pricing\.config|marketing\.settings|shipping\.get|returnpolicy\.get|ops\.exceptions|ops\.reconciliation|tests\.reconciliation|margins\.report|orders\.margin|orders\.profit|profit\.report|ship\.quote|segments\.list))$/;
 /** Anything not clearly a read counts as a change. */
 const isRead = (path) => path === 'auth/me' || (path.startsWith('admin/') && READS.test(path.slice(6)));
 async function request(path, body, retried = false) {

@@ -68,7 +68,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'replacements.advance': ['admin_replacement_advance', ['p_id', 'p_state', 'p_location', 'p_carrier', 'p_tracking']],
   'evidence.list': ['admin_evidence_list', ['p_product_code']], 'evidence.save': ['admin_evidence_save', ['p']], 'evidence.verify': ['admin_evidence_verify', ['p_id', 'p_verified']],
   'configurator.list': ['admin_configurator_list', ['p_state']], 'configurator.advance': ['admin_configurator_advance', ['p_id', 'p_state', 'p_note']],
-  'ops.exceptions': ['admin_ops_exceptions', []], 'ops.reconciliation': ['admin_reconciliation', ['p_days']],
+  'ops.exceptions': ['admin_ops_exceptions', []], 'ops.reconciliation': ['admin_reconciliation', ['p_days']], 'tests.reconciliation': ['admin_test_reconciliation', []], 'tests.contact.set': ['admin_test_contact_set', ['p_email', 'p_note', 'p_mark']],
   'stock.confirmzero': ['admin_confirm_zero_stock', ['p_variant', 'p_location']],
   'tax.list': ['admin_tax_list', []], 'tax.save': ['admin_tax_save', ['p']], 'tax.state': ['admin_tax_state', ['p_id', 'p_state']],
   'partners.list': ['admin_partner_list', []], 'partners.save': ['admin_partner_save', ['p']], 'partners.refer': ['admin_referral_set', ['p_account', 'p_partner']],
