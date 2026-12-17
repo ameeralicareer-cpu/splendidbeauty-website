@@ -545,4 +545,4 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - Order status (our records) is shown separately from delivery notes entered by our dispatch team; the page says these are not a live courier feed. Carrier tracking page link only for known carriers.
 - The response has no name, email, address, phone, price or payment detail (DB test asserts this).
 - Needs migration `0040_guest_order_tracking.sql` (one new function, service role only; rollback file included). Local tests: 57 unit + 151 DB, e2e, visual (three widths), typecheck and secret scan all pass.
-- Open: `TRACK_PATH` for production is `/preview/track` until the production address is approved; carrier page addresses should be confirmed by the owner.
+- Open: `TRACK_PATH` for production is `/preview/track` until the production address is approved; carrier links are limited to Evri, Royal Mail, Parcelforce and DHL, whose official pages were opened and checked on 17 Dec 2026; DPD, UPS and FedEx could not be verified and show name and number only.

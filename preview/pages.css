@@ -123,3 +123,5 @@ main.pg{min-height:calc(100vh - 120px)}
 @media(max-width:900px){.pg-sec{grid-template-columns:minmax(0,1fr)!important;gap:10px}.pg-sec p,.pg-sec li{max-width:none}}
 
 .pg-trk{margin-top:30px;max-width:760px;outline:none}.pg-trk h2{font:400 clamp(26px,4vw,38px)/1.1 Georgia,serif;color:var(--ivory);margin:0 0 18px}.pg-trk h3{font:400 20px Georgia,serif;color:var(--ivory);margin:22px 0 8px}.pg-trk h4{font-size:14px;letter-spacing:.04em;color:var(--muted);margin:14px 0 6px}.pg-trk section{border:1px solid var(--line);padding:16px 18px;margin:0 0 14px}.pg-trk section h3{margin-top:0}.pg-trk .hint{font-size:13px;color:var(--muted)}.pg-trk-items,.pg-trk-events{margin:8px 0 0;padding-left:20px}.pg-trk-events li{margin:4px 0}
+
+main:focus{outline:none}
