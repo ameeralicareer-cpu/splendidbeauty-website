@@ -72,7 +72,6 @@ const SEARCH_KEYS = ['country', 'q', 'category', 'collection', 'kind', 'steel', 
  *  carries the country; without it the country is worked out per visitor and nothing is cached.
  *  @param {string} action @param {Request} request @param {any} db @param {(name: string) => Promise<void>} limit */
 async function discovery(action, request, db, limit) {
-  await limit(action === 'compare' ? 'compare' : 'search');
   const u = new URL(request.url);
   for (const k of u.searchParams.keys()) if (!SEARCH_KEYS.includes(k) && !(action === 'compare' && k === 'code') && !(action === 'product' && k === 'code')) throw new ApiError(400, 'bad_filter');
   const explicit = u.searchParams.get('country');
@@ -80,7 +79,23 @@ async function discovery(action, request, db, limit) {
   const where = explicit ? { country: explicit.toUpperCase() } : detectCountry(request);
   /** @type {Record<string,string>} */
   const headers = explicit ? { 'Cache-Control': 'public, max-age=30, s-maxage=30', 'X-Content-Type-Options': 'nosniff' } : { 'Cache-Control': 'private, no-store' };
+  // The request limit and the data lookup are independent database round trips, so they run together. If the limit says no, the answer is discarded.
+  const limited = limit(action === 'compare' ? 'compare' : 'search');
+  limited.catch(() => {});
   try {
+    const answer = await discoveryAnswer(action, u, where, headers, db);
+    await limited;
+    return answer;
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'bad_filter') throw new ApiError(400, 'bad_filter');
+    await limited;
+    throw e;
+  }
+}
+
+/** @param {string} action @param {URL} u @param {{country: string}} where @param {Record<string,string>} headers @param {any} db */
+async function discoveryAnswer(action, u, where, headers, db) {
+  {
     if (action === 'search') {
       /** @type {Record<string,string>} */
       const p = { country: where.country };
@@ -96,9 +111,6 @@ async function discovery(action, request, db, limit) {
     const found = await db.asVisitor('storefront_product', { p_country: where.country, p_code: (u.searchParams.get('code') ?? '').toUpperCase() });
     if (!found) throw new ApiError(404, 'not_found');
     return json(found, 200, headers);
-  } catch (e) {
-    if (e instanceof ApiError && e.code === 'bad_filter') throw new ApiError(400, 'bad_filter');
-    throw e;
   }
 }
 
