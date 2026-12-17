@@ -382,12 +382,12 @@ async function track() {
   const root = $('#track');
   crumbs([['Home', '/preview-04'], ['Customer support', '/preview/faq'], ['Track your order']]);
   const q = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.replace(/^#/, ''));
-  const first = { o: (q.get('o') || '').trim().toUpperCase().slice(0, 40), t: (hash.get('t') || '').trim().toLowerCase().slice(0, 64) };
+  const first = { o: (q.get('o') || '').trim().toUpperCase().slice(0, 40), t: (hash.get('t') || '').trim().toLowerCase().slice(0, 100) };
   // The code is read once and then removed from the address bar and history, so it is not kept in a bookmark or shared by mistake.
   if (location.search || location.hash) history.replaceState(null, '', location.pathname);
   const msg = h('p', { class: 'pg-msg', hidden: true, role: 'alert' }), out = h('div', { class: 'pg-trk', tabindex: '-1' });
   const num = input({ name: 'o', required: true, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 40, value: first.o });
-  const code = input({ name: 't', required: true, autocomplete: 'off', spellcheck: 'false', maxlength: 64, 'aria-describedby': 'trkHint', value: first.t });
+  const code = input({ name: 't', required: true, autocomplete: 'off', spellcheck: 'false', maxlength: 100, 'aria-describedby': 'trkHint', value: first.t });
   const go = h('button', { class: 'btn', type: 'submit' }, 'Track order');
   const form = h('form', { class: 'pg-form', novalidate: true }, field('Order number', num), field('Tracking code', code), h('p', { class: 'hint', id: 'trkHint' }, 'Your tracking code is in your order confirmation email. It is not the carrier’s parcel number.'), go);
   const failed = 'We could not find an order with those details. Please check the order number and tracking code, or use the link in your email. If you need help, contact us and quote your order number.';

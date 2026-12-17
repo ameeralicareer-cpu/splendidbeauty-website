@@ -5,7 +5,7 @@ export class ApiError extends Error {
 
 /** @param {any} body @param {number} [status] @param {Record<string,string>} [headers] */
 export function json(body, status = 200, headers = {}) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers } });
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers } });
 }
 
 /** State-changing browser requests must come from our own pages, as JSON. Blocks cross-site forgery.

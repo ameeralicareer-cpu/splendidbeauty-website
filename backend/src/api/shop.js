@@ -4,7 +4,7 @@ import { paypalClient, toMinor } from '../paypal.js';
 import { minorUnits } from '../currency.js';
 import { hex, sha256 } from '../hash.js';
 import { serverSecret } from '../server-secret.js';
-import { linkToken, sameToken } from '../tracking.js';
+import { checkLinkToken } from '../tracking.js';
 
 const enc = new TextEncoder();
 /** Same idempotency key gives the same token, so a retried checkout stays trackable. */
@@ -153,13 +153,13 @@ export async function checkoutRoute(action, request, ctx) {
   if (action === 'track') {
     // Every failure gives the same answer, so a stranger cannot tell a real order number from a made-up one.
     const number = String(body.number ?? '').trim().toUpperCase(), token = String(body.token ?? '').trim().toLowerCase();
-    if (!/^[A-Z0-9-]{3,40}$/.test(number) || !/^[a-f0-9]{64}$/.test(token)) throw new ApiError(404, 'not_found');
+    if (!/^[A-Z0-9-]{3,40}$/.test(number) || !/^(?:[a-f0-9]{64}|v1\.\d{9,11}\.[a-f0-9]{64})$/.test(token)) throw new ApiError(404, 'not_found');
     await ctx.limit('track-order', number);
-    let found = await db.asServer('track_order_details', { p_number: number, p_token_hash: await sha256(token), p_verified: false });
+    let found = /^[a-f0-9]{64}$/.test(token) ? await db.asServer('track_order_details', { p_number: number, p_token_hash: await sha256(token), p_verified: false }) : null;
     if (!found) {
       // A link from one of our emails carries a signed token instead of the checkout token.
       const secret = await serverSecret(db, env, 'ORDER_TOKEN_SECRET');
-      if (secret.length >= 32 && sameToken(token, await linkToken(secret, number))) found = await db.asServer('track_order_details', { p_number: number, p_token_hash: null, p_verified: true });
+      if (secret.length >= 32 && await checkLinkToken(secret, number, token)) found = await db.asServer('track_order_details', { p_number: number, p_token_hash: null, p_verified: true });
     }
     if (!found) throw new ApiError(404, 'not_found');
     return json(found, 200, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });

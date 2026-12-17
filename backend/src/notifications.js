@@ -4,7 +4,7 @@ import { toDecimal } from './paypal.js';
 import { quotationPdf } from './quotation-pdf.js';
 import { POLICY } from './policy.js';
 import { serverSecret } from './server-secret.js';
-import { linkToken, trackUrl } from './tracking.js';
+import { linkToken, trackUrl, LINK_DAYS } from './tracking.js';
 
 const STAGES = /** @type {Record<string,string>} */ ({ preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`,
   sample_preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`, dispatched: 'Your sample has been dispatched.',
@@ -85,7 +85,7 @@ export async function withTrackLink(message, n, db, env) {
   if (secret.length < 32) return message;
   const url = trackUrl(env, n.order.number, await linkToken(secret, n.order.number));
   const lines = message.text.split('\n'), at = lines.lastIndexOf('Splendid Beauty');
-  const add = ['Track your order: ' + url, 'Only share this link with people you trust: anyone who has it can see the status of this order.', ''];
+  const add = ['Track your order: ' + url, `This link works for ${LINK_DAYS} days. Only share it with people you trust: anyone who has it can see the status of this order.`, ''];
   if (at >= 0) lines.splice(at, 0, ...add); else lines.push('', ...add.slice(0, 2));
   return { ...message, text: lines.join('\n') };
 }

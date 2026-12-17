@@ -271,6 +271,7 @@ test('guest tracking needs the secret token; retry endpoint needs its secret', a
   assert.deepEqual(Object.keys(good).sort(), ['created_at', 'fulfilled_at', 'has_preorder', 'items', 'number', 'paid_at', 'shipments', 'status']);
   const link = await linkToken(testEnv.ORDER_TOKEN_SECRET, paidNumber);
   assert.equal((await api('checkout/track', { body: { number: paidNumber.toLowerCase(), token: link } })).json.number, paidNumber);
+  assert.equal((await api('checkout/track', { body: { number: paidNumber, token: await linkToken(testEnv.ORDER_TOKEN_SECRET, paidNumber, Date.now() - 200 * 86400000) } })).status, 404, 'an expired link is refused like any other wrong code');
   const missing = await api('checkout/track', { body: { number: 'SB-NOPE-1', token: link } });
   const wrong = await api('checkout/track', { body: { number: paidNumber, token: 'f'.repeat(64) } });
   const other = await api('checkout/track', { body: { number: 'SB-NOPE-1', token: tracking } });

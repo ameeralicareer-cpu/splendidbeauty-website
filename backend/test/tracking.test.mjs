@@ -1,14 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linkToken, sameToken, trackUrl } from '../src/tracking.js';
+import { linkToken, checkLinkToken, LINK_DAYS, sameToken, trackUrl } from '../src/tracking.js';
 import { withTrackLink } from '../src/notifications.js';
 import { forgetServerSecrets } from '../src/server-secret.js';
 
 const SECRET = 'k'.repeat(40);
-test('the link token is stable, per order, and not the order number', async () => {
-  const a = await linkToken(SECRET, 'SB-100001'), b = await linkToken(SECRET, 'sb-100001'), c = await linkToken(SECRET, 'SB-100002');
-  assert.match(a, /^[a-f0-9]{64}$/); assert.equal(a, b); assert.notEqual(a, c);
-  assert.notEqual(await linkToken('j'.repeat(40), 'SB-100001'), a);
+test('the link token is signed per order, expires, and cannot be moved to another order', async () => {
+  const now = Date.UTC(2026, 11, 18), t = await linkToken(SECRET, 'SB-100001', now);
+  assert.match(t, /^v1\.\d{10}\.[a-f0-9]{64}$/);
+  assert.ok(await checkLinkToken(SECRET, 'sb-100001', t, now + 86400000), 'works the next day, any letter case');
+  assert.ok(await checkLinkToken(SECRET, 'SB-100001', t, now + (LINK_DAYS - 1) * 86400000), 'still works just before expiry');
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', t, now + (LINK_DAYS + 1) * 86400000)), 'stops after expiry');
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100002', t, now + 1000)), 'another order refuses it');
+  assert.ok(!(await checkLinkToken('j'.repeat(40), 'SB-100001', t, now + 1000)), 'another secret refuses it');
+  const [v, exp, sig] = t.split('.'); // moving the expiry date forward breaks the signature
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', [v, Number(exp) + 86400 * 400, sig].join('.'), now + (LINK_DAYS + 1) * 86400000)));
+  for (const bad of ['', 'v1.1.zz', sig, 'v2.' + exp + '.' + sig]) assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', bad, now)));
 });
 test('sameToken compares whole strings', () => {
   assert.ok(sameToken('abc', 'abc')); assert.ok(!sameToken('abc', 'abd')); assert.ok(!sameToken('abc', 'abcd')); assert.ok(!sameToken(undefined, 'a'));
@@ -25,7 +32,9 @@ test('confirmation and dispatch emails carry the link; other emails and a missin
   const msg = { to: ['a@example.test'], subject: 's', text: 'Hello,\n\nThanks.\n\nSplendid Beauty' };
   const n = (kind) => ({ kind, order: { number: 'SB-100001' } });
   const conf = await withTrackLink(msg, n('customer_confirmation'), db, env);
-  assert.ok(conf.text.includes('Track your order: https://x.test/preview/track?o=SB-100001#t=' + await linkToken(SECRET, 'SB-100001')));
+  const m = /Track your order: https:\/\/x\.test\/preview\/track\?o=SB-100001#t=(v1\.\d+\.[a-f0-9]{64})/.exec(conf.text);
+  assert.ok(m && await checkLinkToken(SECRET, 'SB-100001', m[1]), 'the email carries a valid link');
+  assert.ok(conf.text.includes(`works for ${LINK_DAYS} days`));
   assert.ok(conf.text.trimEnd().endsWith('Splendid Beauty'));
   assert.ok((await withTrackLink(msg, n('customer_dispatch'), db, env)).text.includes('Track your order'));
   assert.equal((await withTrackLink(msg, n('owner_new_order'), db, env)).text, msg.text);
