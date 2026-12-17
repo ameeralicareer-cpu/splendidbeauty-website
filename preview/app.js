@@ -365,11 +365,66 @@ async function checkout() {
     try {
       const r = await api('checkout/capture', { paypal_order_id: pid || '' }), paid = r.status === 'paid' || r.status === 'fulfilled';
       if (paid) { store.set(BAGKEY, []); store.set('sb_stage_attempt', null); }
-      root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, paid ? 'Test payment received' : 'Payment is being checked'), h('p', {}, `Order ${r.number}` + (paid ? ' is paid. No real money was taken.' : ' is not confirmed yet. Please do not pay again.')), h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'View your orders'), ' ', h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Continue browsing')));
+      root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, paid ? 'Test payment received' : 'Payment is being checked'), h('p', {}, `Order ${r.number}` + (paid ? ' is paid. No real money was taken.' : ' is not confirmed yet. Please do not pay again.')), order && order.token && order.number === r.number ? h('a', { class: 'btn mini', href: `/preview/track?o=${encodeURIComponent(r.number)}#t=${order.token}` }, 'Track this order') : null, ' ', h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'View your orders'), ' ', h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Continue browsing')));
       history.replaceState(null, '', '/preview/checkout');
     } catch (er) { root.replaceChildren(h('div', { class: 'pg-state', role: 'alert' }, h('h2', {}, 'We could not confirm the payment.'), h('p', {}, er.message || 'Please try again.'), order ? h('p', {}, 'Order reference ' + order.number) : '', h('a', { class: 'btn ghost mini', href: '/preview/bag' }, 'Back to the bag'))); }
   }
 }
 
-const PAGES = { shop, product, enquire, service, account, bag, checkout };
+/* ---------- guest order tracking ---------- */
+// Official tracking pages of the carriers we may use. The page address is only shown for a carrier on this list; any other carrier shows its name and number only.
+const CARRIERS = [['evri', 'Evri', 'https://www.evri.com/track-a-parcel'], ['royal mail', 'Royal Mail', 'https://www.royalmail.com/track-your-item'], ['parcelforce', 'Parcelforce', 'https://www.parcelforce.com/track-trace'], ['dpd', 'DPD', 'https://www.dpd.co.uk/apps/tracking/'], ['dhl', 'DHL', 'https://www.dhl.com/gb-en/home/tracking.html'], ['ups', 'UPS', 'https://www.ups.com/track'], ['fedex', 'FedEx', 'https://www.fedex.com/en-gb/tracking.html']];
+const carrierLink = (name) => { const n = String(name || '').toLowerCase(); const c = CARRIERS.find(([k]) => new RegExp('(^|[^a-z])' + k + '([^a-z]|$)').test(n)); return c ? c[2] : null; };
+const ORDER_STATUS = { pending_payment: ['Awaiting payment', 'We have not yet received payment for this order.'], paid: ['Payment received', 'Your payment is confirmed and we are preparing your order.'], payment_review: ['Payment being checked', 'We are checking your payment and will update this page.'], fulfilled: ['Dispatched', 'Your order has been handed to the carrier.'], cancelled: ['Cancelled', 'This order was cancelled.'], expired: ['Expired', 'Payment was not completed in time, so this order was closed.'], partially_refunded: ['Partly refunded', 'Part of this order has been refunded.'], refunded: ['Refunded', 'This order has been refunded.'] };
+const EVENT_STATUS = { label_created: 'Label created', in_transit: 'In transit', out_for_delivery: 'Out for delivery', delivered: 'Delivered', delivery_problem: 'Delivery problem', returned_to_sender: 'Returned to sender' };
+const fmtDate = (v) => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }); };
+async function track() {
+  const root = $('#track');
+  crumbs([['Home', '/preview-04'], ['Customer support', '/preview/faq'], ['Track your order']]);
+  const q = new URLSearchParams(location.search), hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const first = { o: (q.get('o') || '').trim().toUpperCase().slice(0, 40), t: (hash.get('t') || '').trim().toLowerCase().slice(0, 64) };
+  // The code is read once and then removed from the address bar and history, so it is not kept in a bookmark or shared by mistake.
+  if (location.search || location.hash) history.replaceState(null, '', location.pathname);
+  const msg = h('p', { class: 'pg-msg', hidden: true, role: 'alert' }), out = h('div', { class: 'pg-trk', tabindex: '-1' });
+  const num = input({ name: 'o', required: true, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 40, value: first.o });
+  const code = input({ name: 't', required: true, autocomplete: 'off', spellcheck: 'false', maxlength: 64, 'aria-describedby': 'trkHint', value: first.t });
+  const go = h('button', { class: 'btn', type: 'submit' }, 'Track order');
+  const form = h('form', { class: 'pg-form', novalidate: true }, field('Order number', num), field('Tracking code', code), h('p', { class: 'hint', id: 'trkHint' }, 'Your tracking code is in your order confirmation email. It is not the carrier’s parcel number.'), go);
+  const failed = 'We could not find an order with those details. Please check the order number and tracking code, or use the link in your email. If you need help, contact us and quote your order number.';
+  const draw = (d) => {
+    const st = ORDER_STATUS[d.status] || [String(d.status || ''), ''];
+    const items = h('ul', { class: 'pg-trk-items' }, (d.items || []).map((i) => h('li', {}, `${i.quantity} × ${i.title}${i.option ? ' (' + i.option + ')' : ''}${i.preorder ? ' – made to order' : ''}`)));
+    const ships = (d.shipments || []).map((s) => {
+      const link = carrierLink(s.carrier);
+      return h('section', { class: 'pg-trk-ship' },
+        h('h3', {}, s.carrier ? 'Sent with ' + s.carrier : 'Shipment'),
+        s.shipped_at ? h('p', {}, 'Handed to the carrier: ' + fmtDate(s.shipped_at)) : null,
+        s.tracking_number ? h('p', {}, 'Carrier tracking number: ', h('strong', {}, s.tracking_number)) : h('p', {}, 'The carrier tracking number has not been added yet.'),
+        link && s.tracking_number ? h('p', {}, h('a', { class: 'btn ghost mini', href: link, target: '_blank', rel: 'noopener noreferrer' }, `Open ${s.carrier} tracking (opens in a new tab)`)) : null,
+        (s.items || []).length ? h('p', { class: 'hint' }, 'In this parcel: ' + s.items.map((i) => `${i.quantity} × ${i.title}`).join(', ')) : null,
+        (s.events || []).length ? h('div', {}, h('h4', {}, 'Delivery notes from our dispatch team'), h('ol', { class: 'pg-trk-events' }, s.events.map((e) => h('li', {}, h('strong', {}, EVENT_STATUS[e.status] || e.status), ' ', h('span', { class: 'hint' }, fmtDate(e.at)))))) : null);
+    });
+    out.replaceChildren(
+      h('h2', {}, 'Order ' + d.number),
+      h('section', { class: 'pg-trk-order' }, h('h3', {}, 'Order status (our records)'), h('p', {}, h('strong', {}, st[0]), st[1] ? ' – ' + st[1] : ''),
+        d.created_at ? h('p', { class: 'hint' }, 'Placed: ' + fmtDate(d.created_at) + (d.paid_at ? ' · Paid: ' + fmtDate(d.paid_at) : '')) : null, items),
+      ships.length ? h('div', {}, h('h3', {}, 'Delivery'), h('p', { class: 'hint' }, 'Delivery notes are added by our team and may lag behind the carrier. For the live position of your parcel, use the carrier’s own tracking page.'), ships)
+        : h('p', { class: 'pg-state' }, d.status === 'fulfilled' ? 'Your order is dispatched. The carrier details will appear here once we add them.' : 'No parcel has been sent yet. Delivery details will appear here once your order is dispatched.'));
+    out.focus();
+  };
+  const run = async () => {
+    const o = num.value.trim().toUpperCase(), t = code.value.trim().toLowerCase();
+    say(msg, '', false); out.replaceChildren();
+    if (!o || !t) { say(msg, 'Please enter both your order number and your tracking code.', true); return; }
+    go.disabled = true; go.textContent = 'Checking…';
+    try { draw(await api('checkout/track', { number: o, token: t })); code.value = ''; }
+    catch (er) { say(msg, er.status === 404 ? failed : er.code === 'too_many_requests' ? 'Too many attempts. Please wait a few minutes and try again.' : 'We could not check this order just now. Please try again shortly.', true); }
+    finally { go.disabled = false; go.textContent = 'Track order'; }
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  root.replaceChildren(form, msg, out);
+  if (first.o && first.t) run();
+}
+
+const PAGES = { shop, product, enquire, service, account, bag, checkout, track };
 const page = document.body.dataset.page; if (PAGES[page]) PAGES[page]().catch(() => { const r = $('main .wrap'); if (r) r.append(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'This page is temporarily unavailable.'), h('p', {}, 'Please try again shortly.'))); });

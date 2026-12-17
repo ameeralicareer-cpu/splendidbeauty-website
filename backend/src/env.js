@@ -19,6 +19,7 @@ export const ENV_VARS = [
   { name: 'NOTIFY_FROM', required: false, secret: false, note: 'verified sender' },
   { name: 'RESEND_API_KEY', required: false, secret: true, note: 'only needed when NOTIFY_MODE=send' },
   { name: 'SITE_URL', required: false, secret: false, note: 'address used in email links; defaults to the live domain' },
+  { name: 'TRACK_PATH', required: false, secret: false, note: 'page path used in order-tracking links in emails; defaults to /preview/track until the production page address is approved' },
   { name: 'OUTBOX_CRON_SECRET', required: false, secret: true, note: 'optional; the database generates one. Protects the retry endpoint' },
   { name: 'TURNSTILE_SITE_KEY', required: false, secret: false, note: 'Cloudflare Turnstile site key (public)' },
   { name: 'TURNSTILE_SECRET_KEY', required: false, secret: true, note: 'Cloudflare Turnstile secret key; turns on the bot check' },

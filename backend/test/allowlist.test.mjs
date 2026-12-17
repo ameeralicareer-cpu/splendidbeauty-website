@@ -4,7 +4,7 @@ import { dispatchOutbox, testAllowlist } from '../src/notifications.js';
 import { checkEnv } from '../src/env.js';
 
 const order = { number: 'SB-T-1', currency: 'GBP', exponent: 2, total_minor: 1000, full_name: 'Test', email: 'allowed@example.test', country: 'GB', ship_to: { line1: '1 Test St', city: 'X', postcode: 'T1' }, items: [], carrier: 'C', tracking_number: 'T' };
-const fakeDb = (rows) => { const done = []; return { done, asServer: async (fn, a) => { if (fn === 'claim_notifications') return rows; if (fn === 'claim_mail') return []; done.push([fn, a.p_ok, a.p_detail]); } }; };
+const fakeDb = (rows) => { const done = []; return { done, asServer: async (fn, a) => { if (fn === 'claim_notifications') return rows; if (fn === 'claim_mail') return []; if (fn === 'server_secret') return ''; done.push([fn, a.p_ok, a.p_detail]); } }; };
 const row = (email) => ({ id: 1, dedupe_key: 'k' + email, kind: 'customer_dispatch', order: { ...order, email } });
 
 test('allowlist parsing: exact addresses only, no wildcards, at most five', () => {

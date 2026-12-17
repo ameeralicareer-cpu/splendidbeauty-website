@@ -6,6 +6,7 @@ import { countryProduct } from '../../src/country-route.js';
 import { mediaResponse } from '../../src/media-proxy.js';
 import { handle } from '../../src/api/router.js';
 import { dispatchOutbox } from '../../src/notifications.js';
+import { linkToken } from '../../src/tracking.js';
 import { freshDatabase, seedUsers, sql, localGateway, fakePayPal, testEnv, PASSWORD, CODE } from '../support/local.mjs';
 
 const DB = 'sb_api';
@@ -265,6 +266,19 @@ test('a failed email is retried, logged and never loses the order', async () => 
 test('guest tracking needs the secret token; retry endpoint needs its secret', async () => {
   assert.equal((await api('checkout/track', { body: { number: paidNumber, token: tracking } })).json.number, paidNumber);
   assert.equal((await api('checkout/track', { body: { number: paidNumber, token: 'guess' } })).status, 404);
+  // The page for guests (migration 0040): the checkout token and the signed email-link token both work; everything else answers the same 404.
+  const good = (await api('checkout/track', { body: { number: paidNumber, token: tracking } })).json;
+  assert.deepEqual(Object.keys(good).sort(), ['created_at', 'fulfilled_at', 'has_preorder', 'items', 'number', 'paid_at', 'shipments', 'status']);
+  const link = await linkToken(testEnv.ORDER_TOKEN_SECRET, paidNumber);
+  assert.equal((await api('checkout/track', { body: { number: paidNumber.toLowerCase(), token: link } })).json.number, paidNumber);
+  const missing = await api('checkout/track', { body: { number: 'SB-NOPE-1', token: link } });
+  const wrong = await api('checkout/track', { body: { number: paidNumber, token: 'f'.repeat(64) } });
+  const other = await api('checkout/track', { body: { number: 'SB-NOPE-1', token: tracking } });
+  for (const r of [missing, wrong, other]) assert.deepEqual([r.status, r.json.error], [404, 'not_found']);
+  assert.equal(JSON.stringify(wrong.json), JSON.stringify(missing.json), 'a real order number and a made-up one look the same');
+  assert.equal((await api('checkout/track', { body: { number: paidNumber, token: link.toUpperCase() } })).json.number, paidNumber, 'case of the token does not matter');
+  assert.equal((await api('checkout/track', { body: { number: paidNumber } })).status, 404, 'an order number alone shows nothing');
+  assert.equal((await api('checkout/track', { body: { number: paidNumber, token: link }, env: { ...testEnv, ORDER_TOKEN_SECRET: 'z'.repeat(40) } })).status, 404, 'a token made with another secret fails');
   assert.equal((await api('internal/outbox', { method: 'POST', origin: null })).status, 401);
   assert.equal((await api('internal/outbox', { method: 'POST', origin: null, headers: { Authorization: 'Bearer ' + testEnv.OUTBOX_CRON_SECRET } })).status, 200);
 });

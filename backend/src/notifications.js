@@ -3,6 +3,8 @@ import { deliveryLine } from './policy.js';
 import { toDecimal } from './paypal.js';
 import { quotationPdf } from './quotation-pdf.js';
 import { POLICY } from './policy.js';
+import { serverSecret } from './server-secret.js';
+import { linkToken, trackUrl } from './tracking.js';
 
 const STAGES = /** @type {Record<string,string>} */ ({ preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`,
   sample_preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`, dispatched: 'Your sample has been dispatched.',
@@ -75,6 +77,19 @@ export function testAllowlist(env) {
   return new Set(list.slice(0, 5));
 }
 
+/** Adds a secure "track your order" line to the customer's confirmation and dispatch emails. A missing secret leaves the email as it was.
+ *  @param {any} message @param {any} n @param {any} db @param {Record<string,string|undefined>} env */
+export async function withTrackLink(message, n, db, env) {
+  if (!message || !['customer_confirmation', 'customer_dispatch'].includes(n.kind) || !n.order?.number) return message;
+  const secret = await serverSecret(db, env, 'ORDER_TOKEN_SECRET');
+  if (secret.length < 32) return message;
+  const url = trackUrl(env, n.order.number, await linkToken(secret, n.order.number));
+  const lines = message.text.split('\n'), at = lines.lastIndexOf('Splendid Beauty');
+  const add = ['Track your order: ' + url, 'Only share this link with people you trust: anyone who has it can see the status of this order.', ''];
+  if (at >= 0) lines.splice(at, 0, ...add); else lines.push('', ...add.slice(0, 2));
+  return { ...message, text: lines.join('\n') };
+}
+
 /** @param {{asServer: (fn: string, args: any) => Promise<any>}} db @param {Record<string,string|undefined>} env @param {typeof fetch} [fetcher]
  *  @param {number} [limit] @param {(path: string) => Promise<Uint8Array|null>} [loadImage] */
 export async function dispatchOutbox(db, env, fetcher = fetch, limit = 10, loadImage = undefined) {
@@ -86,7 +101,7 @@ export async function dispatchOutbox(db, env, fetcher = fetch, limit = 10, loadI
   const mail = await db.asServer('claim_mail', { p_limit: limit });
   const result = { claimed: batch.length + mail.length, sent: 0, failed: 0 };
   const queue = [
-    ...batch.map((/** @type {any} */ n) => ({ id: n.id, key: n.dedupe_key, finish: 'finish_notification', build: async () => renderMessage(n, env) })),
+    ...batch.map((/** @type {any} */ n) => ({ id: n.id, key: n.dedupe_key, finish: 'finish_notification', build: async () => withTrackLink(renderMessage(n, env), n, db, env) })),
     ...mail.map((/** @type {any} */ m) => ({ id: m.id, key: m.dedupe_key, finish: 'finish_mail', build: async () => {
       const message = /** @type {any} */ (renderMail(m, env));
       if (message && m.kind === 'quotation') message.attachments = [{ filename: m.payload.number + '.pdf', content: base64(await quotationPdf(m.payload.quotation, loadImage)) }];

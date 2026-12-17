@@ -23,7 +23,7 @@ const items = fx.search.items.map((i) => ({ ...i, category: { ...i.category, slu
   if (missing.length) { console.log('FAIL pages call API paths that are not in openapi.yaml:', missing.join(', ')); process.exit(1); }
   console.log('API contract: ' + used.size + ' paths used by the pages are all documented');
 }
-const calls = []; let savedCart = null; const orders = [], captures = [], resets = [];
+const calls = [], trackCalls = []; let savedCart = null; const orders = [], captures = [], resets = [];
 const srv = http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   if (p.startsWith('/api/v1/')) {
@@ -31,6 +31,7 @@ const srv = http.createServer(async (q, s) => {
     if (a === 'storefront/search') { let r = items; const k = u.searchParams.get('kind'), cat = u.searchParams.get('category'), t = (u.searchParams.get('q') || '').toLowerCase(); if (cat) r = r.filter((i) => i.category.slug === cat); if (k) r = r.filter((i) => i.kind === k); if (t) r = r.filter((i) => (i.title + i.code).toLowerCase().includes(t)); return send(200, { ...fx.search, items: r, total: r.length }); }
     if (a === 'storefront/facets') { const kinds = {}; items.forEach((i) => { kinds[i.kind] = (kinds[i.kind] || 0) + 1; }); const cats = {}; items.forEach((i) => { cats[i.category.slug] = cats[i.category.slug] || { kind: i.kind, name: i.category.name, slug: i.category.slug, parent: null, products: 0 }; cats[i.category.slug].products++; }); return send(200, { categories: Object.values(cats), collections: [], kinds: Object.entries(kinds).map(([kind, products]) => ({ kind, products })), steel_listed: [{ label: 'Stainless steel', products: 5 }], sizes_listed: { values: [5.5, 6, 7] } }); }
     if (a === 'storefront/catalogue') return send(200, { ...fx.catalogue, products: fx.catalogue.products.map((pr) => ({ ...pr, variants: pr.variants.map((v) => (v.sku === 'SB-SC-001-J2' ? { ...v, price: { amount_minor: 12000, currency: 'GBP', exponent: 2 }, availability: 'in_stock' } : v)) })) });
+    if (a === 'checkout/track') { let b = ''; for await (const c of q) b += c; const j = JSON.parse(b); trackCalls.push(j); if (j.number !== 'SB-ZZ-9' || j.token !== 'a'.repeat(64)) return send(404, { error: 'not_found' }); return send(200, { number: 'SB-ZZ-9', status: 'fulfilled', created_at: '2026-12-01T10:00:00Z', paid_at: '2026-12-01T10:05:00Z', has_preorder: false, items: [{ title: 'Test shear', option: '6 inch', quantity: 2 }], shipments: [{ carrier: 'Evri', tracking_number: 'TESTTRACK123', shipped_at: '2026-12-02T09:00:00Z', items: [{ title: 'Test shear', quantity: 2 }], events: [{ status: 'in_transit', at: '2026-12-02T12:00:00Z' }] }, { carrier: 'Some Local Courier', tracking_number: 'ABC1', events: [] }] }); }
     if (a === 'trade/reset') { let b = ''; for await (const c of q) b += c; resets.push(JSON.parse(b)); return send(200, { ok: true }); }
     if (a === 'checkout/orders') { let b = ''; for await (const c of q) b += c; orders.push(JSON.parse(b)); return send(200, { number: 'SB-ZZ-1', tracking_token: 't', paypal_order_id: 'PP1', currency: 'GBP', exponent: 2, subtotal_minor: 24000, discount_minor: 0, total_minor: 24000, has_preorder: false, approve_url: 'https://www.sandbox.paypal.com/checkoutnow?token=PP1' }); }
     if (a === 'checkout/capture') { let b = ''; for await (const c of q) b += c; captures.push(JSON.parse(b)); return send(200, { number: 'SB-ZZ-1', status: 'paid' }); }
@@ -116,6 +117,26 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     await ep.goto('about:blank'); await ep.goto(base + '/preview/account#error=access_denied&error_code=otp_expired', { waitUntil: 'networkidle' }); assert.ok((await ep.locator('.pg-state h2').innerText()).includes('expired')); await ep.close();
     await bp.close(); await ap.close();
   }
+    { // Guest order tracking: link with the token after the #, then a manual form, then wrong details.
+      const tp = await ctx.newPage(); const reqs = []; tp.on('request', (r) => reqs.push(r.url()));
+      await tp.goto(base + '/preview/track?o=sb-zz-9#t=' + 'a'.repeat(64), { waitUntil: 'networkidle' });
+      await tp.waitForSelector('.pg-trk h2');
+      assert.equal(trackCalls.at(-1).number, 'SB-ZZ-9'); assert.equal(trackCalls.at(-1).token, 'a'.repeat(64));
+      assert.ok(!(await tp.evaluate(() => location.href)).includes('aaaa'), 'the code is removed from the address bar'); assert.ok(!reqs.some((u) => u.includes('aaaaaaaa')), 'the code is never in a request address');
+      const txt = await tp.locator('main').innerText();
+      assert.match(txt, /Order status \(our records\)/); assert.match(txt, /Dispatched/); assert.match(txt, /Sent with Evri/); assert.match(txt, /TESTTRACK123/); assert.match(txt, /not a live|lag behind the carrier/); assert.match(txt, /2 × Test shear \(6 inch\)/);
+      assert.ok(!/£|@/.test(txt), 'no money or email on the page');
+      assert.equal(await tp.locator('a:has-text("Open Evri tracking")').getAttribute('href'), 'https://www.evri.com/track-a-parcel'); assert.equal(await tp.locator('a:has-text("Open Some Local")').count(), 0, 'no link for an unknown carrier');
+      assert.equal(await tp.locator('meta[name=referrer]').getAttribute('content'), 'no-referrer'); assert.match(await tp.locator('meta[name=robots]').getAttribute('content'), /noindex/);
+      assert.equal(await tp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'track page does not scroll sideways at ' + name);
+      await tp.screenshot({ path: `${out}/${name}-track.png` });
+      await tp.goto(base + '/preview/track', { waitUntil: 'networkidle' }); const before = trackCalls.length;
+      await tp.click('button[type=submit]'); assert.match(await tp.locator('.pg-msg').innerText(), /both your order number/); assert.equal(trackCalls.length, before, 'nothing is sent without both fields');
+      await tp.fill('input[name=o]', 'SB-ZZ-9'); await tp.fill('input[name=t]', 'b'.repeat(64)); await tp.click('button[type=submit]');
+      await tp.waitForFunction(() => /could not find an order/.test(document.querySelector('.pg-msg').innerText)); assert.equal(await tp.locator('.pg-trk h2').count(), 0);
+      await tp.fill('input[name=t]', 'a'.repeat(64)); await tp.click('button[type=submit]'); await tp.waitForSelector('.pg-trk h2'); assert.equal(await tp.locator('input[name=t]').inputValue(), '', 'the code is cleared after use');
+      await tp.close();
+    }
   if (name !== 'tablet') {
     const page = await ctx.newPage(); await page.goto(base + '/preview/shop', { waitUntil: 'networkidle' });
     if (name === 'mobile') await page.click('#filterToggle');
