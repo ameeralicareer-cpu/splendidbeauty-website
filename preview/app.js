@@ -167,7 +167,7 @@ async function product() {
       dl, h('p', { class: 'pd-note' }, 'Specifications are taken from the existing product listing. Anything not shown has not been verified.'), p.description ? h('p', {}, p.description) : null,
       h('p', { class: 'pd-note' }, h('a', { href: '/preview/shop' }, '← All instruments'), ' · ', h('a', { href: '/preview/returns' }, 'Returns and warranty'), ' · ', h('a', { href: '/preview/shipping' }, 'Shipping')))));
   crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], ...(p.category ? [[p.category.name, '/preview/category?c=' + encodeURIComponent(p.category.slug)]] : []), [p.title]]);
-  const cs = await countrySelect(() => location.reload()); if (cs) $('#country').replaceChildren(cs);
+  const cs = await countrySelect(() => location.reload()); if (cs) $('#country').replaceChildren(h('p', { class: 'hint', 'aria-hidden': 'true' }, 'Prices and delivery shown for'), cs);
   if (p.category) {
     try {
       const rel = await api(`storefront/search?country=${country()}&category=${encodeURIComponent(p.category.slug)}&limit=5`);
