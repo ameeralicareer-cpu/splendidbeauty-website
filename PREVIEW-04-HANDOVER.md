@@ -546,3 +546,10 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - The response has no name, email, address, phone, price or payment detail (DB test asserts this).
 - Needs migration `0040_guest_order_tracking.sql` (one new function, service role only; rollback file included). Local tests: 57 unit + 151 DB, e2e, visual (three widths), typecheck and secret scan all pass.
 - Open: `TRACK_PATH` for production is `/preview/track` until the production address is approved; carrier links are limited to Evri, Royal Mail, Parcelforce and DHL, whose official pages were opened and checked on 17 Dec 2026; DPD, UPS and FedEx could not be verified and show name and number only.
+
+## 17 Dec 2026 (evening): SEO, accessibility, carrier links
+- Migration 0040 is owner-approved for staging but NOT yet applied: the owner's Chrome was not connected, so there was no way to reach the staging SQL editor. Apply steps and the deployed tracking tests are still to do.
+- Homepage description added; the 14 short descriptions rewritten (British English, no invented claims, no manufacturing origin). New `test/preview-seo.test.mjs` checks one title and a unique 50–170 character description per page, noindex, and no canonical or social tags on staging.
+- `tools/seo-pack.mjs` builds canonical, Open Graph, Twitter and breadcrumb data without changing any page. Only the homepage address is settled; every other page waits for an approved live address.
+- Keyboard checks (`test/visual/a11y-keyboard.visual.mjs`, 40 pages at 390 and 1440): skip link, focus order and visibility, no trap, names on fields, buttons, links and images, menu button state. Fixes made: `main` and the homepage skip target are focusable so the skip link really moves focus. This is NOT an axe or screen-reader audit; axe-core could not be obtained here.
+- Carrier links on the tracking page now only for Evri, Royal Mail, Parcelforce and DHL, after opening each on the carrier's own site. DPD (robots blocked the check), UPS and FedEx (error page) show name and number only.
