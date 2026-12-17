@@ -19,7 +19,7 @@ test.before(() => {
   sql(`drop database if exists ${DB} with (force)`, 'postgres');
   sql(`create database ${DB}`, 'postgres');
   psql(['-f', root + 'test-support/supabase_shim.sql']);
-  for (const f of files('migrations').filter((x) => !x.includes('0037_'))) psql(['-1', '-f', f]);
+  for (const f of files('migrations').filter((x) => !x.includes('0037_') && !x.includes('0039_'))) psql(['-1', '-f', f]);
   psql(['-1', '-f', root + 'migrations/0037_genuine_stock_overview.sql']);
   sql(`insert into auth.users (id) values ('${OWNER}'), ('${NOBODY}')`);
   sql(`insert into role_assignments (user_id, role) values ('${OWNER}','owner')`);
