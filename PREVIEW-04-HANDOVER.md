@@ -510,3 +510,9 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - Verified on staging: SQL hash ea8c69b826e4 (1767 bytes); function backup schema backup_pre0038; function still SECURITY DEFINER with empty search_path and no anon/authenticated execute; stock rows, quantities and mail queue unchanged; alert behaviour tested inside a rolled-back transaction (genuine alert lists only genuine SKUs, sandbox alert separate, second run adds nothing).
 - Rollback file: backend/supabase/rollback/0038_low_stock_test_split.down.sql (tested locally, not run on staging).
 - Genuine access-token expiry verified: 401 after real cookie expiry, silent refresh on next navigation, no sign-in prompt.
+
+## 17 Dec 2026: homepage speed on phones, role matrix test
+- Commit 1064035: Preview 04 hero video: phones (<800 px), Save-Data and 2G/3G connections load the 1.4 MB file instead of 4.2 MB; other devices unchanged.
+- Commit 8e5941d: 900 px copies of the 13 editorial photographs in images/m/ (3.5 MB to 0.9 MB in total) used on screens up to 900 px wide; originals untouched.
+- Measured on the deployed preview with a throttled phone profile (1.6 Mbit/s, 150 ms, 4x CPU): homepage transfer 5.5 MB to 2.1 MB, largest paint 10.1 s to 4.7 s. Desktop 1440 px homepage: largest paint about 0.8 s, unchanged design. Still open: shop page on desktop shows largest paint about 3.2 s and layout shift 0.069.
+- Commit cdda025: backend/test/db/role-matrix.test.mjs measures all 146 admin functions for owner, catalogue staff and order staff (local database only; staging has no staff accounts yet).
