@@ -148,8 +148,11 @@ export default function businessScreens(ui) {
 
   /* ---------- warranty and returns ---------- */
   async function cases() {
-    const r = await call('cases.list');
-    draw(h('h1', {}, 'Returns and warranty'), section('Requests', r.length ? table(['Reference', 'Order', 'Type', 'Status', ''], r.map((c) => [c.number, `${c.order_number} · ${c.full_name}`, words(c.kind) + (c.within_window ? '' : ' (outside 30 days)'), tag(c.status), button('Open', act(() => caseView(c.id)), true)])) : empty('No requests.')));
+    const [r, pol] = await Promise.all([call('cases.list'), call('returnpolicy.get').catch(() => null)]);
+    const days = input({ type: 'number', min: '0', max: '365', value: pol && pol.voluntary_days != null ? String(pol.voluntary_days) : '' });
+    const policy = pol && section('Voluntary return period', h('p', { class: 'muted' }, pol.voluntary_days == null ? 'Not set yet. Customers see only their statutory rights until the owner decides a period.' : `Currently ${pol.voluntary_days} days. This is separate from statutory rights.`),
+      can('owner') && h('form', { class: 'row', onsubmit: act(async () => { const v = days.value.trim(); await call('returnpolicy.set', { p_days: v === '' ? null : Number(v) }); await cases(); }, 'Return period saved.', 'Change the voluntary return period shown to customers?') }, field('Days (0 to 365; leave empty for not set)', days), h('button', {}, 'Save')));
+    draw(h('h1', {}, 'Returns and warranty'), policy || '', section('Requests', r.length ? table(['Reference', 'Order', 'Type', 'Status', ''], r.map((c) => [c.number, `${c.order_number} · ${c.full_name}`, words(c.kind) + (c.within_window ? '' : ' (outside 30 days)'), tag(c.status), button('Open', act(() => caseView(c.id)), true)])) : empty('No requests.')));
   }
   async function caseView(id) {
     const photos = await call('cases.photos', { p_id: id });

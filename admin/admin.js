@@ -374,8 +374,8 @@ async function orders(status = '', offset = 0) {
 }
 async function order(id) {
   const canRestock = can('owner', 'admin');
-  const [d, ships, restored, caseList] = await Promise.all([call('orders.get', { p_id: id }), call('shipments.list', { p_order: id }).catch(() => []),
-    canRestock ? call('stock.restocklist', { p_order: id }).catch(() => []) : [], canRestock ? call('cases.list', {}).catch(() => []) : []]);
+  const [d, ships, restored, caseList, refundReqs] = await Promise.all([call('orders.get', { p_id: id }), call('shipments.list', { p_order: id }).catch(() => []),
+    canRestock ? call('stock.restocklist', { p_order: id }).catch(() => []) : [], canRestock ? call('cases.list', {}).catch(() => []) : [], can('owner') ? call('refunds.list', { p_order: id }).catch(() => []) : []]);
   const o = d.order, reload = () => order(id);
   const doneQty = {}; for (const x of restored) doneQty[x.order_item_id] = (doneQty[x.order_item_id] ?? 0) + x.quantity;
   const returnCases = caseList.filter((c) => c.order_number === o.number && c.kind === 'return');
@@ -428,7 +428,14 @@ async function order(id) {
       await call('orders.refund', { p_order: id, p_amount_minor: part ? parseMoney(part, o.currency_exponent) : null, p_reason: rReason.value, p_confirm: rConfirm.value.trim() }); await reload();
     }, 'Refund sent to PayPal and recorded.', 'Send this refund through PayPal? It cannot be undone here.') }, h('h2', {}, 'Refund through PayPal'),
       h('p', { class: 'muted' }, `Order total ${money(o.total_minor, o.currency, o.currency_exponent)}. Leave the amount empty to refund everything that has not been refunded yet. Needs a recent second-factor sign-in.`),
-      h('div', { class: 'row' }, field('Amount (optional, e.g. 10.00)', rAmount), field('Reason (10+ characters)', rReason), field(`Type the order number (${o.number}) to confirm`, rConfirm), h('button', {}, 'Refund'))));
+      h('div', { class: 'row' }, field('Amount (optional, e.g. 10.00)', rAmount), field('Reason (10+ characters)', rReason), field(`Type the order number (${o.number}) to confirm`, rConfirm), h('button', {}, 'Refund'))),
+    can('owner') && refundReqs.length > 0 && h('div', { class: 'card' }, h('h2', {}, 'Refund requests'),
+      h('p', { class: 'muted' }, 'Each refund is reserved first, then sent to PayPal. A request still marked requested or submitted holds its amount. If PayPal confirms it later the webhook completes it. Close one here only after you have checked PayPal and no refund was made.'),
+      ...refundReqs.map((r) => {
+        const note = input({ placeholder: 'What you checked in PayPal (10+ characters)' });
+        return h('div', { class: 'row' }, h('span', {}, `${money(r.amount_minor, r.currency, o.currency_exponent)} · ${r.state}${r.error ? ' · ' + r.error : ''}`),
+          ['requested', 'submitted'].includes(r.state) && h('form', { class: 'row', onsubmit: act(async () => { await call('refunds.resolve', { p_id: r.id, p_note: note.value }); await reload(); }, 'Request closed as failed. Its amount is free again.', 'Close this refund request as failed? Only do this if PayPal shows no refund was made.') }, field('Note', note), h('button', {}, 'Close as failed')));
+      })));
 }
 
 async function files() {
