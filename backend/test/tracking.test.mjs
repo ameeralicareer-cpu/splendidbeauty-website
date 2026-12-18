@@ -17,6 +17,18 @@ test('the link token is signed per order, expires, and cannot be moved to anothe
   assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', [v, Number(exp) + 86400 * 400, sig].join('.'), now + (LINK_DAYS + 1) * 86400000)));
   for (const bad of ['', 'v1.1.zz', sig, 'v2.' + exp + '.' + sig]) assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', bad, now)));
 });
+test('v2 links carry the order counter: only the current counter works, and v1 links only while it is 0', async () => {
+  const now = Date.UTC(2026, 11, 18), t0 = await linkToken(SECRET, 'SB-100001', now, 0), t1 = await linkToken(SECRET, 'SB-100001', now, 1), v1 = await linkToken(SECRET, 'SB-100001', now);
+  assert.match(t1, /^v2\.\d{10}\.1\.[a-f0-9]{64}$/); assert.match(v1, /^v1\./);
+  assert.ok(await checkLinkToken(SECRET, 'SB-100001', t0, now + 1000, 0)); assert.ok(await checkLinkToken(SECRET, 'SB-100001', v1, now + 1000, 0));
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', t0, now + 1000, 1)), 'counter raised: the old v2 link stops');
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', v1, now + 1000, 1)), 'counter raised: the old v1 link stops');
+  assert.ok(await checkLinkToken(SECRET, 'SB-100001', t1, now + 1000, 1));
+  const [, exp, , sig] = t1.split('.'); // the counter inside the token cannot be edited without the secret
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', ['v2', exp, '0', sig].join('.'), now + 1000, 0)), 'editing the counter breaks the signature');
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100002', t1, now + 1000, 1)), 'another order refuses it');
+  assert.ok(!(await checkLinkToken(SECRET, 'SB-100001', t1, now + (LINK_DAYS + 1) * 86400000, 1)), 'expired');
+});
 test('sameToken compares whole strings', () => {
   assert.ok(sameToken('abc', 'abc')); assert.ok(!sameToken('abc', 'abd')); assert.ok(!sameToken('abc', 'abcd')); assert.ok(!sameToken(undefined, 'a'));
 });

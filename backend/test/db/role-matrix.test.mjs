@@ -29,7 +29,7 @@ test('restricted staff roles reach a strict subset of what the owner reaches, an
   const fns = list(); assert.ok(fns.length > 100);
   const allowed = Object.fromEntries(Object.entries(ROLES).map(([r, c]) => [r, new Set(fns.filter((f) => reachable(c, f)).map((f) => f.name))]));
   for (const r of ['staff_catalogue', 'staff_orders']) for (const n of allowed[r]) assert.ok(allowed.owner.has(n), `${r} reaches ${n} but the owner does not`);
-  const SENSITIVE = ['admin_set_role', 'admin_approve_price', 'approve_price', 'admin_cancel_order', 'admin_mark_fulfilled', 'admin_set_market', 'admin_set_test_contact', 'admin_import', 'admin_refund_order', 'admin_restore_stock'];
+  const SENSITIVE = ['admin_set_role', 'admin_approve_price', 'approve_price', 'admin_cancel_order', 'admin_mark_fulfilled', 'admin_set_market', 'admin_set_test_contact', 'admin_import', 'admin_refund_order', 'admin_restore_stock', 'admin_revoke_tracking_links'];
   const present = SENSITIVE.filter((n) => fns.some((f) => f.name === n));
   assert.ok(present.length >= 4, 'sensitive names found: ' + present.join(','));
   for (const n of present) {

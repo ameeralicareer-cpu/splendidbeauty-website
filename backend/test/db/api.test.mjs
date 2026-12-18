@@ -284,6 +284,36 @@ test('guest tracking needs the secret token; retry endpoint needs its secret', a
   assert.equal((await api('internal/outbox', { method: 'POST', origin: null, headers: { Authorization: 'Bearer ' + testEnv.OUTBOX_CRON_SECRET } })).status, 200);
 });
 
+test('revoking one order\'s tracking links ends that order\'s signed links only (migration 0041)', async () => {
+  const S = testEnv.ORDER_TOKEN_SECRET, num = paidNumber, id = orderRow(num, 'id');
+  const other = orderRow(num, 'id') && sql(DB, `select number from orders where number <> '${num}' order by number limit 1`);
+  assert.ok(other, 'a second order exists');
+  const look = async (number, token) => (await api('checkout/track', { body: { number, token } })).status;
+  const v1 = await linkToken(S, num), v2_0 = await linkToken(S, num, Date.now(), 0), otherV1 = await linkToken(S, other), otherV2 = await linkToken(S, other, Date.now(), 0);
+  assert.match(v2_0, /^v2\.\d{10}\.0\.[a-f0-9]{64}$/);
+  for (const t of [v1, v2_0]) assert.equal(await look(num, t), 200, 'both link versions work while the counter is 0');
+  assert.equal(await look(num, await linkToken(S, num, Date.now(), 1)), 404, 'a link for a counter the order has not reached is refused');
+  // Staff authorisation: a written reason is required; the answer for an unknown order is the same refusal as any other.
+  assert.equal((await admin(owner, 'orders.revoketracking', { p_order: id, p_reason: 'x' })).json.error, 'reason_required');
+  assert.equal((await admin(owner, 'orders.revoketracking', { p_order: '00000000-0000-0000-0000-00000000dead', p_reason: 'link shared by mistake' })).status, 404);
+  assert.equal(await look(num, v1), 200, 'a refused request changes nothing');
+  assert.equal(await ok(owner, 'orders.revoketracking', { p_order: id, p_reason: 'link shared by mistake' }), 1);
+  const text = (n, t) => api('checkout/track', { body: { number: n, token: t } });
+  const old1 = await text(num, v1), old2 = await text(num, v2_0), wrong = await text(num, 'f'.repeat(64));
+  for (const r of [old1, old2]) { assert.equal(r.status, 404); assert.equal(r.text, wrong.text, 'a revoked link looks exactly like a wrong one'); }
+  const fresh = await linkToken(S, num, Date.now(), 1);
+  assert.equal(await look(num, fresh), 200, 'a new link carries the new counter');
+  assert.equal(await look(num, tracking), 200, 'the checkout token is a different proof and is not affected');
+  assert.equal(await look(other, otherV1), 200, 'another order\'s v1 link still works');
+  assert.equal(await look(other, otherV2), 200, 'another order\'s v2 link still works');
+  assert.equal(await look(num, await linkToken('z'.repeat(40), num, Date.now(), 1)), 404, 'forged with another secret');
+  assert.equal(await look(num, await linkToken(S, num, Date.now() - 200 * 86400000, 1)), 404, 'expired');
+  assert.equal(sql(DB, `select count(*) from audit_events where action = 'tracking_links_revoked' and entity_id = '${id}' and detail ->> 'new_epoch' = '1' and detail ->> 'reason' = 'link shared by mistake' and actor is not null`), '1', 'the revocation is audited');
+  assert.equal(await ok(owner, 'orders.revoketracking', { p_order: id, p_reason: 'second revocation' }), 2);
+  assert.equal(await look(num, fresh), 404, 'each revocation ends the previous generation of links');
+  assert.equal(await look(num, await linkToken(S, num, Date.now(), 2)), 200);
+});
+
 test('unsafe settings switch the API off; live PayPal is impossible outside the shop', async () => {
   assert.equal((await api('storefront/context', { env: { ...testEnv, PAYPAL_ENV: 'live' } })).status, 503);
   const live = { ...testEnv, APP_ENV: 'production', PAYPAL_ENV: 'live' };

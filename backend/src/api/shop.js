@@ -7,6 +7,17 @@ import { serverSecret } from '../server-secret.js';
 import { checkLinkToken } from '../tracking.js';
 
 const enc = new TextEncoder();
+/** The order's link-revocation counter (migration 0041). Before that migration the function does not exist and every order counts as 0; any other fault is passed on, so a revoked link is never accepted by mistake.
+ *  @param {any} db @param {string} number @returns {Promise<{exists: boolean, epoch: number}>} */
+async function orderEpoch(db, number) {
+  try {
+    const e = await db.asServer('order_tracking_epoch', { p_number: number });
+    return typeof e === 'number' ? { exists: true, epoch: e } : { exists: false, epoch: 0 };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 400) return { exists: true, epoch: 0 };
+    throw err;
+  }
+}
 /** Same idempotency key gives the same token, so a retried checkout stays trackable. */
 async function trackingToken(/** @type {string} */ secret, /** @type {string} */ key) {
   const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -153,13 +164,14 @@ export async function checkoutRoute(action, request, ctx) {
   if (action === 'track') {
     // Every failure gives the same answer, so a stranger cannot tell a real order number from a made-up one.
     const number = String(body.number ?? '').trim().toUpperCase(), token = String(body.token ?? '').trim().toLowerCase();
-    if (!/^[A-Z0-9-]{3,40}$/.test(number) || !/^(?:[a-f0-9]{64}|v1\.\d{9,11}\.[a-f0-9]{64})$/.test(token)) throw new ApiError(404, 'not_found');
+    if (!/^[A-Z0-9-]{3,40}$/.test(number) || !/^(?:[a-f0-9]{64}|v1\.\d{9,11}\.[a-f0-9]{64}|v2\.\d{9,11}\.\d{1,9}\.[a-f0-9]{64})$/.test(token)) throw new ApiError(404, 'not_found');
     await ctx.limit('track-order', number);
     let found = /^[a-f0-9]{64}$/.test(token) ? await db.asServer('track_order_details', { p_number: number, p_token_hash: await sha256(token), p_verified: false }) : null;
     if (!found) {
       // A link from one of our emails carries a signed token instead of the checkout token.
       const secret = await serverSecret(db, env, 'ORDER_TOKEN_SECRET');
-      if (secret.length >= 32 && await checkLinkToken(secret, number, token)) found = await db.asServer('track_order_details', { p_number: number, p_token_hash: null, p_verified: true });
+      const order = await orderEpoch(db, number); // the order's revocation counter; a missing order is refused like any other failure
+      if (secret.length >= 32 && order.exists && await checkLinkToken(secret, number, token, Date.now(), order.epoch)) found = await db.asServer('track_order_details', { p_number: number, p_token_hash: null, p_verified: true });
     }
     if (!found) throw new ApiError(404, 'not_found');
     return json(found, 200, { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });

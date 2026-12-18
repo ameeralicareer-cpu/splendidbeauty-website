@@ -4,6 +4,7 @@ import { toDecimal } from './paypal.js';
 import { quotationPdf } from './quotation-pdf.js';
 import { POLICY } from './policy.js';
 import { serverSecret } from './server-secret.js';
+import { ApiError } from './http.js';
 import { linkToken, trackUrl, LINK_DAYS } from './tracking.js';
 
 const STAGES = /** @type {Record<string,string>} */ ({ preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`,
@@ -83,7 +84,9 @@ export async function withTrackLink(message, n, db, env) {
   if (!message || !['customer_confirmation', 'customer_dispatch'].includes(n.kind) || !n.order?.number) return message;
   const secret = await serverSecret(db, env, 'ORDER_TOKEN_SECRET');
   if (secret.length < 32) return message;
-  const url = trackUrl(env, n.order.number, await linkToken(secret, n.order.number));
+  let epoch = null; // before migration 0041 the function is missing and the email carries a v1 link
+  try { const e = await db.asServer('order_tracking_epoch', { p_number: n.order.number }); if (typeof e === 'number') epoch = e; } catch (err) { if (!(err instanceof ApiError) || err.status !== 400) throw err; }
+  const url = trackUrl(env, n.order.number, await linkToken(secret, n.order.number, Date.now(), epoch));
   const lines = message.text.split('\n'), at = lines.lastIndexOf('Splendid Beauty');
   const add = ['Track your order: ' + url, `This link works for ${LINK_DAYS} days. Only share it with people you trust: anyone who has it can see the status of this order.`, ''];
   if (at >= 0) lines.splice(at, 0, ...add); else lines.push('', ...add.slice(0, 2));

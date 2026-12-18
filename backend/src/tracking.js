@@ -9,18 +9,24 @@ const mac = async (/** @type {string} */ secret, /** @type {string} */ text) => 
   const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hex(await crypto.subtle.sign('HMAC', k, enc.encode(text)));
 };
-/** Signed, expiring token for one order number: v1.<expiry in seconds>.<signature>. Only the server can make or check it.
- *  @param {string} secret @param {string} number @param {number} [now] milliseconds */
-export async function linkToken(secret, number, now = Date.now()) {
+/** Signed, expiring token for one order number. With an order counter (migration 0041) it is v2.<expiry>.<counter>.<signature>, so raising the counter
+ *  revokes every older link for that order. Without one it is the older v1.<expiry>.<signature>. Only the server can make or check either.
+ *  @param {string} secret @param {string} number @param {number} [now] milliseconds @param {number|null} [epoch] the order's counter, or null before migration 0041 */
+export async function linkToken(secret, number, now = Date.now(), epoch = null) {
   const exp = Math.floor(now / 1000) + LINK_DAYS * 86400, n = String(number).toUpperCase();
-  return `v1.${exp}.${await mac(secret, `track-link|v1|${n}|${exp}`)}`;
+  if (epoch === null || epoch === undefined) return `v1.${exp}.${await mac(secret, `track-link|v1|${n}|${exp}`)}`;
+  return `v2.${exp}.${epoch}.${await mac(secret, `track-link|v2|${n}|${exp}|${epoch}`)}`;
 }
-/** @param {string} secret @param {string} number @param {string} token @param {number} [now] milliseconds */
-export async function checkLinkToken(secret, number, token, now = Date.now()) {
-  const m = /^v1\.(\d{9,11})\.([a-f0-9]{64})$/.exec(String(token));
-  if (!m) return false;
-  const good = sameToken(m[2], await mac(secret, `track-link|v1|${String(number).toUpperCase()}|${m[1]}`));
-  return good && Number(m[1]) * 1000 > now; // the signature is always compared, so timing does not tell an expired link from a forged one
+/** A v1 link is valid only while the order's counter is 0 (it never carried one); a v2 link only while its counter is the order's current counter.
+ *  @param {string} secret @param {string} number @param {string} token @param {number} [now] milliseconds @param {number} [epoch] the order's current counter */
+export async function checkLinkToken(secret, number, token, now = Date.now(), epoch = 0) {
+  const t = String(token), n = String(number).toUpperCase();
+  const a = /^v1\.(\d{9,11})\.([a-f0-9]{64})$/.exec(t), b = /^v2\.(\d{9,11})\.(\d{1,9})\.([a-f0-9]{64})$/.exec(t);
+  if (!a && !b) return false;
+  const exp = (a ?? /** @type {RegExpExecArray} */ (b))[1], carried = a ? 0 : Number(/** @type {RegExpExecArray} */ (b)[2]);
+  const want = a ? await mac(secret, `track-link|v1|${n}|${exp}`) : await mac(secret, `track-link|v2|${n}|${exp}|${carried}`);
+  const good = sameToken(a ? a[2] : /** @type {RegExpExecArray} */ (b)[3], want);
+  return good && carried === Number(epoch) && Number(exp) * 1000 > now; // the signature is always compared, so timing does not tell an expired, revoked or forged link apart
 }
 /** Compares two hex strings without stopping at the first difference. @param {string} a @param {string} b */
 export function sameToken(a, b) {

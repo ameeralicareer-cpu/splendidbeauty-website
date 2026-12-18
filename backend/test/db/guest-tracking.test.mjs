@@ -49,6 +49,37 @@ test('a verified link works without the checkout token, and only the server role
   for (const role of ['anon', 'authenticated']) assert.equal(sql(`select has_function_privilege('${role}','public.track_order_details(text,text,boolean)','execute')`), 'f');
   assert.equal(sql(`select has_function_privilege('service_role','public.track_order_details(text,text,boolean)','execute')`), 't');
 });
+test('0041: the counter is readable only by the server role, starts at 0, and the staff action is reachable only by signed-in staff', () => {
+  for (const role of ['anon', 'authenticated']) assert.equal(sql(`select has_function_privilege('${role}','public.order_tracking_epoch(text)','execute')`), 'f');
+  assert.equal(sql(`select has_function_privilege('service_role','public.order_tracking_epoch(text)','execute')`), 't');
+  assert.equal(sql(`select has_function_privilege('anon','public.admin_revoke_tracking_links(uuid,text)','execute')`), 'f');
+  assert.equal(sql(`select has_function_privilege('authenticated','public.admin_revoke_tracking_links(uuid,text)','execute')`), 't');
+  assert.equal(sql(`select public.order_tracking_epoch('sb-trk-1')`), '0');
+  assert.equal(sql(`select coalesce(public.order_tracking_epoch('SB-NOPE-9')::text, 'none')`), 'none');
+  assert.equal(sql(`select count(*) from orders where tracking_epoch <> 0`), '0');
+  assert.equal(sql(`select prosecdef and proconfig::text like '%search_path%' from pg_proc where proname = 'admin_revoke_tracking_links'`), 't');
+});
+test('0041 upgrade: orders that exist before the migration start at 0, keep their checkout token and their v1 links', () => {
+  const UP = 'sb_guesttrack_up';
+  sql(`drop database if exists ${UP} with (force)`, 'postgres'); sql(`create database ${UP}`, 'postgres');
+  try {
+    psql(['-f', root + 'test-support/supabase_shim.sql'], UP);
+    for (const f of files('migrations').filter((x) => !x.includes('0041_'))) psql(['-1', '-f', f], UP);
+    sql(`insert into orders (number, status, email, full_name, phone, ship_to, country, currency, currency_exponent, subtotal_minor, discount_minor, total_minor, idempotency_key, request_hash, access_token_hash)
+         values ('SB-OLD-1','paid','a@example.test','A','0','{}','GB','GBP',2,1000,0,1000,'k9','h9','${HASH}')`, UP);
+    psql(['-1', '-f', files('migrations').find((x) => x.includes('0041_'))], UP);
+    assert.equal(sql(`select tracking_epoch from orders where number = 'SB-OLD-1'`, UP), '0');
+    assert.equal(JSON.parse(sql(`select public.track_order_details('SB-OLD-1','${HASH}',false)`, UP)).number, 'SB-OLD-1', 'the checkout token still works');
+    assert.equal(sql(`select access_token_hash from orders where number = 'SB-OLD-1'`, UP), HASH);
+  } finally { sql(`drop database if exists ${UP} with (force)`, 'postgres'); }
+});
+test('0041 rollback removes the counter and its functions and leaves guest tracking in place', () => {
+  psql(['-1', '-f', root + 'rollback/0041_tracking_link_revocation.down.sql']);
+  assert.equal(sql(`select count(*) from information_schema.columns where table_name = 'orders' and column_name = 'tracking_epoch'`), '0');
+  assert.equal(sql(`select count(*) from pg_proc where proname in ('order_tracking_epoch','admin_revoke_tracking_links')`), '0');
+  assert.equal(sql(`select count(*) from pg_proc where proname = 'track_order_details'`), '1');
+  assert.equal(JSON.parse(call('SB-TRK-1', HASH)).number, 'SB-TRK-1');
+});
 test('rollback removes only the new function', () => {
   psql(['-1', '-f', root + 'rollback/0040_guest_order_tracking.down.sql']);
   assert.equal(sql(`select count(*) from pg_proc where proname = 'track_order_details'`), '0');

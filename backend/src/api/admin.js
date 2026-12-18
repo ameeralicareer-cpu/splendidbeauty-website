@@ -27,7 +27,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
   'stock.adjust': ['adjust_stock', ['p_variant', 'p_location', 'p_delta', 'p_reason', 'p_reference']],
   'locations.save': ['admin_save_location', ['p_code', 'p_name', 'p_country']],
   'orders.list': ['admin_list_orders', ['p_status', 'p_limit', 'p_offset']], 'orders.get': ['admin_get_order', ['p_id']],
-  'orders.fulfil': ['admin_mark_fulfilled', ['p_order', 'p_carrier', 'p_tracking']], 'orders.cancel': ['admin_cancel_order', ['p_order', 'p_reason']],
+  'orders.fulfil': ['admin_mark_fulfilled', ['p_order', 'p_carrier', 'p_tracking']], 'orders.cancel': ['admin_cancel_order', ['p_order', 'p_reason']], 'orders.revoketracking': ['admin_revoke_tracking_links', ['p_order', 'p_reason']],
   'notifications.retry': ['admin_retry_notification', ['p_id']],
   'roles.set': ['admin_set_role', ['p_email', 'p_role', 'p_grant']], 'categories.list': ['admin_categories', []], 'categories.save': ['admin_category_save', ['p']],
   'products.attribute': ['admin_product_attribute_set', ['p_product', 'p_key', 'p_value', 'p_verified', 'p_source']], 'products.attributes': ['admin_product_attributes', ['p_product']],
@@ -82,7 +82,7 @@ export const ACTIONS = /** @type {Record<string, [string, string[]]>} */ ({
 });
 
 /** Sensitive actions: the second factor must have been completed in the last 15 minutes (the database checks again for the newest ones). */
-export const SENSITIVE = new Set(['stock.restock', 'prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'trade.review', 'costs.confirm',
+export const SENSITIVE = new Set(['stock.restock', 'prices.publish', 'prices.rollback', 'qtyrules.approve', 'roles.set', 'payouts.create', 'payouts.paid', 'orders.cancel', 'orders.revoketracking', 'trade.review', 'costs.confirm',
   'content.publish', 'agreements.advance', 'evidence.verify', 'replacements.advance', 'commissions.review', 'tax.state', 'trade.price.state', 'locales.set', 'expenses.void', 'marketing.setting', 'campaigns.spend', 'refunds.resolve', 'certificates.add', 'certificates.revoke']);
 /** @param {string} token */
 export function freshSignIn(token) {
