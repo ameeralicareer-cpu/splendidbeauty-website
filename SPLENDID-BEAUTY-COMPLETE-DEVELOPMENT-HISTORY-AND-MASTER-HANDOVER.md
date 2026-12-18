@@ -2,7 +2,7 @@
 
 Prepared 18 December 2026 for review by the project's senior technical supervisor and for any new AI development session.
 Repository: `ameeralicareer-cpu/splendidbeauty-website` (public). Working branch: `luxury-redesign-preview`.
-Latest code commit at the time of writing: `fe032480d54d04ac90449f82c2eeeccd4df64474` (the commit that adds this file is reported separately, because a file cannot contain its own commit hash).
+Status as of 18 December 2026 (later update): see section 18, which is the latest state and supersedes any earlier line in this file that it contradicts. Code commits since the first issue of this file: `c16f04b` (footer fix, migration 0041 prepared), `99f8d4b` (0041 hardening), `1acdfed` (0024 rollback, footer text size). A file cannot contain its own commit hash, so the commit that last edited it is reported separately.
 `main`: `de8f684802f68b5c06d498c2dee7ae25aaaf87ca` (8 Dec 2026), unchanged by any work in this document. The live website is unchanged.
 
 ## How to read this document
@@ -109,7 +109,7 @@ Data flow in short: the browser sends only SKU and quantity; the server resolves
 
 Backend totals from the migration files: 85 `create table` statements, 49 policies, 54 `enable row level security` statements, 39 rollback files (all migrations except 0024). Staging reported 72–75 tables at backup time.
 
-**Status vocabulary.** *Committed* = in GitHub. *Applied* = executed on `splendid-beauty-staging` (never on production; no production database exists). *Verified* = checked on staging after applying. Rollback files exist for every migration except 0024 (39 files); 0024 relies on the encrypted backup and the recovery runbook. Rollback files were verified by running them in the local test database only; none has been run on staging.
+**Status vocabulary.** *Committed* = in GitHub. *Applied* = executed on `splendid-beauty-staging` (never on production; no production database exists). *Verified* = checked on staging after applying. Rollback files exist for every migration 0001 to 0041. 0024's rollback was added on 18 Dec (see section 18) and must be run after 0034's. Rollback files were verified by running them in the local test database only; none has been run on staging.
 
 | No. | Purpose (from file header) | Applied to staging | Evidence and notes |
 |---|---|---|---|
@@ -152,9 +152,10 @@ Backend totals from the migration files: 85 `create table` statements, 49 polici
 | 0037 | Genuine stock reported separately from sandbox stock | Yes (17 Dec) | 68 genuine, 4 sandbox units |
 | 0038 | Low-stock alert split for sandbox items | Yes (17 Dec, hash ea8c69b826e4) | Dedupe verified; backup schema `backup_pre0038` |
 | 0039 | Overview by role (least privilege) | Yes (17 Dec, hash 73ed43dd791a) | Role results verified in rolled-back test; `backup_pre0039` |
+| 0041 | Per-order tracking-link revocation (counter, atomic lookup, audited staff action) | NO. Local only; not approved | Section 18 |
 | 0040 | Guest order tracking function | Yes (18 Dec, hash 92bdd6bc1c99, 2572 B) | `track_order_details`, server-only; `backup_pre0040`; see section 8 |
 
-Migrations committed but never applied: none at this checkpoint. No migration has been applied anywhere other than the staging project. Migration 0041 (per-order tracking revocation) is only proposed (section 13).
+Migrations committed but never applied: none at this checkpoint. No migration has been applied anywhere other than the staging project. Migration 0041 (per-order tracking-link revocation) is prepared and tested locally only; it is NOT applied to staging and staging application is NOT APPROVED (section 18).
 
 Backup and rollback arrangements: encrypted backups are made outside the repository on the owner's Windows machine; `backup_preNNNN` schemas on staging hold function definitions and baseline counts (RLS on) for 0033 and later; rollback SQL files exist in `backend/supabase/rollback`. A test backup is never restored over staging or production.
 
@@ -309,7 +310,7 @@ Classes: CV completed and independently verified; CL completed and locally teste
 | Staff permissions | CL | Measured matrix | Staging | 146 functions | Live staff accounts | Owner creates staff | High | Owner grants roles |
 | Admin dashboard | CV | Staging (owner session) | Preview | Handover | Re-auth recovery test with password and second factor | Owner session | Medium | No |
 | Guest order tracking | CV negative paths; positive PENDING | Deployed + local | Preview | Section 8 | Real token lookup and email link | Safe authorised method | High | Yes for any test order |
-| Order tracking revocation | PE | — | — | Proposal | Migration 0041 | — | Medium | Separate migration approval |
+| Order tracking revocation | Implemented locally (0041), not applied | Local unit 64, database 156 | Not deployed | Section 18 | Staging approval, backup, deployed verification | Owner approval | High | Required |
 | Confirmation/dispatch emails | CL (sink) | Local | — | | Real delivery | Resend (OD) | High | Yes |
 | Wholesale, distributors, OEM, academy pages | CV layout | Deployed | Preview | 18 Dec | Journey review and polish; content approvals | Owner content | Medium | No |
 | Policy pages | PI | Layout only | Preview | | Final wording | Owner and legal | High | Yes |
@@ -407,3 +408,17 @@ Private Project documents (claude.ai Project "Splendid Beauty — UK Shopify Sto
 - **`preview04.visual` differences:** 14 section-height differences against the 14 Dec approved page were observed on 18 Dec; the cause is unconfirmed.
 - **Resend / PayPal dashboards:** not accessible to the development sessions; their state is known only from staging configuration flags and owner reports.
 - **Production environment:** no record exists because no production backend has been created.
+
+---
+
+## 18. Latest status update (18 December 2026, later) — authoritative
+
+This section is the latest verified state; where it differs from an earlier line, this section wins.
+
+- **Homepage height differences explained.** The 14 differences against the approved baseline come from deliberate changes: 44px touch-target rules, removal of unapproved "31 years" and "UK / Global" claims, the new Track link, reserved image heights and lazy loading. They are not caused by missing images. A real defect was found and fixed: from 901 px wide the footer links ran together. Verified on the deployed preview at 1440, 1366, 834, 390 and 360: links separate, text at least 12 px, 44 px targets under 900 px, visible keyboard focus, no sideways scroll. Product-card availability text was raised from 10 px to 12 px.
+- **Migration 0041 (local, hardened; staging NOT approved).** Counter `orders.tracking_epoch` (0 to 999,999,999) in the signature of new v2 links; v1 links work only while the counter is 0. Atomic server-only lookup `track_order_by_link`; staff action `admin_revoke_tracking_links` (owner, admin, staff_orders; fresh second factor; written reason; row lock; audited). Fallback to old behaviour only for a database answer naming `order_tracking_epoch` as missing; all other errors fail closed, in the API and in email building. The admin control shows "not available yet" until installed. Two-step rollback that never silently restores revoked links. Tests: unit 64, database 156 pass (role matrix 147 functions: owner 145, catalogue 26, orders 48). Backup requirement before applying: fresh encrypted backup plus a `backup_pre0041` schema.
+- **Checkout-token limitation (verified).** Rotating `ORDER_TOKEN_SECRET` ends all signed email links but not issued checkout tokens (the database stores only their SHA-256). No current mechanism revokes a checkout token. This is documented, not built. This corrects the statement made when 0041 was first proposed.
+- **Migration 0024 recovery.** Backup-only recovery was judged not sufficient; `rollback/0024_finance_reporting.down.sql` was added and tested locally (refuses while 0034 is installed or if new expense categories are used). Not run on staging.
+- **Apple Pay and Google Pay.** Live site: via PayPal script components (unchanged). New checkout: redirect to PayPal's hosted page; no wallet buttons of its own. In-page wallets need CSP changes and a sandbox test (PayPal Developer access deferred), so they remain deferred.
+- **Still unverified:** successful guest lookup and real email link on the deployed preview, capture webhook, live staff and customer accounts, screen-reader testing, axe (not available in this environment), mobile LCP target (3.4 s lab vs 2.5 s).
+- **Staging migrations applied remain 0001 to 0040 only.**

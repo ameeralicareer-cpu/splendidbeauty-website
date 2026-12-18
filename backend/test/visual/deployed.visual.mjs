@@ -10,11 +10,13 @@ if (!BASE) throw new Error('BASE is required');
 mkdirSync(OUT, { recursive: true });
 const root = new URL('../../../', import.meta.url).pathname;
 const slugs = readdirSync(root + 'preview').filter((f) => f.endsWith('.html')).map((f) => f.replace('.html', ''));
-const pages = ['/preview-04', ...slugs.map((s) => '/preview/' + s), '/preview/product?code=SB-SC-031', '/preview/category?c=hair-cutting-scissors'];
+const all = ['/preview-04', ...slugs.map((s) => '/preview/' + s), '/preview/product?code=SB-SC-031', '/preview/category?c=hair-cutting-scissors'];
+// ONLY=/preview-04,/preview/shop limits the pages; SIZE=mobile390 limits the width, so several widths can run side by side. Without them every page and width runs.
+const pages = process.env.ONLY ? all.filter((p) => process.env.ONLY.split(',').some((o) => p === o || p.startsWith(o + '?'))) : all;
 const SIZES = { desktop1440: [1440, 900], laptop1366: [1366, 768], tablet834: [834, 1112], mobile390: [390, 844], small360: [360, 740] };
 const browser = await chromium.launch(); const report = { base: BASE, at: new Date().toISOString(), sizes: SIZES, problems: [], pages: 0, axe: {}, interactions: [] };
 const note = (size, page, msg) => report.problems.push(`${size} ${page}: ${msg}`);
-for (const [size, [w, h]] of Object.entries(SIZES)) {
+for (const [size, [w, h]] of Object.entries(SIZES).filter(([k]) => !process.env.SIZE || process.env.SIZE === k)) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: w < 500, hasTouch: w < 900 });
   await ctx.addInitScript(() => { try { localStorage.setItem('sb_cookie_consent', 'denied'); } catch {} }); // keep the consent notice out of layout checks; it is tested separately
   for (const path of pages) {
