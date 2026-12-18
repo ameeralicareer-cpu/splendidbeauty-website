@@ -136,6 +136,27 @@ try {
   await a.page.screenshot({ path: shots + '/b5-order.png' });
   step('production starts only after the 50% advance is recorded');
 
+  // Specification editing on the open order (the order is in production, so still open).
+  await a.page.getByLabel('Finish').fill('Satin');
+  await a.press('Edit specification');
+  await a.message('Specification saved');
+  assert.match(sql(DB, `select spec::text from trade_orders order by created_at desc limit 1`), /Satin/);
+  step('trade specification can be edited from the order');
+
+  // Partner referral: only an approved partner can be chosen; the customer is never their own referrer.
+  sql(DB, `insert into accounts (kind, name, email) values ('affiliate','E2E Partner','e2e-partner@example.test'); insert into partners (kind, account_id, code, commission_percent, status) select 'affiliate', id, 'E2EPART', 10, 'approved' from accounts where email = 'e2e-partner@example.test'`);
+  await a.tab('Customers');
+  await a.page.locator('tbody tr', { hasNotText: 'E2E Partner' }).filter({ has: a.page.getByRole('button', { name: 'Open' }) }).last().getByRole('button', { name: 'Open' }).click();
+  await a.page.getByLabel('Approved partner').selectOption({ label: 'E2E Partner' });
+  await a.press('Referred by (for commission)');
+  await a.message('Referral saved');
+  assert.equal(sql(DB, `select count(*) from accounts where referred_by is not null`), '1');
+  await a.page.getByLabel('Approved partner').selectOption({ label: 'No referrer' });
+  await a.press('Referred by (for commission)');
+  await a.message('Referral saved');
+  assert.equal(sql(DB, `select count(*) from accounts where referred_by is not null`), '0');
+  step('partner referral can be assigned and removed from the customer');
+
   for (const [name, title] of [['Partners', 'Discount codes'], ['Returns', 'Requests'], ['Reports', 'Sales by country'], ['Tax', 'Rules'], ['Pricing', 'Pricing and margins'], ['Shipping', 'Shipping and cost mapping'], ['Content', 'Content and translations'], ['Agreements', 'Distributor agreements'], ['Price history', 'Price history'], ['Replacements', 'Warranty replacements'], ['Evidence', 'Product evidence'], ['OEM requests', 'OEM and custom requests'], ['Alerts', 'Alerts and reconciliation'], ['Finance', 'Finance'], ['Marketing', 'Marketing'], ['Setup', 'Setup and configuration']]) {
     await a.tab(name);
     await a.heading(title);

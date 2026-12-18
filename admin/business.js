@@ -33,10 +33,12 @@ export default function businessScreens(ui) {
     const country = input({ value: a.country ?? 'GB', maxlength: 2 }), quoteLines = area({ placeholder: 'One per line: SKU, quantity' });
     const wKind = select([['sample', 'Sample'], ['private_label', 'Private label project']]), wTitle = input({ required: true }), wTotal = input({ placeholder: 'Agreed total, e.g. 450.00' });
     const spec = Object.fromEntries(['instrument', 'steel', 'size', 'finish', 'branding', 'packaging', 'quantity'].map((k) => [k, input()]));
+    const partnerList = can('owner', 'admin') ? (await call('partners.list').catch(() => [])).filter((x) => x.status === 'approved' && x.account_id !== id) : [], refer = select([['', 'No referrer'], ...partnerList.map((x) => [x.id, x.name])], a.referred_by ?? '');
     const sku = input({ required: true }), pc = input({ value: a.country ?? 'GB', maxlength: 2 }), qty = input({ type: 'number', value: 1, min: 1 }), amount = input({ required: true, placeholder: '12.50' });
     draw(button('← All customers', act(() => customers()), true), h('h1', {}, a.name),
       section('Profile', h('p', {}, [a.contact_name, a.email, a.phone, a.country, a.website, words(a.kind)].filter(Boolean).join(' · ')),
-        form('Save stage', act(async () => { await call('crm.save', { p: { id, stage: stage.value } }); await reload(); }, 'Saved.'), field('Pipeline stage', stage))),
+        form('Save stage', act(async () => { await call('crm.save', { p: { id, stage: stage.value } }); await reload(); }, 'Saved.'), field('Pipeline stage', stage)),
+        can('owner', 'admin') && form('Referred by (for commission)', act(async () => { await call('partners.refer', { p_account: id, p_partner: refer.value || null }); await reload(); }, 'Referral saved.', refer.value ? 'Attribute this customer to the chosen partner? Future commission follows this.' : 'Remove the referral from this customer?'), field('Approved partner', refer), h('p', { class: 'muted' }, 'Only approved partners can be chosen. A customer cannot be their own referrer. Existing commissions are not changed.'))),
       d.trade && section('Trade account', h('p', {}, `${words(d.trade.kind)} · `, tag(d.trade.status)),
         can('owner', 'admin') && h('div', { class: 'row' }, ['approved', 'rejected', 'suspended'].filter((s) => s !== d.trade.status).map((s) =>
           button(words(s === 'approved' ? 'approve' : s === 'rejected' ? 'reject' : 'suspend'), act(async () => { await call('trade.review', { p_business: d.trade.id, p_status: s }); await reload(); }, 'Saved.', `Set this trade account to ${s}?`), s !== 'approved')))),
@@ -105,10 +107,12 @@ export default function businessScreens(ui) {
     const o = (await call('work.list')).find((x) => x.id === id), reload = () => work(id);
     if (!o) return works();
     const next = o.stages[o.stages.indexOf(o.stage) + 1], closed = ['completed', 'closed', 'cancelled'].includes(o.stage);
+    const specEdit = Object.fromEntries(['instrument', 'steel', 'size', 'finish', 'branding', 'packaging', 'quantity'].map((k) => [k, input({ value: o.spec[k] ?? '' })]));
     const carrier = input(), tracking = input(), amount = input({ placeholder: '0.00' }), reference = input({ required: true }), on = input({ type: 'date' });
     draw(button('← All wholesale orders', act(() => works()), true), h('h1', {}, `${o.number} · ${words(o.stage)}`),
       section(o.title, h('p', {}, `${o.customer} · ${words(o.kind)}${o.due_on ? ' · due ' + o.due_on : ''}${o.tracking_number ? ' · ' + [o.carrier, o.tracking_number].filter(Boolean).join(' ') : ''}`),
         Object.keys(o.spec).length > 0 && h('p', {}, Object.entries(o.spec).map(([k, v]) => `${k}: ${v}`).join(' · ')), h('p', { class: 'muted' }, 'Steps: ' + o.stages.map(words).join(' → '))),
+      !closed && can('owner', 'admin', 'staff_orders') && form('Edit specification', act(async () => { const next = { ...o.spec }; for (const [k, el] of Object.entries(specEdit)) { if (el.value.trim()) next[k] = el.value.trim(); else delete next[k]; } await call('work.spec', { p_id: id, p: next }); await reload(); }, 'Specification saved.', 'Save this specification? It replaces the one shown above.'), Object.entries(specEdit).map(([k, el]) => field(k[0].toUpperCase() + k.slice(1), el))),
       o.total_minor > 0 && section('Money', h('p', {}, `Total ${m(o.total_minor, o.currency, o.exponent)} · advance due ${m(o.advance_due_minor, o.currency, o.exponent)} · received ${m(o.paid_minor, o.currency, o.exponent)}`),
         can('owner') && form('Record payment received', act(async () => { await call('work.payment', { p_id: id, p_amount: parseMoney(amount.value, o.exponent), p_reference: reference.value, p_received_on: on.value || null }); await reload(); }, 'Recorded.', 'Record that this money has arrived?'),
           field(`Amount (${o.currency})`, amount), field('Bank or PayPal reference', reference), field('Date received', on))),

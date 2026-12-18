@@ -171,6 +171,25 @@ try {
   assert.equal(sql(DB, 'select on_hand from inventory_balances'), '3');
   step('record stock');
 
+  // Low-stock level, and a counted zero told apart from a variant nobody has counted. Quantities of real stock are never touched.
+  await row.getByLabel(/Low-stock alert at/).fill('4');
+  await row.getByRole('button', { name: 'Save level' }).click();
+  await message('Low-stock level saved');
+  assert.equal(sql(DB, `select low_stock_at from variants where sku = 'SB-SC-031-1' or sku like 'SB-SC-031%' order by sku limit 1`), '4');
+  const uncounted = sql(DB, `select sku from variants where id not in (select variant_id from inventory_balances) order by sku limit 1`);
+  await page.getByLabel('Search').fill(uncounted);
+  await press('Search');
+  const row2 = page.locator('.card', { hasText: uncounted }).first();
+  await row2.getByText(/Not counted yet.*unknown, not zero/).waitFor();
+  const balancesBefore = sql(DB, 'select count(*) from inventory_balances');
+  await row2.getByRole('button', { name: /Confirm zero/ }).click();
+  await message('Recorded as counted at zero');
+  assert.equal(sql(DB, 'select count(*) from inventory_balances'), String(Number(balancesBefore) + 1));
+  assert.equal(sql(DB, `select on_hand from inventory_balances b join variants v on v.id = b.variant_id where v.sku = '${uncounted}'`), '0');
+  assert.equal(sql(DB, `select count(*) from audit_events where action = 'stock_confirmed_zero'`), '1');
+  await page.locator('.card', { hasText: uncounted }).first().getByText(/\(counted\)/).waitFor();
+  step('low-stock level and confirm zero');
+
   // A customer order through the API (sandbox stand-in), then managed from the dashboard.
   const sku = sql(DB, `select v.sku from variants v join market_prices p on p.variant_id = v.id where p.state = 'approved'`);
   const post = (path, body) => fetch(server.url + '/api/v1/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: server.url }, body: JSON.stringify(body) }).then((r) => r.json());
@@ -193,6 +212,27 @@ try {
   assert.equal(sql(DB, `select status from notification_outbox where kind = 'customer_dispatch'`), 'sent');
   await page.screenshot({ path: shots + '/5-order.png', fullPage: true });
   step('see a paid order and mark it dispatched');
+
+  // Refund requests card, populated from fixtures (no money is moved: the rows are inserted directly and only closed from the screen).
+  const oid = sql(DB, 'select id from orders limit 1');
+  sql(DB, `insert into refund_requests (order_id, capture_id, currency, amount_minor, reason, state) values ('${oid}', 'CAP-FIXTURE', 'GBP', 500, 'Fixture refund that never reached the provider', 'submitted'), ('${oid}', 'CAP-FIXTURE', 'GBP', 100, 'Fixture refund that completed earlier', 'completed')`);
+  await tab('Orders');
+  await press('Open');
+  const rcard = page.locator('.card', { has: page.getByRole('heading', { name: 'Refund requests' }) });
+  await rcard.waitFor();
+  await rcard.getByText(/GBP 5.00 · submitted/).waitFor();
+  assert.equal(await rcard.getByRole('button', { name: 'Close as failed' }).count(), 1, 'only the unfinished request can be closed');
+  await rcard.getByLabel('Note').fill('short');
+  await rcard.getByRole('button', { name: 'Close as failed' }).click();
+  await message('reason');
+  assert.equal(sql(DB, `select state from refund_requests where amount_minor = 500`), 'submitted');
+  await rcard.getByLabel('Note').fill('Checked PayPal sandbox: no refund exists');
+  await rcard.getByRole('button', { name: 'Close as failed' }).click();
+  await message('Request closed as failed');
+  assert.equal(sql(DB, `select state from refund_requests where amount_minor = 500`), 'failed');
+  assert.equal(sql(DB, `select state from refund_requests where amount_minor = 100`), 'completed');
+  assert.match(sql(DB, `select error from refund_requests where amount_minor = 500`), /closed by owner/);
+  step('refund requests card: validation, confirmation and closing');
 
   await tab('Activity');
   await page.getByRole('heading', { name: 'Activity log' }).waitFor();

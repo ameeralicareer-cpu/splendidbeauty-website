@@ -358,9 +358,11 @@ async function stock(location, search = '', offset = 0) {
   const choose = select(look.locations.map((l) => [l.id, `${l.code} · ${l.name}`]), loc.id);
   choose.addEventListener('change', act(() => stock(choose.value, search, 0)));
   const rows = r.items.map((v) => {
-    const delta = input({ type: 'number', placeholder: '+/-' }), reason = select(['count', 'purchase', 'damage', 'correction', 'sample'].map((x) => [x, x])), ref = input({ placeholder: 'Note or invoice no.' });
+    const lvl = input({ type: 'number', min: '0', max: '100000', value: v.low_stock_at === undefined ? '' : String(v.low_stock_at) }), delta = input({ type: 'number', placeholder: '+/-' }), reason = select(['count', 'purchase', 'damage', 'correction', 'sample'].map((x) => [x, x])), ref = input({ placeholder: 'Note or invoice no.' });
     return h('div', { class: 'card' }, h('b', {}, v.sku), h('div', { class: 'muted' }, `${v.title} · ${v.option_label}`),
-      h('p', {}, `In stock ${v.on_hand} · held for checkouts ${v.reserved} · pre-order ${v.preorder_enabled ? 'on (' + v.preorder_working_days + ' working days)' : 'off'}`),
+      h('p', {}, v.counted === false ? 'Not counted yet at this location. This is unknown, not zero. ' : '', `In stock ${v.on_hand}${v.counted === true && v.on_hand === 0 ? ' (counted)' : ''} · held for checkouts ${v.reserved} · pre-order ${v.preorder_enabled ? 'on (' + v.preorder_working_days + ' working days)' : 'off'}`),
+      v.counted === false && can('owner', 'admin', 'staff_orders') && h('form', { onsubmit: act(async () => { await call('stock.confirmzero', { p_variant: v.variant_id, p_location: loc.id }); await stock(loc.id, search, offset); }, 'Recorded as counted at zero.', `Confirm that you have checked ${v.sku} and there are none at ${loc.code}? This records a counted zero. It does not change any other stock.`) }, h('button', { class: 'ghost' }, 'Confirm zero (counted, none on the shelf)')),
+      can('owner', 'admin', 'staff_orders') && h('form', { class: 'row', onsubmit: act(async () => { await call('stock.lowlevel', { p_sku: v.sku, p_level: Number(lvl.value) }); await stock(loc.id, search, offset); }, 'Low-stock level saved.') }, field(`Low-stock alert at (units)${v.low_stock_at === undefined ? '' : ', now ' + v.low_stock_at}`, lvl), h('button', { class: 'ghost' }, 'Save level')),
       h('form', { class: 'row', onsubmit: act(async () => { await call('stock.adjust', { p_variant: v.variant_id, p_location: loc.id, p_delta: Number(delta.value), p_reason: reason.value, p_reference: ref.value || new Date().toISOString() }); await stock(loc.id, search, offset); }, 'Stock updated.') }, field('Change', delta), field('Reason', reason), field('Reference', ref), h('button', {}, 'Record')));
   });
   draw(h('h1', {}, 'Stock'), field('Location', choose), searchBar(search, (q) => stock(loc.id, q, 0)), rows, pager(r.total, 25, offset, (o) => stock(loc.id, search, o)), addLocation);
@@ -433,7 +435,7 @@ async function order(id) {
       h('p', { class: 'muted' }, 'Each refund is reserved first, then sent to PayPal. A request still marked requested or submitted holds its amount. If PayPal confirms it later the webhook completes it. Close one here only after you have checked PayPal and no refund was made.'),
       ...refundReqs.map((r) => {
         const note = input({ placeholder: 'What you checked in PayPal (10+ characters)' });
-        return h('div', { class: 'row' }, h('span', {}, `${money(r.amount_minor, r.currency, o.currency_exponent)} · ${r.state}${r.error ? ' · ' + r.error : ''}`),
+        return h('div', { class: 'row' }, h('span', {}, `${money(r.amount_minor, r.currency, o.currency_exponent)} · ${r.state}${r.error ? ' · ' + r.error : ''}${r.reason ? ' · ' + r.reason : ''}`),
           ['requested', 'submitted'].includes(r.state) && h('form', { class: 'row', onsubmit: act(async () => { await call('refunds.resolve', { p_id: r.id, p_note: note.value }); await reload(); }, 'Request closed as failed. Its amount is free again.', 'Close this refund request as failed? Only do this if PayPal shows no refund was made.') }, field('Note', note), h('button', {}, 'Close as failed')));
       })));
 }
