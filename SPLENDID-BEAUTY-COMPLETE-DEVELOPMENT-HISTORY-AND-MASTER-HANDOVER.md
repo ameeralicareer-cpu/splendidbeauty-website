@@ -430,3 +430,7 @@ This section is the latest verified state; where it differs from an earlier line
 - **Deployed test:** challenge requests are refused immediately (no faked verification); `ONLY`/`SIZE` filters allow parallel widths. Targeted run: 45 loads, 48 interaction checks, no failures.
 - **Statuses changed in section 12:** product page and business journeys remain "Completed and independently verified" for layout only; checkout, bag, account and tracking journeys, mobile LCP (3.4 s), backend acceptance review, axe and screen-reader testing remain open.
 - **Latest code commit at this point:** `f864075`.
+
+### 18.2 Generator synchronisation, bag wording and mobile LCP (18 Dec 2026)
+
+Commits 415f9ff (generator is the source of truth, regression test added), 580b316 (empty bag and checkout wording and next steps), 7b47f72 (lighter responsive photo variants on the home page). Mobile LCP on the throttled profile moved from 3.40-4.06 s to 2.46-2.98 s; the 2.5 s target is not yet reliably met. Main remains de8f684802. Migration 0041 remains prepared and not applied. Details are in PREVIEW-04-HANDOVER.md.
