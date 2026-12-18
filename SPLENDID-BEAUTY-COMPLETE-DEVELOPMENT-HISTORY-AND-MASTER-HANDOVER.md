@@ -442,3 +442,41 @@ Local evidence: 67 unit tests, 159 database and API tests, four browser end-to-e
 ### 18.4 Admin completion and release-checkpoint regression (18 Dec 2026, evening)
 
 Commits b736916 and e0a1bb7. Admin now covers the former API-only functions: per-SKU low-stock level, confirm-zero (counted zero versus not counted), trade specification editing, partner referral assignment, refund requests and the voluntary return period. Migration 0042 (stock list shows counted state and level) is prepared and tested locally only; not approved, not applied. Account page defects fixed (order history on phones, tab order). Local evidence: 67 unit, 163 database/API, four browser suites, five-width fixture regression, keyboard check, typecheck, OpenAPI and secret scan all pass. Deployed regression at commit e0a1bb7: 42 pages x 5 widths = 210 loads, 47 checks passed, no failures; the 17 Dec run was 41 pages x 5 = 205 loads. axe and screen reader remain outstanding; accessibility is not accepted. Main is de8f684802. Details in PREVIEW-04-HANDOVER.md.
+
+## 19. Development freeze checkpoint and final independent quality audit (18-19 December 2026) — authoritative
+
+**Independent development is frozen at the code checkpoint c6624ae** (branch `luxury-redesign-preview`). Only documentation commits follow it. `main` is unchanged (de8f684802). Staging has migrations 0001 to 0040 only. No live, staging, payment, stock, price or publication change was made during the audit. No new feature is to be started before owner-assisted acceptance resumes.
+
+### 19.1 Final independent quality audit (deployed preview, 18 Dec 2026 evening)
+
+Scope: 40 pages (`/preview-04` and 39 `/preview/*` pages) at 1440x900 and 390x844 on the deployed preview, with reduced motion, analytics consent denied and the Turnstile script blocked (test-environment limit), plus 68 unique internal links.
+
+Passed on every page: one h1; no skipped heading levels; one main landmark; language set; unique title; meta description of 50 to 170 characters; `noindex`; no image without an alt attribute; no duplicate ids; every visible link and button has an accessible name; no sideways scrolling at either width; no JavaScript errors; no unexpected HTTP errors; all 68 internal links resolve; computed text contrast meets 4.5:1 (3:1 for large text) on flat backgrounds.
+
+One flagged item was judged not a defect: seven form pages carry one unlabelled input, the off-screen spam-trap field, hidden from people and assistive technology by design.
+
+Limits of this audit: it is a script check. It is not axe-core, not a screen-reader test, and it does not measure text over photographs or gradients. Accessibility is **not accepted**.
+
+### 19.2 Status in five classes (use this when resuming)
+
+**A. Completed development (code exists, committed, local or fixture tested):** luxury Preview 04 storefront and about 40 generated pages; checkout, bag, account, tracking journeys; backend through migration 0040 (on staging); admin screens for every previously API-only function (low-stock level, confirm-zero, trade specification, partner referral, refund requests, voluntary return period); migrations 0041 (tracking-link revocation) and 0042 (stock list counted state) written with rollbacks and local tests, **not applied**; backup and restore tooling and documentation; OpenAPI regenerated; handovers.
+
+**B. Verified functionality (with evidence class):**
+- Local only: 67 unit tests; 163 database and API tests; four browser end-to-end suites (admin, audit, shop, business); fixture storefront regression at five widths; keyboard check on 40 pages at two widths; typecheck; secret scan; OpenAPI check.
+- Deployed preview (e0a1bb7, identical front end at c6624ae): five-viewport regression of 42 pages, 210 loads, 47 checks, 0 failures; files matched the repo by hash; final audit in 19.1.
+- Real staging: migrations 0001 to 0040; PayPal sandbox capture and refund (order SB-100005); sink-mode notifications; role-based dashboard; reversible catalogue tests.
+- Performance: mobile LCP on the throttled lab profile median 2.52 s over nine runs (range 2.47 to 2.94 s); owner accepted this for now.
+
+**C. Outstanding acceptance tests (not yet passed):** axe-core run; manual screen-reader pass; contrast over photographic areas; real-device Turnstile timing; real-user performance monitoring; the consolidated sandbox journey (procedure written, not executed); shipment and tracking happy path on staging; affiliate attribution and commissions on staging; restricted staff accounts on staging; real Auth email links; admin password plus MFA recovery test; PayPal capture webhook event; controlled real-email test; restore test of fresh backups; a deployed five-viewport regression on the final commit.
+
+**D. Owner-dependent tasks (nothing here may be started without the owner):** say "backup" to run fresh encrypted database and private-storage backups (one Windows command at a time; the first discovery command was issued and its result is outstanding); separate approval of 0041 and then 0042 on staging (only after backup); PayPal Developer access and sandbox webhook subscription; Resend authentication; restricted staff test accounts; phone and laptop Turnstile timing (5 fresh loads, stopwatch to the verification tick, no submit); approved prices and stock, voluntary return period, policies, commercial terms; separate approval of each restricted operation in the sandbox journey (A1 to A7 in the private procedure).
+
+**E. Production launch requirements (none started):** production Supabase project and secrets; live PayPal and live webhook; real email domain authentication; final policies, company, VAT and address details; approved prices and stock; real-user monitoring; backups scheduled and restore-tested; accessibility accepted; owner design review; DNS and `main` change only with separate explicit final owner approval.
+
+### 19.3 Standing rules a new session must keep (summary; the full list is in section 16)
+
+Work only on `luxury-redesign-preview`; never touch `main`, DNS, live site or live payments; no staging migration, spend, payment, refund, shipment or real email without separate explicit approval; no secrets in chat, repo or logs; commercial terms, costs, margins, manufacturing origin and security findings stay in private Project documents only (the repository is public); do not invent business details; 12 original products stay published, SB-ZZ-TEST-A stays draft, staging stays noindex and GB only, voluntary return period stays unset, stock stays 72 (68 genuine plus 4 sandbox) and is never changed to demonstrate interfaces. Replies to the owner: short Roman Urdu, answer first.
+
+### 19.4 Where to find detail
+
+Private Project documents (not in the repository): `claude/final-independent-quality-audit-2026-12-18.md`, `claude/final-development-completion-report-2026-12-18.md`, `claude/backend-acceptance-matrix-and-final-checklist-2026-12-18.md` (updated 19 Dec), `claude/consolidated-sandbox-acceptance-journey-PROCEDURE-2026-12-18.md`, `claude/owner-step-by-step-instructions-2026-12-17.md`, `claude/staff-role-matrix-and-owner-actions-2026-12-17.md`. Repository: `PREVIEW-04-HANDOVER.md`, `backend/docs/BACKUP-AND-RECOVERY.md`, `backend/docs/openapi.yaml`, migrations 0001 to 0042 and rollbacks.
