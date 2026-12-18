@@ -40,6 +40,15 @@ const srv = http.createServer(async (q, s) => {
     if (a === 'public/cart/delete') { savedCart = null; return send(200, { deleted: true }); }
     if (a === 'storefront/product') { const i = items.find((x) => x.code === u.searchParams.get('code')); if (!i) return send(404, { error: 'not_found' }); const base = i.image.replace('-1.jpg', ''); return send(200, { ...i, specs: { Size: '6" to 7"', Finish: 'Silver', Packing: 'Leather pouch included' }, gallery: [1, 2, 3, 4].map((n) => ({ path: `${base}-${n}.jpg`, alt: `${i.title}, image ${n}` })), variants: fx.catalogue.products.find((x) => x.code === i.code).variants, specs_verified: false, description: null }); }
     if (a === 'storefront/compare') { const cs = (u.searchParams.get('code') || '').split(',').reverse(); return send(200, { products: cs.map((c) => ({ code: c, title: 'T ' + c })), rows: [{ label: 'Category', values: cs.map((c) => 'Cat ' + c) }, { label: 'Availability', values: cs.map(() => 'enquire') }] }); }
+    if ((q.headers.cookie || '').includes('fx_in=1') && a.startsWith('account/')) {
+      const empty = (q.headers.cookie || '').includes('fx_empty=1');
+      if (a === 'account/overview') return send(200, { email: 'customer@example.test', full_name: 'Test Customer', phone: '', marketing: false, orders: empty ? 0 : 1, addresses: empty ? 0 : 1 });
+      if (a === 'account/orders') return send(200, { items: empty ? [] : [{ number: 'SB-ZZ-9', created_at: '2026-12-01T15:00:00Z', status: 'fulfilled', total_minor: 24000, currency: 'GBP', exponent: 2, tracking: { carrier: 'Evri', tracking_number: 'TESTTRACK123' } }] });
+      if (a === 'account/order') return send(200, { number: 'SB-ZZ-9', currency: 'GBP', exponent: 2, total_minor: 24000, items: [{ title: 'Amethyst', option: 'Japanese J2 steel', quantity: 2, line_minor: 24000 }], shipments: [{ carrier: 'Evri', tracking_number: 'TESTTRACK123', shipped_at: '2026-12-02T14:00:00Z' }] });
+      if (a === 'account/addresses') return send(200, { items: empty ? [] : [{ id: 'a1', label: 'Home', full_name: 'Test Customer', line1: '1 Test Street', city: 'London', postcode: 'ZZ1 1ZZ', country: 'GB' }] });
+      if (a === 'account/cases') return send(200, { items: empty ? [] : [{ number: 'RET-1', kind: 'return', status: 'requested' }] });
+      return send(200, { ok: true });
+    }
     if (a.startsWith('account/') || a === 'trade/refresh') return send(401, { error: 'sign_in_required' });
     if (a === 'public/config') return send(200, {});
     if (a === 'public/enquiry') return send(200, { number: 'ENQ-TEST' });
@@ -63,6 +72,21 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     const m = await page.evaluate(() => ({ side: document.documentElement.scrollWidth > innerWidth, h1: document.querySelector('h1')?.textContent, skip: !!document.querySelector('.skip'), emptyMain: document.querySelector('main').innerText.trim().length < 40, brokenImg: [...document.images].filter((i) => i.complete && i.naturalWidth === 0 && !i.hidden && !i.closest('[hidden]') && /\/images\/products/.test(i.src)).length }));
     if (m.side) bad(`${name} ${path} scrolls sideways`); if (m.emptyMain) bad(`${name} ${path} has an empty main`); if (m.brokenImg) bad(`${name} ${path} broken product images`); if (errs.length) bad(`${name} ${path} console: ${errs.join(' | ')}`);
     await page.screenshot({ path: `${out}/${name}-${path.replace(/[^a-z0-9]+/gi, '-')}.png`, fullPage: false }); await page.close();
+  }
+  for (const empty of [false, true]) { // customer dashboard, signed in with fixtures, every tab
+    await ctx.addCookies([{ name: 'fx_in', value: '1', url: base }, { name: 'fx_empty', value: empty ? '1' : '0', url: base }]);
+    const ap = await ctx.newPage(); const errs = []; ap.on('pageerror', (e) => errs.push(String(e)));
+    await ap.goto(base + '/preview/account', { waitUntil: 'networkidle' });
+    for (const tabName of ['Overview', 'Orders', 'Addresses', 'Returns and warranty', 'Preferences']) {
+      const btn = ap.locator('.acct-nav button', { hasText: tabName }); assert.ok(await btn.isVisible(), `${name}: account tab "${tabName}" is visible`);
+      const box = await btn.boundingBox(); assert.ok(box.height >= 44 - 1, `${name}: account tab "${tabName}" is at least 44px tall (${box.height})`);
+      if (tabName === 'Overview') { const nb = await ap.locator('.acct-nav').boundingBox(), pb = await ap.locator('.acct > div[aria-live]').boundingBox(); assert.ok(nb.y < pb.y || nb.x < pb.x, `${name}: account tabs come before the content`); }
+      await btn.click(); await ap.waitForTimeout(250);
+      assert.ok(await ap.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${name} ${tabName} ${empty ? 'empty' : 'filled'} scrolls sideways`);
+      await ap.screenshot({ path: `${out}/${name}-account-${tabName.split(' ')[0].toLowerCase()}-${empty ? 'empty' : 'filled'}.png`, fullPage: true });
+    }
+    assert.deepEqual(errs, []); await ap.close();
+    await ctx.clearCookies();
   }
   { // categories, breadcrumbs, related products
     const pg = await ctx.newPage(); await pg.goto(base + '/preview/category', { waitUntil: 'networkidle' });
