@@ -4,8 +4,7 @@ import { toDecimal } from './paypal.js';
 import { quotationPdf } from './quotation-pdf.js';
 import { POLICY } from './policy.js';
 import { serverSecret } from './server-secret.js';
-import { ApiError } from './http.js';
-import { linkToken, trackUrl, LINK_DAYS } from './tracking.js';
+import { linkToken, trackUrl, LINK_DAYS, orderEpoch } from './tracking.js';
 
 const STAGES = /** @type {Record<string,string>} */ ({ preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`,
   sample_preparing: `Your sample is being prepared. This usually takes ${POLICY.sampleWeeks}.`, dispatched: 'Your sample has been dispatched.',
@@ -84,8 +83,9 @@ export async function withTrackLink(message, n, db, env) {
   if (!message || !['customer_confirmation', 'customer_dispatch'].includes(n.kind) || !n.order?.number) return message;
   const secret = await serverSecret(db, env, 'ORDER_TOKEN_SECRET');
   if (secret.length < 32) return message;
-  let epoch = null; // before migration 0041 the function is missing and the email carries a v1 link
-  try { const e = await db.asServer('order_tracking_epoch', { p_number: n.order.number }); if (typeof e === 'number') epoch = e; } catch (err) { if (!(err instanceof ApiError) || err.status !== 400) throw err; }
+  const order = await orderEpoch(db, n.order.number); // legacy (v1) link only while migration 0041 is not installed; any other fault stops this email, which is retried later
+  if (!order.exists) return message;
+  const epoch = order.legacy ? null : order.epoch;
   const url = trackUrl(env, n.order.number, await linkToken(secret, n.order.number, Date.now(), epoch));
   const lines = message.text.split('\n'), at = lines.lastIndexOf('Splendid Beauty');
   const add = ['Track your order: ' + url, `This link works for ${LINK_DAYS} days. Only share it with people you trust: anyone who has it can see the status of this order.`, ''];

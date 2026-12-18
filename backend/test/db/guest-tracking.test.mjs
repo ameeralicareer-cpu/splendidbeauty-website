@@ -59,6 +59,18 @@ test('0041: the counter is readable only by the server role, starts at 0, and th
   assert.equal(sql(`select count(*) from orders where tracking_epoch <> 0`), '0');
   assert.equal(sql(`select prosecdef and proconfig::text like '%search_path%' from pg_proc where proname = 'admin_revoke_tracking_links'`), 't');
 });
+test('0041: the counter is bounded; the atomic lookup needs the exact counter; revocation at the limit is refused', () => {
+  assert.equal(JSON.parse(sql(`select public.track_order_by_link('sb-trk-1', 0)`)).number, 'SB-TRK-1');
+  for (const e of ['1', '-1', 'null']) assert.equal(sql(`select coalesce(public.track_order_by_link('SB-TRK-1', ${e})::text, 'none')`), 'none');
+  assert.equal(sql(`select coalesce(public.track_order_by_link('SB-NOPE-9', 0)::text, 'none')`), 'none');
+  for (const role of ['anon', 'authenticated']) assert.equal(sql(`select has_function_privilege('${role}','public.track_order_by_link(text,integer)','execute')`), 'f');
+  assert.throws(() => sql(`update orders set tracking_epoch = 1000000000 where number = 'SB-TRK-1'`), /check constraint/);
+  assert.throws(() => sql(`update orders set tracking_epoch = -1 where number = 'SB-TRK-1'`), /check constraint/);
+  sql(`update orders set tracking_epoch = 999999999 where number = 'SB-TRK-1'`);
+  assert.equal(sql(`select coalesce(public.track_order_by_link('SB-TRK-1', 999999999)::text, 'none') <> 'none'`), 't');
+  assert.throws(() => sql(`begin; set local role authenticated; set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000001","aal":"aal2","amr":[{"method":"totp","timestamp":${Math.floor(Date.now() / 1000)}}]}'; select public.admin_revoke_tracking_links((select id from public.orders where number='SB-TRK-1'), 'limit test reason'); rollback;`), /revocation_limit|not_authorised/);
+  sql(`update orders set tracking_epoch = 0 where number = 'SB-TRK-1'`);
+});
 test('0041 upgrade: orders that exist before the migration start at 0, keep their checkout token and their v1 links', () => {
   const UP = 'sb_guesttrack_up';
   sql(`drop database if exists ${UP} with (force)`, 'postgres'); sql(`create database ${UP}`, 'postgres');
@@ -73,12 +85,18 @@ test('0041 upgrade: orders that exist before the migration start at 0, keep thei
     assert.equal(sql(`select access_token_hash from orders where number = 'SB-OLD-1'`, UP), HASH);
   } finally { sql(`drop database if exists ${UP} with (force)`, 'postgres'); }
 });
-test('0041 rollback removes the counter and its functions and leaves guest tracking in place', () => {
-  psql(['-1', '-f', root + 'rollback/0041_tracking_link_revocation.down.sql']);
-  assert.equal(sql(`select count(*) from information_schema.columns where table_name = 'orders' and column_name = 'tracking_epoch'`), '0');
-  assert.equal(sql(`select count(*) from pg_proc where proname in ('order_tracking_epoch','admin_revoke_tracking_links')`), '0');
-  assert.equal(sql(`select count(*) from pg_proc where proname = 'track_order_details'`), '1');
-  assert.equal(JSON.parse(call('SB-TRK-1', HASH)).number, 'SB-TRK-1');
+test('0041 rollback keeps revocations: step 1 only stops the staff action; step 2 refuses while any order is revoked unless explicitly allowed', () => {
+  const down = root + 'rollback/0041_tracking_link_revocation.down.sql';
+  sql(`update orders set tracking_epoch = 2 where number = 'SB-TRK-1'`);
+  psql(['-1', '-f', down]);
+  assert.equal(sql(`select count(*) from pg_proc where proname = 'admin_revoke_tracking_links'`), '0');
+  assert.equal(sql(`select tracking_epoch from orders where number = 'SB-TRK-1'`), '2', 'the revocation is still recorded');
+  assert.equal(sql(`select count(*) from pg_proc where proname in ('order_tracking_epoch','track_order_by_link')`), '2', 'the checks stay, so revoked links stay revoked');
+  assert.equal(sql(`select coalesce(public.track_order_by_link('SB-TRK-1', 0)::text, 'none')`), 'none');
+  psql(['-1', '-c', "set sb.allow_unrevoke = 'yes'", '-f', down]);
+  assert.equal(sql(`select count(*) from information_schema.columns where table_name = 'orders' and column_name = 'tracking_epoch'`), '0', 'removed only with the explicit setting');
+  assert.equal(sql(`select count(*) from pg_proc where proname in ('order_tracking_epoch','track_order_by_link')`), '0');
+  assert.equal(JSON.parse(call('SB-TRK-1', HASH)).number, 'SB-TRK-1', 'guest tracking from 0040 is intact');
 });
 test('rollback removes only the new function', () => {
   psql(['-1', '-f', root + 'rollback/0040_guest_order_tracking.down.sql']);

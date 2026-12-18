@@ -10,7 +10,7 @@ const PUBLIC = new Set(['not_authorised', 'not_found', 'unknown_user', 'unknown_
   'trade_account_required', 'already_applied', 'too_many_applications', 'quotation_locked', 'quotation_incomplete', 'quotation_expired',
   'quotation_not_open', 'quotation_not_approved', 'wrong_stage_order', 'advance_not_received', 'balance_not_received', 'tracking_required',
   'payment_exceeds_total', 'commission_required', 'territory_taken', 'nothing_to_pay', 'reference_required', 'inspection_required', 'already_dispatched', 'case_required', 'case_mismatch', 'exceeds_quantity_sold', 'not_sold', 'use_restock_workflow',
-  'bad_refund_amount', 'exclusive_tax_not_supported', 'tax_rule_locked', 'cannot_review_own_business', 'sign_in_required', 'confirmation_mismatch', 'order_not_refundable', 'refund_exceeds_balance', 'invalid_value', 'too_many_addresses','bad_filter','category_too_deep','preconditions_not_confirmed','bad_items','bad_quantity','bad_email']);
+  'bad_refund_amount', 'exclusive_tax_not_supported', 'tax_rule_locked', 'cannot_review_own_business', 'sign_in_required', 'revocation_limit', 'confirmation_mismatch', 'order_not_refundable', 'refund_exceeds_balance', 'invalid_value', 'too_many_addresses','bad_filter','category_too_deep','preconditions_not_confirmed','bad_items','bad_quantity','bad_email']);
 
 /** @param {string} message @param {number} [status] */
 export function dbError(message, status) {
@@ -18,7 +18,7 @@ export function dbError(message, status) {
   if (/duplicate key|already exists/.test(message)) return new ApiError(409, 'already_exists');
   if (/violates|invalid input|out of range/.test(message)) return new ApiError(400, 'invalid_value');
   if (/permission denied|row-level security/.test(message)) return new ApiError(403, 'not_authorised');
-  if (/Could not find the function/.test(message)) return new ApiError(400, 'bad_request'); // a missing or misnamed argument is the caller's fault, not a server fault
+  if (/Could not find the function/.test(message)) { const e = /** @type {any} */ (new ApiError(400, 'bad_request')); const m = /Could not find the function (?:public\.)?(\w+)\(/.exec(message); e.missingFunction = m ? m[1] : ''; return e; } // a missing or misnamed argument is the caller's fault, not a server fault
   if (status === 401 || /JWT/i.test(message)) return new ApiError(401, 'sign_in_required');
   return new ApiError(502, 'database_error');
 }

@@ -1,5 +1,6 @@
 // Guest order tracking links. A link carries the order number and a signed token that only the server can make.
 // The token sits after the # in the address, so it is not sent to any server in a request and not in a Referer header.
+import { ApiError } from './http.js';
 const enc = new TextEncoder();
 const hex = (/** @type {ArrayBuffer} */ b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
@@ -39,4 +40,17 @@ export function trackUrl(env, number, token) {
   const site = String(env.SITE_URL ?? 'https://splendidbeauty.co.uk').replace(/\/+$/, '');
   const path = String(env.TRACK_PATH ?? '/preview/track').replace(/^\/?/, '/');
   return `${site}${path}?o=${encodeURIComponent(number)}#t=${token}`;
+}
+
+/** The order's link-revocation counter (migration 0041). Only a database answer that names exactly this function as missing counts as "migration not installed yet" and gives the
+ *  legacy behaviour (counter 0). Every other fault is passed on, so once 0041 is active a database error can never make a revoked link work.
+ *  @param {{asServer: (fn: string, args: any) => Promise<any>}} db @param {string} number @returns {Promise<{exists: boolean, epoch: number, legacy: boolean}>} */
+export async function orderEpoch(db, number) {
+  try {
+    const e = await db.asServer('order_tracking_epoch', { p_number: number });
+    return typeof e === 'number' ? { exists: true, epoch: e, legacy: false } : { exists: false, epoch: 0, legacy: false };
+  } catch (err) {
+    if (err instanceof ApiError && /** @type {any} */ (err).missingFunction === 'order_tracking_epoch') return { exists: true, epoch: 0, legacy: true };
+    throw err;
+  }
 }

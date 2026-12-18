@@ -304,6 +304,8 @@ test('revoking one order\'s tracking links ends that order\'s signed links only 
   const fresh = await linkToken(S, num, Date.now(), 1);
   assert.equal(await look(num, fresh), 200, 'a new link carries the new counter');
   assert.equal(await look(num, tracking), 200, 'the checkout token is a different proof and is not affected');
+  assert.equal((await api('checkout/track', { body: { number: num, token: tracking }, env: { ...testEnv, ORDER_TOKEN_SECRET: 'z'.repeat(40) } })).status, 200, 'rotating the signing secret does not end an issued checkout token: the database keeps only its SHA-256');
+  assert.equal((await api('checkout/track', { body: { number: num, token: await linkToken(S, num, Date.now(), 1) }, env: { ...testEnv, ORDER_TOKEN_SECRET: 'z'.repeat(40) } })).status, 404, 'but it ends every signed link');
   assert.equal(await look(other, otherV1), 200, 'another order\'s v1 link still works');
   assert.equal(await look(other, otherV2), 200, 'another order\'s v2 link still works');
   assert.equal(await look(num, await linkToken('z'.repeat(40), num, Date.now(), 1)), 404, 'forged with another secret');

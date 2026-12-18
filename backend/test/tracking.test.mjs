@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { linkToken, checkLinkToken, LINK_DAYS, sameToken, trackUrl } from '../src/tracking.js';
+import { linkToken, checkLinkToken, LINK_DAYS, sameToken, trackUrl, orderEpoch } from '../src/tracking.js';
+import { ApiError } from '../src/http.js';
+import { dbError } from '../src/gateway.js';
 import { withTrackLink } from '../src/notifications.js';
 import { forgetServerSecrets } from '../src/server-secret.js';
 
@@ -40,15 +42,35 @@ test('the link puts the token after the # so it is never sent in a request or a 
 });
 test('confirmation and dispatch emails carry the link; other emails and a missing secret do not', async () => {
   forgetServerSecrets();
-  const env = { ORDER_TOKEN_SECRET: SECRET, SITE_URL: 'https://x.test' }, db = { asServer: async () => '' };
+  const env = { ORDER_TOKEN_SECRET: SECRET, SITE_URL: 'https://x.test' }, db = { asServer: async (fn) => fn === 'order_tracking_epoch' ? 0 : '' };
   const msg = { to: ['a@example.test'], subject: 's', text: 'Hello,\n\nThanks.\n\nSplendid Beauty' };
   const n = (kind) => ({ kind, order: { number: 'SB-100001' } });
   const conf = await withTrackLink(msg, n('customer_confirmation'), db, env);
-  const m = /Track your order: https:\/\/x\.test\/preview\/track\?o=SB-100001#t=(v1\.\d+\.[a-f0-9]{64})/.exec(conf.text);
-  assert.ok(m && await checkLinkToken(SECRET, 'SB-100001', m[1]), 'the email carries a valid link');
+  const m = /Track your order: https:\/\/x\.test\/preview\/track\?o=SB-100001#t=(v2\.\d+\.0\.[a-f0-9]{64})/.exec(conf.text);
+  assert.ok(m && await checkLinkToken(SECRET, 'SB-100001', m[1], Date.now(), 0), 'the email carries a valid link');
   assert.ok(conf.text.includes(`works for ${LINK_DAYS} days`));
   assert.ok(conf.text.trimEnd().endsWith('Splendid Beauty'));
   assert.ok((await withTrackLink(msg, n('customer_dispatch'), db, env)).text.includes('Track your order'));
   assert.equal((await withTrackLink(msg, n('owner_new_order'), db, env)).text, msg.text);
   assert.equal((await withTrackLink(msg, n('customer_confirmation'), db, {})).text, msg.text);
+});
+
+const missing = (fn) => { const e = dbError(`Could not find the function public.${fn}(p_number) in the schema cache`, 404); return e; };
+test('only a database answer naming order_tracking_epoch as missing means "migration not installed"; every other fault fails closed', async () => {
+  const dbOf = (f) => ({ asServer: async () => f() });
+  assert.deepEqual(await orderEpoch(dbOf(() => 3), 'SB-1'), { exists: true, epoch: 3, legacy: false });
+  assert.deepEqual(await orderEpoch(dbOf(() => null), 'SB-1'), { exists: false, epoch: 0, legacy: false });
+  assert.deepEqual(await orderEpoch(dbOf(() => { throw missing('order_tracking_epoch'); }), 'SB-1'), { exists: true, epoch: 0, legacy: true });
+  for (const err of [missing('some_other_function'), new ApiError(400, 'bad_request'), new ApiError(502, 'database_error'), new ApiError(503, 'database_not_configured'), new Error('network down'), dbError('permission denied for function', 403), dbError('', 500)])
+    await assert.rejects(orderEpoch(dbOf(() => { throw err; }), 'SB-1'), 'must not fall back: ' + err.message);
+});
+test('emails: legacy v1 link only when migration 0041 is missing; a v2 link with the counter once it is installed; any other fault stops the email', async () => {
+  forgetServerSecrets();
+  const env = { ORDER_TOKEN_SECRET: SECRET, SITE_URL: 'https://x.test' }, msg = { to: ['a@example.test'], subject: 's', text: 'Hello,\n\nSplendid Beauty' }, n = { kind: 'customer_confirmation', order: { number: 'SB-100001' } };
+  const dbWith = (f) => ({ asServer: async (fn) => fn === 'server_secret' ? '' : f() });
+  assert.match((await withTrackLink(msg, n, dbWith(() => { throw missing('order_tracking_epoch'); }), env)).text, /#t=v1\./);
+  assert.match((await withTrackLink(msg, n, dbWith(() => 2), env)).text, /#t=v2\.\d+\.2\./);
+  await assert.rejects(withTrackLink(msg, n, dbWith(() => { throw new ApiError(502, 'database_error'); }), env));
+  await assert.rejects(withTrackLink(msg, n, dbWith(() => { throw new ApiError(400, 'bad_request'); }), env));
+  assert.equal((await withTrackLink(msg, n, dbWith(() => null), env)).text, msg.text, 'no such order: no link');
 });
