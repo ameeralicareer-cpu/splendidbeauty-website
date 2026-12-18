@@ -50,7 +50,7 @@ const srv = http.createServer(async (q, s) => {
 }).listen(0);
 await new Promise((r) => srv.once('listening', r)); const base = 'http://localhost:' + srv.address().port;
 const out = process.env.OUT ?? '/tmp/sb-pages'; mkdirSync(out, { recursive: true });
-const browser = await chromium.launch(); const sizes = { desktop: [1440, 900], tablet: [834, 1112], mobile: [390, 844] };
+const browser = await chromium.launch(); const sizes = process.env.ALLSIZES ? { desktop: [1440, 900], laptop: [1366, 768], tablet: [834, 1112], mobile: [390, 844], small: [360, 740] } : { desktop: [1440, 900], tablet: [834, 1112], mobile: [390, 844] };
 const pagesToCheck = ['shop', 'category', 'collection', 'category?c=hair-cutting-scissors', 'collection?c=nothing', 'product?code=SB-SC-031', 'account', 'contact', 'policy-delivery', 'policy-returns', 'policy-warranty', 'policy-privacy', 'policy-terms', 'distributors', 'custom-branding', 'steel-quality', 'demonstrations', 'support', 'trade', 'academy', 'students', 'private-label', 'craftsmanship', 'ambassador', 'about', 'faq', 'shipping', 'returns', 'wholesale', 'guides', 'guide-scissor-care'];
 let failures = 0; const bad = (m) => { failures++; console.log('FAIL', m); };
 for (const [name, [w, h]] of Object.entries(sizes)) {
@@ -101,13 +101,13 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     await ap.goto(base + '/preview/shop?utm_source=other', { waitUntil: 'networkidle' }); assert.equal(await ap.evaluate(() => window.SBAttr.get().source), 'newsletter', 'later visits do not overwrite first touch');
     // checkout
     const cp = await ctx.newPage(); await cp.goto(base + '/preview/checkout', { waitUntil: 'networkidle' }); assert.ok((await cp.locator('.pg-state').innerText()).includes('empty'), 'checkout with an empty bag');
-    await cp.evaluate(() => localStorage.setItem('sb_stage_bag', JSON.stringify([{ sku: 'SB-SC-001-J2', code: 'SB-SC-001', title: 'Amethyst', label: 'J2', qty: 2 }]))); await cp.reload({ waitUntil: 'networkidle' });
+    await cp.evaluate(() => localStorage.setItem('sb_stage_bag', JSON.stringify([{ sku: 'SB-SC-001-J2', code: 'SB-SC-001', title: 'Amethyst', label: 'J2', qty: 2 }]))); await cp.reload({ waitUntil: 'networkidle' }); await cp.screenshot({ path: `${out}/${name}-checkout-form.png`, fullPage: true });
     await cp.click('#coGo'); assert.equal(await cp.evaluate(() => document.activeElement.id), 'coEmail', 'focus moves to the first invalid field'); assert.equal(await cp.getAttribute('#coEmail', 'aria-invalid'), 'true'); assert.ok((await cp.locator('#coEmailE').innerText()).includes('email address'), 'plain-language error');
     await cp.fill('#coEmail', 'zz@example.test'); await cp.fill('#coName', 'ZZ Test'); await cp.fill('#coLine1', '1 Test Street'); await cp.fill('#coCity', 'Testville'); await cp.fill('#coPost', 'ZZ1 1ZZ');
-    await cp.click('#coGo'); await cp.waitForSelector('#coPay'); assert.match(await cp.locator('#coTotals').innerText(), /Total\s*£240\.00/, 'server total shown'); assert.match(await cp.getAttribute('#coPay', 'href'), /sandbox\.paypal\.com/);
+    await cp.click('#coGo'); await cp.waitForSelector('#coPay'); await cp.screenshot({ path: `${out}/${name}-checkout-pay.png`, fullPage: true }); assert.match(await cp.locator('#coTotals').innerText(), /Total\s*£240\.00/, 'server total shown'); assert.match(await cp.getAttribute('#coPay', 'href'), /sandbox\.paypal\.com/);
     const o = orders[0]; assert.equal(o.return_path, '/preview/checkout'); assert.deepEqual(o.items, [{ sku: 'SB-SC-001-J2', quantity: 2 }]); assert.ok(!JSON.stringify(o).match(/price|amount|total/i), 'no price is sent to the server'); assert.ok(/^[0-9a-f]{48}$/.test(o.idempotency_key), 'idempotency key');
     await cp.click('#coGo'); await cp.waitForSelector('#coPay'); assert.equal(orders[1].idempotency_key, o.idempotency_key, 'same details reuse the same key');
-    await cp.goto(base + '/preview/checkout?paypal=return&token=PP1', { waitUntil: 'networkidle' }); await cp.waitForSelector('.pg-state h2'); assert.ok((await cp.locator('.pg-state h2').innerText()).includes('Test payment received')); assert.equal(captures[0].paypal_order_id, 'PP1'); assert.equal(await cp.evaluate(() => localStorage.getItem('sb_stage_bag')), '[]', 'bag cleared after payment');
+    await cp.goto(base + '/preview/checkout?paypal=return&token=PP1', { waitUntil: 'networkidle' }); await cp.waitForSelector('.pg-state h2'); await cp.screenshot({ path: `${out}/${name}-confirmation.png`, fullPage: true }); assert.ok((await cp.locator('.pg-state h2').innerText()).includes('Test payment received')); assert.equal((await cp.locator('#ccount').innerText()).trim(), '0', 'the bag count in the header clears after payment'); assert.equal(captures[0].paypal_order_id, 'PP1'); assert.equal(await cp.evaluate(() => localStorage.getItem('sb_stage_bag')), '[]', 'bag cleared after payment');
     await cp.close();
     // email links: recovery form, confirmed address, expired link; the token never stays in the address bar
     const ep = await ctx.newPage(); await ep.goto(base + '/preview/account#access_token=tok123&type=recovery', { waitUntil: 'networkidle' });
@@ -129,7 +129,7 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
       assert.equal(await tp.locator('a:has-text("Open Evri tracking")').getAttribute('href'), 'https://www.evri.com/track-a-parcel'); assert.equal(await tp.locator('a:has-text("Open Some Local")').count(), 0, 'no link for an unknown carrier');
       assert.equal(await tp.locator('meta[name=referrer]').getAttribute('content'), 'no-referrer'); assert.match(await tp.locator('meta[name=robots]').getAttribute('content'), /noindex/);
       assert.equal(await tp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'track page does not scroll sideways at ' + name);
-      await tp.screenshot({ path: `${out}/${name}-track.png` });
+      await tp.screenshot({ path: `${out}/${name}-track.png`, fullPage: true });
       await tp.goto(base + '/preview/track', { waitUntil: 'networkidle' }); const before = trackCalls.length;
       await tp.click('button[type=submit]'); assert.match(await tp.locator('.pg-msg').innerText(), /both your order number/); assert.equal(trackCalls.length, before, 'nothing is sent without both fields');
       await tp.fill('input[name=o]', 'SB-ZZ-9'); await tp.fill('input[name=t]', 'b'.repeat(64)); await tp.click('button[type=submit]');
@@ -139,7 +139,7 @@ for (const [name, [w, h]] of Object.entries(sizes)) {
     }
   if (name !== 'tablet') {
     const page = await ctx.newPage(); await page.goto(base + '/preview/shop', { waitUntil: 'networkidle' });
-    if (name === 'mobile') await page.click('#filterToggle');
+    if (name === 'mobile' || name === 'small') await page.click('#filterToggle');
     assert.equal(await page.locator('#grid .product').count(), 12, 'all 12 products listed'); assert.ok(!(await page.locator('#grid').innerText()).includes('£'), 'no price shown');
     await page.locator('#filters input[name=kind][value=razor]').check(); await page.waitForFunction(() => document.querySelectorAll('#grid .product').length === 2); assert.ok(calls.some((c) => c.includes('kind=razor')), 'kind filter reaches the API');
     await page.fill('#search', 'olive'); await page.waitForFunction(() => document.querySelectorAll('#grid .product').length === 1);

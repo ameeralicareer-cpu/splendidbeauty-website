@@ -22,7 +22,7 @@ async function api(path, body, retried = false) {
   if (!res.ok) { const e = new Error(WORDS[data.error] ?? 'Something went wrong. Please try again.'); e.status = res.status; e.code = data.error; throw e; }
   return data;
 }
-const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } if (k === 'sb_stage_bag') { const c = document.getElementById('ccount'); if (c) c.textContent = Array.isArray(v) ? v.reduce((n, x) => n + (x.qty || 0), 0) : 0; } } };
 const money = (m, cur, exp) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur }).format(m / 10 ** exp);
 const country = () => { const c = store.get('sb_stage_country', 'GB'); return /^[A-Z]{2}$/.test(c) ? c : 'GB'; };
 const KIND = { cutting: 'Cutting scissors', thinning: 'Thinning and texturising scissors', set: 'Scissor sets', kit: 'Kits', razor: 'Razors', other: 'Other' };
@@ -367,7 +367,7 @@ async function checkout() {
     try {
       const r = await api('checkout/capture', { paypal_order_id: pid || '' }), paid = r.status === 'paid' || r.status === 'fulfilled';
       if (paid) { store.set(BAGKEY, []); store.set('sb_stage_attempt', null); }
-      root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, paid ? 'Test payment received' : 'Payment is being checked'), h('p', {}, `Order ${r.number}` + (paid ? ' is paid. No real money was taken.' : ' is not confirmed yet. Please do not pay again.')), order && order.token && order.number === r.number ? h('a', { class: 'btn mini', href: `/preview/track?o=${encodeURIComponent(r.number)}#t=${order.token}` }, 'Track this order') : null, ' ', h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'View your orders'), ' ', h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Continue browsing')));
+      root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, paid ? 'Test payment received' : 'Payment is being checked'), h('p', {}, `Order ${r.number}` + (paid ? ' is paid. No real money was taken.' : ' is not confirmed yet. Please do not pay again.')), h('div', { class: 'pd-actions' }, order && order.token && order.number === r.number ? h('a', { class: 'btn mini', href: `/preview/track?o=${encodeURIComponent(r.number)}#t=${order.token}` }, 'Track this order') : null, h('a', { class: 'btn ghost mini', href: '/preview/account' }, 'View your orders'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Continue browsing'))));
       history.replaceState(null, '', '/preview/checkout');
     } catch (er) { root.replaceChildren(h('div', { class: 'pg-state', role: 'alert' }, h('h2', {}, 'We could not confirm the payment.'), h('p', {}, er.message || 'Please try again.'), order ? h('p', {}, 'Order reference ' + order.number) : '', h('a', { class: 'btn ghost mini', href: '/preview/bag' }, 'Back to the bag'))); }
   }
