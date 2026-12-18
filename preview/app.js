@@ -150,7 +150,9 @@ async function product() {
   const add = h('button', { class: 'btn', type: 'button' }, 'Add to bag');
   const av = h('p', { class: 'pd-note' });
   const buyable = (v) => v && v.price && (v.availability === 'in_stock' || v.availability === 'preorder');
-  const update = () => { const v = p.variants[+sel.value]; add.disabled = !buyable(v); av.textContent = AVAIL[v.availability] || ''; };
+  const ask = h('a', { class: 'btn', href: '/preview/enquire?type=general&code=' + encodeURIComponent(p.code) }, 'Ask about this instrument');
+  // An instrument that cannot be bought online yet leads with an enquiry, not with a greyed-out button.
+  const update = () => { const v = p.variants[+sel.value]; add.disabled = !buyable(v); add.hidden = !buyable(v); ask.hidden = buyable(v); av.textContent = AVAIL[v.availability] || ''; };
   sel.addEventListener('change', update); update();
   add.addEventListener('click', () => { const v = p.variants[+sel.value]; if (!buyable(v)) return; const bag = store.get('sb_stage_bag', []); const n = Math.max(1, Math.min(10, +qty.value || 1)); const ex = bag.find((x) => x.sku === v.sku); if (ex) ex.qty = Math.min(10, ex.qty + n); else bag.push({ sku: v.sku, code: p.code, title: p.title, label: v.option_label, qty: n }); store.set('sb_stage_bag', bag); $('#ccount').textContent = bag.reduce((a, x) => a + x.qty, 0); say(msg, 'Added to your bag.', false); });
   const cmpBtn = h('button', { class: 'btn ghost', type: 'button' }, 'Compare'); cmpBtn.addEventListener('click', () => { const l = store.get('sb_cmp', []); if (!l.includes(p.code)) { if (l.length >= 3) return say(msg, 'You can compare up to three instruments.', true); l.push(p.code); store.set('sb_cmp', l); } location.href = '/preview/shop'; });
@@ -163,7 +165,7 @@ async function product() {
     h('div', {}, h('span', { class: 'pd-code' }, p.code), /^SB-ZZ/.test(p.code) ? h('p', { class: 'pg-state', role: 'note' }, 'Staging test item. Not a real product and not for sale. Sandbox payment only; no goods will be sent.') : null, h('h1', {}, p.title), p.series ? h('p', { class: 'pg-lead' }, p.series) : null,
       h('p', {}, verified.length ? h('span', { class: 'badge' }, 'Steel certificate on file') : h('span', { class: 'badge plain' }, 'Steel as listed, not certificate-verified'), p.attributes && p.attributes.handedness ? h('span', { class: 'badge plain' }, p.attributes.handedness) : null),
       h('p', { class: 'price', style: 'font-size:22px' }, priceText(p)), h('div', { class: 'pg-form', style: 'max-width:420px' }, field('Steel option', sel), field('Quantity', qty), av),
-      h('div', { class: 'pd-actions' }, add, cmpBtn, h('a', { class: 'btn ghost', href: '/preview/enquire?type=wholesale&code=' + encodeURIComponent(p.code) }, 'Trade enquiry')), msg,
+      h('div', { class: 'pd-actions' }, add, ask, cmpBtn, h('a', { class: 'btn ghost', href: '/preview/enquire?type=wholesale&code=' + encodeURIComponent(p.code) }, 'Trade enquiry')), msg,
       dl, h('p', { class: 'pd-note' }, 'Specifications are taken from the existing product listing. Anything not shown has not been verified.'), p.description ? h('p', {}, p.description) : null,
       h('p', { class: 'pd-note' }, h('a', { href: '/preview/shop' }, '← All instruments'), ' · ', h('a', { href: '/preview/returns' }, 'Returns and warranty'), ' · ', h('a', { href: '/preview/shipping' }, 'Shipping')))));
   crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], ...(p.category ? [[p.category.name, '/preview/category?c=' + encodeURIComponent(p.category.slug)]] : []), [p.title]]);

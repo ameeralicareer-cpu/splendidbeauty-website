@@ -129,3 +129,10 @@ main:focus{outline:none}
 .pg-sec.related{display:block}.related .tiles.thumbs{max-width:1000px}
 .hint{font-size:13px;color:#a8a39a;margin:0 0 6px}
 .pg-sec .tiles{padding:0}@media(max-width:520px){.tiles.thumbs{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles.thumbs a{padding:10px}.tiles.thumbs strong{font-size:15px}}
+
+/* Product page rhythm: sub-brand, badges and price no longer crowd the title; enquiry-led products lead with an enquiry; related tiles fill the width */
+.pd h1+.pg-lead{margin:0 0 16px;color:var(--muted)}
+.pd .badge{margin:0 6px 6px 0}.pd p:has(>.badge){margin:0 0 18px}.pd .price{margin:0 0 18px}
+.pd-actions [hidden]{display:none!important}
+#country{margin-top:24px}
+@media(min-width:901px){.related .tiles.thumbs{max-width:none;grid-template-columns:repeat(4,minmax(0,1fr))}}
