@@ -18,7 +18,9 @@ const browser = await chromium.launch(); const report = { base: BASE, at: new Da
 const note = (size, page, msg) => report.problems.push(`${size} ${page}: ${msg}`);
 for (const [size, [w, h]] of Object.entries(SIZES).filter(([k]) => !process.env.SIZE || process.env.SIZE === k)) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: w < 500, hasTouch: w < 900 });
-  await ctx.addInitScript(() => { try { localStorage.setItem('sb_cookie_consent', 'denied'); } catch {} }); // keep the consent notice out of layout checks; it is tested separately
+  await ctx.addInitScript(() => { try { localStorage.setItem('sb_cookie_consent', 'denied'); } catch {} });
+  // The sandbox cannot reach Cloudflare's challenge host, and waiting for the proxy to refuse costs about 30 s a page. Refuse the request at once instead. Nothing is faked: the page gets no token, so no form can pass, and no human check is claimed. Set TURNSTILE=live to let the request through.
+  if (process.env.TURNSTILE !== 'live') await ctx.route(/^https:\/\/challenges\.cloudflare\.com\//, (r) => r.abort('blockedbyclient')); // keep the consent notice out of layout checks; it is tested separately
   for (const path of pages) {
     const pg = await ctx.newPage(), errs = [], bad = [];
     pg.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
