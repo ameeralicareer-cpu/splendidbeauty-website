@@ -288,7 +288,7 @@ async function bag() {
   }
   const draw = async () => {
     const items = store.get(BAGKEY, []).filter((x) => x && x.sku);
-    if (!items.length) { root.replaceChildren(h('div', { class: 'pg-state' }, h('h2', {}, 'Your bag is empty.'), h('p', {}, 'Instruments with a confirmed price can be added from their page.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Browse instruments'))); return; }
+    if (!items.length) { root.replaceChildren(h('div', { class: 'pg-state' }, h('h2', {}, 'Your bag is empty.'), h('p', {}, 'Instruments with a confirmed price can be added from their page. Others are available on enquiry rather than online.'), h('div', { class: 'pd-actions' }, h('a', { class: 'btn', href: '/preview/shop' }, 'Browse instruments'), h('a', { class: 'btn ghost', href: '/preview/enquire?type=general' }, 'Ask about an instrument'), h('a', { class: 'btn ghost', href: '/preview/wholesale' }, 'Wholesale and trade')))); return; }
     let cat; try { cat = await api(`storefront/catalogue?country=${country()}&code=${encodeURIComponent([...new Set(items.map((i) => i.code || codeOfSku(i.sku)))].join(','))}`); } catch { root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Your bag is temporarily unavailable.'), h('p', {}, 'Your items are kept on this device.'))); return; }
     const find = (sku) => { for (const p of cat.products || []) for (const v of p.variants || []) if (v.sku === sku) return { p, v }; return null; };
     let total = 0, cur = null, ok = true;
@@ -320,7 +320,7 @@ async function checkout() {
   crumbs([['Home', '/preview-04'], ['Shop', '/preview/shop'], ['Bag', '/preview/bag'], ['Checkout']]);
   if (qs.get('paypal') === 'return') return finish(qs.get('token'));
   const items = store.get(BAGKEY, []).filter((x) => x && x.sku);
-  if (!items.length) { root.replaceChildren(h('div', { class: 'pg-state' }, h('h2', {}, 'Your bag is empty.'), h('a', { class: 'btn ghost mini', href: '/preview/shop' }, 'Browse instruments'))); return; }
+  if (!items.length) { root.replaceChildren(h('div', { class: 'pg-state' }, h('h2', {}, 'Your bag is empty.'), h('p', {}, 'There is nothing to pay for yet.'), h('div', { class: 'pd-actions' }, h('a', { class: 'btn', href: '/preview/shop' }, 'Browse instruments'), h('a', { class: 'btn ghost', href: '/preview/enquire?type=general' }, 'Ask about an instrument')))); return; }
   let cat; try { cat = await api(`storefront/catalogue?country=${country()}&code=${encodeURIComponent([...new Set(items.map((i) => i.code || codeOfSku(i.sku)))].join(','))}`); } catch { root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'Checkout is temporarily unavailable.'), h('p', {}, 'Your bag is kept on this device.'))); return; }
   const find = (sku) => { for (const p of cat.products || []) for (const v of p.variants || []) if (v.sku === sku) return { p, v }; return null; };
   if (!(cat.markets || []).some((m) => m.country === country())) { root.replaceChildren(h('div', { class: 'pg-state', role: 'status' }, h('h2', {}, 'We cannot deliver to this country yet.'), h('a', { class: 'btn ghost mini', href: '/preview/bag' }, 'Change country in the bag'))); return; }
