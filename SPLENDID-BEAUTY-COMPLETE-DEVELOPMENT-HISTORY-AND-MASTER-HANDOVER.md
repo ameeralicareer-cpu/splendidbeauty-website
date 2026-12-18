@@ -422,3 +422,11 @@ This section is the latest verified state; where it differs from an earlier line
 - **Apple Pay and Google Pay.** Live site: via PayPal script components (unchanged). New checkout: redirect to PayPal's hosted page; no wallet buttons of its own. In-page wallets need CSP changes and a sandbox test (PayPal Developer access deferred), so they remain deferred.
 - **Still unverified:** successful guest lookup and real email link on the deployed preview, capture webhook, live staff and customer accounts, screen-reader testing, axe (not available in this environment), mobile LCP target (3.4 s lab vs 2.5 s).
 - **Staging migrations applied remain 0001 to 0040 only.**
+
+### 18.1 Storefront batch (18 December 2026)
+
+- **Product page:** calmer spacing under the title; instruments that cannot be bought online yet lead with an "Ask about this instrument" enquiry button, and "Add to bag" appears only when the selected option is buyable; related tiles fill the width. Verified on the deployed preview at all five widths.
+- **Business journeys:** wholesale, distributors, private label, academy, students, trade and ambassador pages now open with next-step actions and a route list to each other (previously the only action sat about 3000 px down the wholesale page). No terms or claims added. `preview/build.py` still holds the older templates and would remove these blocks if rerun.
+- **Deployed test:** challenge requests are refused immediately (no faked verification); `ONLY`/`SIZE` filters allow parallel widths. Targeted run: 45 loads, 48 interaction checks, no failures.
+- **Statuses changed in section 12:** product page and business journeys remain "Completed and independently verified" for layout only; checkout, bag, account and tracking journeys, mobile LCP (3.4 s), backend acceptance review, axe and screen-reader testing remain open.
+- **Latest code commit at this point:** `f864075`.
