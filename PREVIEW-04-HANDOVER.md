@@ -628,3 +628,16 @@ Deployed five-viewport regression after the 16 Dec commits (desktop 1440, tablet
 - Bag and checkout (commit 580b316): empty states now offer Browse instruments, Ask about an instrument and (bag) Wholesale and trade. Page lead text no longer says "come from the server".
 - Mobile LCP (throttled 1.6 Mbit/s, 150 ms, 4x CPU, 3 runs on the deployed preview home page): before 3.40 / 3.72 / 4.06 s; after commit 7b47f72 2.46 / 2.67 / 2.98 s. LCP element is the approved collection photograph (`/images/m/collection.webp`). Bottleneck was bandwidth contention: first-screen placeholder photos loaded 1200 px JPEGs (about 90 KB and 150 KB) while the approved photograph waited. Fix: responsive `srcset` for SB-SC-033 (600 px WebP of the same photograph) and a 600 px WebP derivative of SB-DS-013-4 as placeholder. Original files and photographs are untouched. Target 2.5 s is not yet met on every run.
 - Not done yet: remaining retail journey refinements (checkout with items, accounts, order confirmation), consolidated unit and database test count, full five-viewport regression, axe and screen-reader testing (axe not installable here; no screen reader available).
+
+## 2026-12-18 (later) — Consolidated test counts, admin gaps, positive-state fixtures
+
+Test evidence at commit 58dec3e (local, disposable PostgreSQL; none of this is staging or deployed evidence):
+- Unit tests (`node --test backend/test/*.test.mjs`): 67 pass, 0 fail. Includes the page-generator regression (3), SEO (4), tracking links, gateway errors, guard, allow-list.
+- Database and API tests (`bash backend/test/db.sh`): 159 pass, 0 fail, including security, role matrix, audit-all, concurrency, guest tracking, finance, returns, rollback of 0024.
+- Browser end-to-end (admin, audit, shop, business): all four PASSED; admin screens at desktop, tablet and phone: 28 screens each, 0 layout problems, 0 small tap targets, 0 unlabeled fields.
+- Fixture-based storefront regression (`ALLSIZES=1 node backend/test/visual/preview-pages.visual.mjs`): PASSED at 1440, 1366, 834, 390 and 360, including bag with items, checkout, payment-ready state, confirmation and guest tracking.
+- Keyboard accessibility check: PASSED, 40 pages at two widths. Typecheck clean. Secret scan clean (1371 files). OpenAPI was stale and has been regenerated; `--check` now passes.
+- `preview04.visual.mjs` is a comparison report against the approved design (13 differences, previously explained), not a pass/fail test.
+- Not run in this checkpoint: deployed five-viewport regression (next release checkpoint), axe (not installable here), screen reader (not available). Accessibility is not declared accepted.
+
+Changes: admin order page gained a Refund requests card (owner; close a stuck request with a written note) and the Returns screen gained the voluntary return period setting (owner edits, staff view; stays unset until the owner decides). Both existed only as API actions. Checkout confirmation now clears the header bag count and spaces its buttons (commit e9e4bad). Mobile LCP on the home page, nine runs under the established throttled profile: median 2.52 s, range 2.47 to 2.94 s (was 3.4 to 4.06 s before the 7b47f72 change).
